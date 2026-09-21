@@ -59,7 +59,8 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
   und installiert es mit einem Neustart. Bei `.deb`-Installationen führt der Weg bewusst zum
   Paketmanager bzw. zur Release-Seite. Details: [docs/releases.md](docs/releases.md).
 - **Schema-getriebenes Settings-System** — `UserSettings` (geräteweit) + `VaultSettings`
-  (pro `.kdbx`, portabel), rendern über generische UI-Bausteine.
+  (pro `.kdbx`, portabel), rendern über generische UI-Bausteine. Das wiederverwendbare
+  Muster (Definition, UI-Contract, Sanitizer): [docs/settings-schema-concept.md](docs/settings-schema-concept.md).
 - **Plugins** — ZIP-installierbare Plugins (UI, IPC, Dialoge, Secrets, Persistenz,
   Berechtigungen, Host-Fähigkeiten), entwickelt mit dem
   [Plugin-SDK](docs/plugin-development.md) (`@ssh-central/plugin-sdk`).
@@ -95,7 +96,7 @@ local-ssh-central/
 │   ├── plugin-sdk/       # SDK für Plugins (typisierte API, definePlugin, CLI) — auf npm
 │   └── ui/               # Geteilte React-Komponenten & Theme
 ├── examples/             # Beispiel-Plugins
-├── docs/                 # Roadmap, Plugin-Entwicklung, Security-Design, Release/CI-CD
+├── docs/                 # Roadmap, Plugin-Entwicklung, Security-Design, Release/CI-CD, Konzepte
 └── package.json          # pnpm + Turborepo Root
 ```
 

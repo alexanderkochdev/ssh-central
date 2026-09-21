@@ -154,6 +154,8 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   - UI: atomare `SettingComponent`/`SettingSectionComponent`/`SettingsRenderer`
     (`apps/renderer/src/components/settings/`), Dialoge `UserSettingsDialog`/`VaultSettingsDialog`.
   - Wirkung im Main (Auto-Lock, SFTP-Parallelitaet) wird beim Setzen/Unlock angewandt.
+  - Das generische Muster dahinter (Definition, UI-Contract, Sanitizer, Type-Mapping) ist
+    framework-agnostisch beschrieben in `docs/settings-schema-concept.md`.
 
 ## Konventionen
 
