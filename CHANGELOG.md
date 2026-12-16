@@ -6,6 +6,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
 ### Security
 
 - **Plugin-Installation gegen Pfad-Traversal gehaertet** (neue Datei

@@ -1,11 +1,15 @@
 # Roadmap
 
-> **Aktuelle Position:** **v1.4.0** veröffentlicht. Kern-Säulen (KDBX-Vault, Terminal, SFTP,
+> **Aktuelle Position:** **v1.6.0** veröffentlicht. Kern-Säulen (KDBX-Vault, Terminal, SFTP,
 > Plugin-Plattform) und Settings-System sind umgesetzt. **v1.3.0** brachte die Quick Wins
 > (Multi-Host Command Runner, Clipboard-Guard, Command Palette, Session-Farben) plus den
-> GitHub-Update-Check; **v1.4.0** vervollständigt die Release-Infrastruktur um **automatische
-> Updates** (electron-updater) und dokumentiert CI/CD + Release-Prozess in
-> [releases.md](releases.md). Die Deliveries sind im [CHANGELOG](../CHANGELOG.md) dokumentiert.
+> GitHub-Update-Check; **v1.4.0** die **automatischen Updates** (electron-updater, Ablauf in
+> [releases.md](releases.md)); **v1.5.x** schnellere Transfers (Pipelining), Bandbreiten-Limits,
+> Dateityp-Icons und SFTP-Startverzeichnis je Host; **v1.6.0** die **gehärtete Plugin-Plattform**
+> (Pfad-Containment, Freigabe vor Ausführung, Least-Privilege-Berechtigungen,
+> Auto-Freigabe-Option) samt **Plugin-SDK 2** mit erweiterten Host-Fähigkeiten (`ssh.exec`,
+> persistente Shell-Sessions, SFTP-Dateioperationen). Die Deliveries sind im
+> [CHANGELOG](../CHANGELOG.md) dokumentiert.
 
 Diese Roadmap zeigt die **offenen und geplanten** Punkte. Abgeschlossene Meilensteine finden
 sich im CHANGELOG.

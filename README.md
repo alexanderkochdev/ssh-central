@@ -19,13 +19,13 @@ Terminal-Sessions und SFTP-Dateiübertragungen in einer Side-by-Side-Ansicht —
 [![Contributors](https://img.shields.io/github/contributors/alexanderkochdev/ssh-central)](https://github.com/alexanderkochdev/ssh-central/graphs/contributors)
 [![Last Commit](https://img.shields.io/github/last-commit/alexanderkochdev/ssh-central)](https://github.com/alexanderkochdev/ssh-central/commits/develop)
 
-|                 |                                                                |
-| --------------- | -------------------------------------------------------------- |
-| **Autor**       | Alexander Koch — https://www.alexanderkoch.dev/                |
-| **Lizenz**      | [GPL-3.0](LICENSE) (OSI Open Source, Copyleft)                 |
-| **Stack**       | Electron · React · Material UI · TypeScript · pnpm + Turborepo |
-| **Plattformen** | Windows 10/11 · Linux (AppImage/deb)                           |
-| **Status**      | **v1.5.1** — Automatische Updates (GPL-3.0 Open Source)        |
+|                 |                                                                       |
+| --------------- | --------------------------------------------------------------------- |
+| **Autor**       | Alexander Koch — https://www.alexanderkoch.dev/                       |
+| **Lizenz**      | [GPL-3.0](LICENSE) (OSI Open Source, Copyleft)                        |
+| **Stack**       | Electron · React · Material UI · TypeScript · pnpm + Turborepo        |
+| **Plattformen** | Windows 10/11 · Linux (AppImage/deb)                                  |
+| **Status**      | **v1.6.0** — Gehärtete Plugin-Plattform & SDK 2 (GPL-3.0 Open Source) |
 
 ---
 
@@ -62,8 +62,11 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
   (pro `.kdbx`, portabel), rendern über generische UI-Bausteine. Das wiederverwendbare
   Muster (Definition, UI-Contract, Sanitizer): [docs/settings-schema-concept.md](docs/settings-schema-concept.md).
 - **Plugins** — ZIP-installierbare Plugins (UI, IPC, Dialoge, Secrets, Persistenz,
-  Berechtigungen, Host-Fähigkeiten), entwickelt mit dem
-  [Plugin-SDK](docs/plugin-development.md) (`@ssh-central/plugin-sdk`).
+  Berechtigungen, Host-Fähigkeiten inkl. `ssh.exec`, persistenter Shell-Sessions und
+  SFTP-Dateioperationen), entwickelt mit dem
+  [Plugin-SDK](docs/plugin-development.md) (`@ssh-central/plugin-sdk`). Plugin-Code wird erst
+  nach ausdrücklicher Freigabe geladen; Berechtigungen werden je Plugin einzeln erteilt
+  (optional automatisch).
 - **i18n** — Vollständige DE/EN-Unterstützung.
 - **Performance** — Streaming über `MessageChannel`, virtualisierte Listen, native Module,
   ressourcenschonender Main-Process.
