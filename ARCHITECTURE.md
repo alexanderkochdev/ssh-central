@@ -146,7 +146,8 @@ apps/desktop/src/
 │   │   ├── auto-updater.ts          # In-App-Update (electron-updater via injiziertem UpdaterPort)
 │   │   └── credential-resolver.ts, openers.ts
 │   └── plugin/
-│       ├── plugin-manager.ts       # Laden, Hooks, Events, Tabs, IPC, Secrets, Storage, Permissions
+│       ├── plugin-manager.ts       # Laden, Hooks, Events, Tabs, IPC, Secrets, Storage, Permissions, Freigaben
+│       ├── plugin-id.ts            # Plugin-ID-Format + Pfad-Containment (Traversal-Schutz)
 │       ├── plugin-protocol.ts      # plugin://-Protocol (serviert Plugin-UI, injiziert Bridge)
 │       ├── types.ts                # PluginApi, PluginManifest, Typen
 │       └── unzip.ts                # ZIP-Extraktion mit Zip-Slip-Schutz
@@ -169,7 +170,7 @@ apps/renderer/src/
 │   └── plugins/            # PluginsDialog, PluginPanel, PluginDialogHost
 └── i18n/                   # de/ + en/ Woerterbuecher, useTranslation()
 lib/
-└── clipboard-guard.ts      # Auto-Clear der Zwischenablage (30 s) für kopierte Vault-Secrets
+└── clipboard-guard.ts      # Auto-Clear der Zwischenablage (Default 10 s, konfigurierbar) für kopierte Vault-Secrets
 packages/
 ├── vault/src/              # kdbxweb-Wrapper: create, unlock, lock, entries, read/writeSettings
 ├── ssh-core/src/           # ConnectionManager (TOFU-Host-Key), SessionManager, CommandRunner
@@ -192,6 +193,18 @@ packages/
   Datei-Openers) liegen in der `.kdbx` und reisen mit dem Vault. Beide validieren über das gemeinsame
   Schema in `ipc-contracts`; die `UserSettings` sind per Definition frei, die Vault-Settings-Secrets
   bleiben exklusiv im Vault.
-- **Plugins** laufen im Main-Process (trusted) und werden try/catch-isoliert geladen; sie erweitern
-  Logik, registrieren UI-Tabs (sandboxed iframe) und greifen nur mit erteilter Permission auf
-  Host-Fähigkeiten zu. Details: `docs/plugin-development.md`.
+- **Plugins** laufen im Main-Process (trusted, nativer Erweiterungscode mit Node-Rechten) und werden
+  try/catch-isoliert geladen; sie erweitern Logik, registrieren UI-Tabs (sandboxed iframe) und greifen
+  nur mit erteilter Permission auf Host-Fähigkeiten zu. Details: `docs/plugin-development.md`.
+  - **Plugin-Code wird erst nach ausdrücklicher Freigabe geladen** (`consent.json`). Ein neues oder
+    aktualisiertes Plugin mit geänderter Berechtigungs-Menge bleibt inaktiv, bis der Benutzer im
+    Plugin-Dialog zustimmt (`plugins:approval:approve` / `:deny`). Manifest-Deklarationen sind nur
+    eine Anfrage und erteilen keine Rechte.
+  - **Least Privilege**: wirksame Rechte = vom Benutzer erteilte Rechte (`permissions.json`);
+    unbekannte Berechtigungswerte werden abgewiesen, parallele Anfragen teilen sich einen Dialog.
+  - **SDK-Permissions sind keine Sandbox**: sie begrenzen ausschließlich die Plugin-API, nicht die
+    Node-Rechte des Main-Process. Nur vertrauenswürdige Plugins installieren.
+  - **Pfad-Härtung** (`plugin-id.ts`): Plugin-IDs sind auf `[a-z0-9][a-z0-9_-]{0,63}` begrenzt und
+    Pfade werden mit `path.relative`-Containment geprüft (gilt für `plugins/<id>`, Secrets, Storage,
+    `main` und `sshCentral.ui.entry`). ZIP-Installationen laufen über Staging + atomaren Austausch
+    mit Rollback, damit eine ungültige Installation keine bestehende beschädigt.

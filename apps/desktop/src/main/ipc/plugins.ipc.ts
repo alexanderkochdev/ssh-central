@@ -1,6 +1,7 @@
 import { ipcMain, dialog } from 'electron';
 import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type {
+  PluginApprovalRequest,
   PluginDialogRequest,
   PluginPermission,
   PluginPermissionRequest,
@@ -12,6 +13,7 @@ import type {
   PluginTabRequest,
 } from '@ssh-central/ipc-contracts';
 import type { PluginManager } from '../plugin/plugin-manager.js';
+import { assertPluginId } from '../plugin/plugin-id.js';
 import type { Send } from './types.js';
 
 export type PluginDialogBroker = ReturnType<typeof createPluginDialogBroker>;
@@ -24,10 +26,7 @@ export function createPluginDialogBroker(send: Send) {
   const LIMIT = 8;
   const WINDOW_MS = 5000;
 
-  function show(
-    request: Omit<PluginDialogRequest, 'plugin'>,
-    plugin: string,
-  ): Promise<string | boolean | null> {
+  function show(request: Omit<PluginDialogRequest, 'plugin'>, plugin: string): Promise<string | boolean | null> {
     const now = Date.now();
     const times = (recent.get(plugin) ?? []).filter((t) => now - t < WINDOW_MS);
     if (times.length >= LIMIT) {
@@ -50,10 +49,7 @@ export function createPluginDialogBroker(send: Send) {
 }
 
 /** Registriert die Plugin-Ipc-Handler (Installation, Verwaltung, Bridge, Secrets, Storage, Berechtigungen). */
-export function registerPluginsIpc(
-  plugins: PluginManager,
-  broker: ReturnType<typeof createPluginDialogBroker>,
-): void {
+export function registerPluginsIpc(plugins: PluginManager, broker: ReturnType<typeof createPluginDialogBroker>): void {
   ipcMain.handle(IpcChannels.pluginsList, () => plugins.list());
 
   ipcMain.handle(IpcChannels.pluginsInstall, async () => {
@@ -71,31 +67,32 @@ export function registerPluginsIpc(
   });
 
   ipcMain.handle(IpcChannels.pluginsUninstall, async (_event, name: string) => {
-    await plugins.uninstall(name);
+    await plugins.uninstall(assertPluginId(name));
     await plugins.loadAll();
     return plugins.list();
   });
 
   ipcMain.handle(IpcChannels.pluginsSetEnabled, async (_event, request: PluginSetEnabledRequest) => {
-    await plugins.setEnabled(request.name, request.enabled);
+    await plugins.setEnabled(assertPluginId(request?.name), request?.enabled === true);
     return plugins.list();
   });
 
   ipcMain.handle(IpcChannels.pluginsGetTab, async (_event, request: PluginTabRequest) =>
-    plugins.getTab(request.plugin, request.tabId),
+    plugins.getTab(assertPluginId(request?.plugin), request?.tabId),
   );
 
   ipcMain.on(
     IpcChannels.pluginsTabFocus,
-    (
-      _event,
-      request: { plugin: string; tabId: string; type: 'opened' | 'closed' | 'focused' | 'blurred' },
-    ) => plugins.setTabFocus(request.plugin, request.tabId, request.type),
+    (_event, request: PluginTabRequest & { type: 'opened' | 'closed' | 'focused' | 'blurred' }) => {
+      try {
+        plugins.setTabFocus(assertPluginId(request?.plugin), request?.tabId, request?.type);
+      } catch {
+        // Ungueltige IDs aus dem Renderer werden still verworfen (kein Zustandsbezug vorhanden).
+      }
+    },
   );
 
-  ipcMain.handle(IpcChannels.pluginsIpcInvoke, async (_event, request) =>
-    plugins.invokeIpc(request),
-  );
+  ipcMain.handle(IpcChannels.pluginsIpcInvoke, async (_event, request) => plugins.invokeIpc(request));
 
   ipcMain.on(
     IpcChannels.pluginsDialogResponse,
@@ -106,34 +103,36 @@ export function registerPluginsIpc(
 
   // ------------------------------------------------------------ Secrets
   ipcMain.handle(IpcChannels.pluginsSecretSet, async (_event, request: PluginSecretSetRequest) =>
-    plugins.secretSet(request.plugin, request.key, request.value),
+    plugins.secretSet(assertPluginId(request?.plugin), request?.key, request?.value),
   );
   ipcMain.handle(IpcChannels.pluginsSecretGet, async (_event, request: PluginSecretKeyRequest) =>
-    plugins.secretGet(request.plugin, request.key),
+    plugins.secretGet(assertPluginId(request?.plugin), request?.key),
   );
   ipcMain.handle(IpcChannels.pluginsSecretDelete, async (_event, request: PluginSecretKeyRequest) =>
-    plugins.secretDelete(request.plugin, request.key),
+    plugins.secretDelete(assertPluginId(request?.plugin), request?.key),
   );
   ipcMain.handle(IpcChannels.pluginsSecretList, async (_event, plugin: string) =>
-    plugins.secretList(plugin),
+    plugins.secretList(assertPluginId(plugin)),
   );
 
   // ------------------------------------------------------------ Persistenz
   ipcMain.handle(IpcChannels.pluginsStorageSet, async (_event, request: PluginStorageSetRequest) =>
-    plugins.storageSet(request.plugin, request.key, request.value),
+    plugins.storageSet(assertPluginId(request?.plugin), request?.key, request?.value),
   );
   ipcMain.handle(IpcChannels.pluginsStorageGet, async (_event, request: PluginStorageKeyRequest) =>
-    plugins.storageGet(request.plugin, request.key),
+    plugins.storageGet(assertPluginId(request?.plugin), request?.key),
   );
   ipcMain.handle(IpcChannels.pluginsStorageDelete, async (_event, request: PluginStorageKeyRequest) =>
-    plugins.storageDelete(request.plugin, request.key),
+    plugins.storageDelete(assertPluginId(request?.plugin), request?.key),
   );
   ipcMain.handle(IpcChannels.pluginsStorageClear, async (_event, plugin: string) => {
-    await plugins.clearPluginData(plugin);
+    await plugins.clearPluginData(assertPluginId(plugin));
   });
 
   // ------------------------------------------------------------ Berechtigungen
-  ipcMain.handle(IpcChannels.pluginsLogs, (_event, plugin?: string) => plugins.getLogs(plugin));
+  ipcMain.handle(IpcChannels.pluginsLogs, (_event, plugin?: string) =>
+    plugins.getLogs(plugin === undefined ? undefined : assertPluginId(plugin)),
+  );
 
   ipcMain.handle(IpcChannels.pluginsPermissionsList, () => {
     const out: Record<string, PluginPermission[]> = {};
@@ -143,9 +142,22 @@ export function registerPluginsIpc(
     return out;
   });
   ipcMain.handle(IpcChannels.pluginsPermissionGrant, async (_event, request: PluginPermissionRequest) => {
-    await plugins.grantPermission(request.plugin, request.permission);
+    await plugins.grantPermission(assertPluginId(request?.plugin), request?.permission);
   });
   ipcMain.handle(IpcChannels.pluginsPermissionRevoke, async (_event, request: PluginPermissionRequest) => {
-    await plugins.revokePermission(request.plugin, request.permission);
+    await plugins.revokePermission(assertPluginId(request?.plugin), request?.permission);
+  });
+
+  // ------------------------------------------------------------ Freigabe (Zustimmung)
+  // Der Plugin-Code laeuft erst NACH dieser Freigabe (siehe PluginManager.loadAll).
+  ipcMain.handle(IpcChannels.pluginsApprove, async (_event, request: PluginApprovalRequest) => {
+    await plugins.approve(assertPluginId(request?.name));
+    await plugins.loadAll();
+    return plugins.list();
+  });
+  ipcMain.handle(IpcChannels.pluginsDeny, async (_event, request: PluginApprovalRequest) => {
+    await plugins.deny(assertPluginId(request?.name));
+    await plugins.loadAll();
+    return plugins.list();
   });
 }

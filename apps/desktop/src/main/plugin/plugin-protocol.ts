@@ -2,6 +2,7 @@ import { protocol } from 'electron';
 import { promises as fs } from 'node:fs';
 import { normalize, join, isAbsolute, sep, extname } from 'node:path';
 import log from 'electron-log';
+import { isValidPluginId } from './plugin-id.js';
 
 const SCHEME = 'plugin';
 
@@ -92,6 +93,12 @@ export function registerPluginProtocol(pluginsDir: string): void {
       const url = new URL(request.url);
       const pluginName = url.host;
       const pathname = decodeURIComponent(url.pathname);
+      // Der Host der URL ist extern beeinflussbar (Plugin-UI kann plugin://<beliebig>/... laden).
+      // Ohne ID-Validierung koennte ".." das Wurzelverzeichnis auf das userData-Verzeichnis
+      // verschieben.
+      if (!isValidPluginId(pluginName)) {
+        return new Response('Forbidden', { status: 403 });
+      }
       const root = normalize(join(pluginsDir, pluginName));
       const file = normalize(join(root, pathname));
       if (!isAbsolute(file) || !file.startsWith(root + sep)) {

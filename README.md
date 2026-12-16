@@ -19,13 +19,13 @@ Terminal-Sessions und SFTP-Dateiübertragungen in einer Side-by-Side-Ansicht —
 [![Contributors](https://img.shields.io/github/contributors/alexanderkochdev/ssh-central)](https://github.com/alexanderkochdev/ssh-central/graphs/contributors)
 [![Last Commit](https://img.shields.io/github/last-commit/alexanderkochdev/ssh-central)](https://github.com/alexanderkochdev/ssh-central/commits/develop)
 
-| | |
-|---|---|
-| **Autor** | Alexander Koch — https://www.alexanderkoch.dev/ |
-| **Lizenz** | [GPL-3.0](LICENSE) (OSI Open Source, Copyleft) |
-| **Stack** | Electron · React · Material UI · TypeScript · pnpm + Turborepo |
-| **Plattformen** | Windows 10/11 · Linux (AppImage/deb) |
-| **Status** | **v1.4.0** — Automatische Updates (GPL-3.0 Open Source) |
+|                 |                                                                |
+| --------------- | -------------------------------------------------------------- |
+| **Autor**       | Alexander Koch — https://www.alexanderkoch.dev/                |
+| **Lizenz**      | [GPL-3.0](LICENSE) (OSI Open Source, Copyleft)                 |
+| **Stack**       | Electron · React · Material UI · TypeScript · pnpm + Turborepo |
+| **Plattformen** | Windows 10/11 · Linux (AppImage/deb)                           |
+| **Status**      | **v1.5.1** — Automatische Updates (GPL-3.0 Open Source)        |
 
 ---
 

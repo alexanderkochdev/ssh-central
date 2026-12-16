@@ -7,6 +7,13 @@ export const plugins: Record<string, string> = {
   'plugins.enabled': 'Enabled',
   'plugins.disabled': 'Disabled',
   'plugins.permissions': 'Permissions',
+  'plugins.requested': 'requested',
+  'plugins.approved': 'Approved',
+  'plugins.approve': 'Approve',
+  'plugins.deny': 'Deny',
+  'plugins.pendingApproval': 'Not approved: the plugin code is only loaded and executed after your consent.',
+  'plugins.trustWarning':
+    'Plugins are native extension code. They run with the privileges of the application and can access everything your user account can (files, network, the decrypted vault). The permissions below only limit the plugin API, not the Node privileges. Install plugins from trustworthy sources only.',
   'plugins.clearData': 'Clear data',
   'plugins.dataCleared': 'Plugin data deleted.',
   'plugins.logs': 'Logs',

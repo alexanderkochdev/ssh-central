@@ -10,9 +10,30 @@ aus ZIP-Archiven installiert.
 
 1. Plugin-ZIP herunterladen (z.B. ein Git-Repo als ZIP).
 2. Im 3-Punkte-Menü -> **Plugins** -> **ZIP installieren**.
-3. Nativer Datei-Dialog öffnet sich; die ZIP wird entpackt und das Plugin aktiviert.
+3. Nativer Datei-Dialog öffnet sich; die ZIP wird entpackt, validiert und das Plugin installiert.
+4. Das Plugin ist danach **noch nicht aktiv**: Im Plugin-Dialog erscheint es als _nicht freigegeben_.
+   Erst mit **Freigeben** wird der Plugin-Code geladen (siehe „Sicherheit“).
 
 Installationsziel: `<userData>/plugins/<name>` (pro Benutzer, nicht im Repo).
+
+Die Installation läuft über ein Staging-Verfahren: ZIP in ein temporäres Verzeichnis entpacken,
+Manifest validieren, dann den alten Stand beiseitelegen und den neuen atomar an die Zielstelle
+verschieben. Schlägt irgendetwas fehl (ungültiges Manifest, Pfad außerhalb des Zielverzeichnisses,
+Abbruch beim Kopieren), wird der alte Stand zurückgerollt — eine fehlgeschlagene Installation
+beschädigt also nie eine vorhandene.
+
+### Plugin-ID (Ordnername)
+
+`name` im Manifest ist gleichzeitig der Ordnername und muss deshalb ein sicheres Format haben:
+
+- 1–64 Zeichen, nur `a-z`, `0-9`, `-`, `_`
+- erstes und letztes Zeichen alphanumerisch
+- keine Punkte, Slashes, Backslashes, Leerzeichen, Doppelpunkte, Umlaute
+- keine Scope-Paketnamen (`@scope/name`) — bitte einen unscoped Namen im Manifest verwenden
+- reserviert (von der Verwaltung belegt): `.secrets`, `permissions.json`, `consent.json`
+
+Gleiches gilt für relative Dateipfade im Manifest (`main`, `sshCentral.ui.entry`): sie dürfen das
+Plugin-Verzeichnis nicht verlassen (kein `..`, keine absoluten/UNC-Pfade).
 
 ## Plugin-Struktur
 
@@ -25,12 +46,13 @@ my-plugin/
 ```jsonc
 // package.json
 {
-  "name": "my-plugin",
+  "name": "my-plugin", // Plugin-ID = Ordnername (Format siehe oben)
   "version": "0.1.0",
   "main": "index.js",
   "sshCentral": {
-    "tabs": [{ "id": "status", "label": "Plugin-Status" }]
-  }
+    "tabs": [{ "id": "status", "label": "Plugin-Status" }],
+    "permissions": { "hosts": true }, // ANFRAGE, keine Zustimmung
+  },
 }
 ```
 
@@ -73,28 +95,44 @@ module.exports = {
 
 ## Verträge
 
-| API | Zweck |
-|-----|-------|
-| `api.log.*` | Logging (mit Plugin-Namen gepräfixt) |
-| `api.hooks.resolveConnectionConfig(handler)` | Credential-Auflösung transformieren/überschreiben |
-| `api.events.on(listener)` | Auf `sshEvent`/`sftpEvent`/`vaultEvent`/... reagieren |
-| `api.tabs.register(tab, provider)` | Extra-Tab bei Hosts/Vault hinzufügen |
-| `api.ipc.*` | Bidirektionale IPC zwischen Plugin-UI und Plugin-Logik (`plugin:<name>:`-Namespace) |
-| `api.dialog.*` | Eingabe-, Sicherheits-, Bestätigungs- und Auswahl-Dialoge (rate-limited) |
-| `api.secrets.*` | Verschlüsselte Secrets pro Plugin (nur Main, nie in Logs) |
-| `api.storage.*` / `api.session.*` | Persistenter bzw. Session-Speicher pro Plugin |
-| `api.permissions.*` | Erteilte Rechte abfragen + auf Änderung reagieren |
-| `api.services.hosts.list()` | Host-Metadaten lesen (keine Secrets) |
-| `api.settings.getAll()` | App-Settings read-only (User geräteweit + Vault pro .kdbx, Permission `'settings'`) |
-| `api.terminal.*` / `api.sftp.*` / `api.windows.*` | Host-Fähigkeiten (nur mit erteilter Permission) |
+| API                                               | Zweck                                                                               |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `api.log.*`                                       | Logging (mit Plugin-Namen gepräfixt)                                                |
+| `api.hooks.resolveConnectionConfig(handler)`      | Credential-Auflösung transformieren/überschreiben                                   |
+| `api.events.on(listener)`                         | Auf `sshEvent`/`sftpEvent`/`vaultEvent`/... reagieren                               |
+| `api.tabs.register(tab, provider)`                | Extra-Tab bei Hosts/Vault hinzufügen                                                |
+| `api.ipc.*`                                       | Bidirektionale IPC zwischen Plugin-UI und Plugin-Logik (`plugin:<name>:`-Namespace) |
+| `api.dialog.*`                                    | Eingabe-, Sicherheits-, Bestätigungs- und Auswahl-Dialoge (rate-limited)            |
+| `api.secrets.*`                                   | Verschlüsselte Secrets pro Plugin (nur Main, nie in Logs)                           |
+| `api.storage.*` / `api.session.*`                 | Persistenter bzw. Session-Speicher pro Plugin                                       |
+| `api.permissions.*`                               | Erteilte Rechte abfragen + auf Änderung reagieren                                   |
+| `api.services.hosts.list()`                       | Host-Metadaten lesen (keine Secrets)                                                |
+| `api.settings.getAll()`                           | App-Settings read-only (User geräteweit + Vault pro .kdbx, Permission `'settings'`) |
+| `api.terminal.*` / `api.sftp.*` / `api.windows.*` | Host-Fähigkeiten (nur mit erteilter Permission)                                     |
 
 ## Sicherheit
 
-- Ein Plugin läuft im **Main-Process** und hat damit **vollen Zugriff** auf den Rechner
-  (und ggf. den entschlüsselten Vault). **Nur vertrauenswürdige Plugins installieren.**
+- Ein Plugin ist **nativer Erweiterungscode**: Es läuft im **Main-Process** mit den Rechten der
+  Anwendung und hat damit vollen Zugriff auf den Rechner (Dateien, Netzwerk, ggf. den
+  entschlüsselten Vault). **Nur vertrauenswürdige Plugins installieren.**
+- Die SDK-Berechtigungen (`hosts`, `terminal`, `sftp`, `windows`, `settings`) begrenzen
+  ausschließlich die **Plugin-API**, nicht die Node-Rechte. Sie sind **keine Sandbox** gegen
+  bösartigen Plugin-Code.
+- **Freigabe vor Ausführung**: Der Plugin-Code wird erst geladen, nachdem der Benutzer im
+  Plugin-Dialog zugestimmt hat (`plugins:approval:approve`). Ablehnung bleibt dauerhaft wirksam.
+- **Manifest ist keine Zustimmung**: deklarierte Berechtigungen erscheinen nur als „angefragt“.
+  Wirksam sind ausschließlich vom Benutzer erteilte Rechte; beim ersten Zugriff fragt die App
+  zusätzlich per Dialog. Unbekannte Berechtigungswerte werden abgewiesen.
+- **Updates**: Ändert ein Update die angeforderte Berechtigungs-Menge (z. B. neu `sftp`), erlischt
+  die Freigabe — das Plugin bleibt inaktiv, bis erneut zugestimmt wird. Zusätzliche Rechte werden
+  nie automatisch gewährt.
+- Die ZIP-Extraktion schützt vor Path-Traversal (Zip-Slip); Plugin-IDs und Manifest-Pfade werden
+  zusätzlich beim Laden, Installieren und Deinstallieren geprüft.
 - Der Renderer bleibt sandboxed; ein Plugin gibt dem Renderer nur das, was es explizit
   über Tabs/IPC preisgibt.
-- Die ZIP-Extraktion schützt vor Path-Traversal (Zip-Slip).
+- Ein Timeout-Guard (`Promise.race`, 10 s) beendet hängende Plugin-Hooks/IPC-Handler. Er kann
+  einen **synchron blockierenden** Plugin-Code nicht unterbrechen — dafür wäre echte
+  Prozess-Isolation nötig (offener Punkt, siehe `docs/plugin-development.md`).
 
 ## Beispiel
 

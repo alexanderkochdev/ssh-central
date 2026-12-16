@@ -4,6 +4,66 @@ Alle nennenswerten Änderungen an SSH Central werden hier nach dem
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/)-Format dokumentiert.
 Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unreleased]
+
+### Security
+
+- **Plugin-Installation gegen Pfad-Traversal gehaertet** (neue Datei
+  `apps/desktop/src/main/plugin/plugin-id.ts`): `installFromZip()` bildete den Zielpfad direkt aus
+  `manifest.name` und loeschte das Ziel **rekursiv vor dem Kopieren**. Ein Manifest mit `..`, `.`,
+  `../..` oder einem reservierten Namen (`.secrets`, `permissions.json`) konnte damit beliebige
+  Verzeichnisse ausserhalb von `pluginsDir` (bis hin zum `userData`-Ordner) loeschen bzw.
+  ueberschreiben.
+  - Plugin-IDs werden jetzt zur Laufzeit validiert (`1-64 Zeichen, a-z/0-9/-/_, erstes und letztes
+Zeichen alphanumerisch`); Scoped-Namen (`@scope/name`) sind als Ordnername nicht erlaubt.
+  - Pfad-Containment ueber `path.relative` (statt String-Prefix) fuer `plugins/<id>`, Secrets,
+    Storage, `uninstall`, `setEnabled`, `clearPluginData` sowie `main` und `sshCentral.ui.entry`.
+  - `plugin://`-Protocol weist ungueltige Host-IDs mit `403` ab (vorher konnte `..` das
+    Wurzelverzeichnis auf `userData` verschieben).
+  - Der Renderer (sandboxed) kann ueber die Verwaltungs-IPC keine Pfade mehr ausserhalb von
+    `pluginsDir` adressieren - alle Plugin-IDs werden auch dort validiert.
+- **Installation ueber Staging + atomaren Austausch**: ZIP wird entpackt, das Manifest vollstaendig
+  validiert, dann der neue Stand kopiert und per `rename` an die Zielstelle gesetzt; der alte
+  Stand wird erst nach Erfolg geloescht und bei einem Fehler zurueckgerollt. Eine ungueltige oder
+  fehlschlagende Installation kann eine vorhandene Installation nicht mehr beschaedigen.
+- **Manifest-Berechtigungen sind keine Zustimmung mehr**: `permissionsFor()` fiel bei fehlender
+  Zustimmung auf die im Manifest deklarierten Rechte zurueck - `requirePermission()` uebersprang
+  dadurch den Zustimmungsdialog. Jetzt gilt strikt: **angefragt** (Manifest) != **genehmigt**
+  (Benutzer, `permissions.json`) != **wirksam**. Unbekannte Berechtigungswerte werden beim Lesen
+  verworfen und beim Erteilen abgewiesen.
+- **Plugin-Code laeuft erst nach Freigabe**: `loadAll()` lud und registrierte jedes aktivierte
+  Plugin sofort beim App-Start - also fremden nativen Code, bevor der Benutzer irgendetwas
+  zugestimmt hat. Jetzt wird der Code nur nach ausdruecklicher Freigabe geladen
+  (`consent.json`, neue IPC-Kanaele `plugins:approval:approve` / `:deny`). Ablehnung bleibt ueber
+  Neustarts wirksam; ein Update mit zusaetzlichen Berechtigungen verlangt erneute Zustimmung.
+- **Secret-Storage**: Speichern schlaegt jetzt fehl, wenn Electron auf Linux das ungeschuetzte
+  Backend `basic_text` meldet (kein Keyring) - statt still ohne wirksamen Schutz zu persistieren.
+  Die dreiwertige `safeStorageOverride`-Semantik (`null` = Produktion, `undefined` = nicht
+  verfuegbar, Objekt = Mock) ist dokumentiert und durch Tests abgedeckt.
+
+### Added
+
+- **Plugin-Freigabe in der Verwaltung** (`plugins:approval:approve`/`:deny`,
+  `PluginInfo.approved` + `PluginInfo.requestedPermissions`): Der Plugin-Dialog zeigt angefragte
+  vs. erteilte Rechte, bietet "Freigeben"/"Ablehnen" und erklaert das Vertrauensmodell
+  (Plugins laufen mit den Rechten der Anwendung; SDK-Berechtigungen sind keine Sandbox).
+- **Regressionstests** (`apps/desktop/tests/plugin-security.test.ts`, 41 Tests): gueltige/ungueltige
+  Plugin-IDs, Traversal-/Absolute-/UNC-Varianten, Aufloesung auf das Plugin-Wurzelverzeichnis,
+  Kollision mit Verwaltungszielen, Traversal ueber `main`/`ui.entry`, fehlgeschlagene Installation
+  erhaelt den Altstand, ungueltige Deinstallation entfernt nichts ausserhalb, Manifest als
+  Nicht-Zustimmung, parallele Zustimmungs-Dialoge, Widerruf, Update mit neuen Rechten,
+  Freigabe-Migration, Secret-Storage-Backends.
+
+### Changed
+
+- **Dokumentation an die tatsaechliche Implementierung angepasst**: Plugin-Doku (`docs/plugins.md`,
+  `docs/plugin-development.md`, `packages/plugin-sdk/README.md`) beschreibt das
+  Vertrauensmodell, die Freigabe- und Berechtigungs-Semantik sowie das ID-Format; falsche
+  "Isolation"-Aussagen sind korrigiert (`try/catch` und `Promise.race` sind keine Sandbox und
+  koennen synchron blockierenden Plugin-Code nicht unterbrechen). `docs/security.md` nennt die
+  bewusste Ausnahme fuer den Copy-Vorgang (`vault:entryGet`), `ARCHITECTURE.md` den
+  Clipboard-Guard-Default (10 s statt 30 s), `README.md` die Version (1.5.1 statt 1.4.0).
+
 ## [1.5.1] - 2026-09-04
 
 > **Automatisches Update**: Installationen ab **v1.4.0** erhalten dieses Update selbst
@@ -103,7 +163,7 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   jetzt **viele SFTP-Read/Write-Requests parallel** ab (absolute Offsets, daher unabhängig).
   Große Dateien laufen damit bei guter Bandbreite und geringer Latenz deutlich schneller,
   bei **identischem Fortschritt und Abbrechen**. Die Übertragung nutzt `sftp.open/read/write/
-  close` + lokale FileHandles.
+close` + lokale FileHandles.
 - **SFTP-Settings in die Benutzer-Einstellungen verschoben + Bandbreiten-Limits**: "Parallele
   SFTP-Transfers", "Standardprogramm für Dateien" und neue **"Max. Upload-/Download-Geschwindigkeit
   (MB/s)"** liegen jetzt geräteweit in den Benutzer-Einstellungen (vor dem Unlock verfügbar). Die

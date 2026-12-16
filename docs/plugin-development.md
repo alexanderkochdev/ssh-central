@@ -30,17 +30,20 @@ SSH Central ist eine Electron-Anwendung mit drei Zonen:
 
 ### Kern-Entscheidungen
 
-- **Logic (B1 — trusted Main):** Plugin-Logik läuft **im Main-Process** mit vollem Zugriff.
-  Das ist für private, vertrauenswürdige Plugins der pragmatische Standard. Ergänzend wird
-  jede Plugin-Interaktion in try/catch isoliert (Crash-Isolation), damit ein fehlerhaftes
-  Plugin die App nicht zum Absturz bringt.
+- **Logic (B1 — trusted Main):** Plugin-Logik läuft **im Main-Process** mit vollen Node-Rechten.
+  Das ist für private, vertrauenswürdige Plugins der pragmatische Standard — und **keine
+  Sandbox**: ein bösartiges Plugin kann alles, was der Benutzer darf. SDK-Berechtigungen
+  begrenzen nur die Plugin-API (siehe 3.2). Ergänzend wird jede Plugin-Interaktion in try/catch
+  isoliert (Crash-Isolation), damit ein fehlerhaftes Plugin die App nicht zum Absturz bringt.
 - **UI (iframe, VS-Code-Webview-Modell):** Plugin-UI-Seiten werden als **statisches
   HTML/JS/CSS** ausgeliefert (per `plugin://`-Protocol) und in einem **sandboxed `<iframe>`**
   im Tab gerendert. Der iframe läuft in einem eigenen, isolierten Prozess mit eigenem Origin
   und unterliegt der CSP. Kommunikation nur über `postMessage`.
 - **Secrets bleiben im Main.** Der Renderer/iframe sieht nie Klartext-Secrets.
-- **Sicherheitsmodell:** Trusted-Main (B1). Ein Berechtigungs-/Audit-Modell (US-8) wird als
-  Metadaten + Audit-Log umgesetzt, nicht als harte Sandbox.
+- **Sicherheitsmodell:** Trusted-Main (B1). Die Durchsetzung erfolgt über **Freigabe des
+  Plugin-Codes vor der Ausführung**, explizite SDK-Berechtigungen und Pfad-Härtung —
+  ausdrücklich **nicht** über Prozess-Isolation. Eine solche (z. B. `utilityProcess`) ist als
+  mögliche Folgearbeit beschrieben, aber nicht Teil der aktuellen Umsetzung.
 
 ### Abhängigkeiten (Dependency Graph)
 
@@ -70,48 +73,55 @@ my-plugin/
 
 ```jsonc
 {
-  "name": "my-plugin",                // Pflicht. Eindeutige ID (npm-Konvention).
-  "version": "0.1.0",                 // Pflicht. SemVer.
-  "description": "Kurzbeschreibung",  // Optional.
-  "main": "index.js",                 // Optional. Einstiegsmodul, Default "index.js".
+  "name": "my-plugin", // Pflicht. Eindeutige ID (npm-Konvention).
+  "version": "0.1.0", // Pflicht. SemVer.
+  "description": "Kurzbeschreibung", // Optional.
+  "main": "index.js", // Optional. Einstiegsmodul, Default "index.js".
   "sshCentral": {
-    "enabled": true,                  // Optional. false = deaktiviert (aber installiert).
-    "tabs": [                         // Optional. Tabs bei Hosts/Tresor.
-      { "id": "status", "label": "Plugin-Status" }
+    "enabled": true, // Optional. false = deaktiviert (aber installiert).
+    "tabs": [
+      // Optional. Tabs bei Hosts/Tresor.
+      { "id": "status", "label": "Plugin-Status" },
     ],
-    "ui": {                           // 🟢 Optional. UI-Einstieg (US-1).
-      "entry": "ui/index.html"        //   Relativer HTML-Einstieg der Plugin-Seite.
+    "ui": {
+      // 🟢 Optional. UI-Einstieg (US-1).
+      "entry": "ui/index.html", //   Relativer HTML-Einstieg der Plugin-Seite.
     },
-    "permissions": {                  // 🟢 Optional. Deklarierte Fähigkeiten (US-8).
-      "terminal": false,              //   Terminal-Sessions starten (US-6.2)
-      "sftp": false,                  //   SFTP-Transfers auslösen (US-6.3)
-      "windows": false,               //   Eigene Fenster/Panels öffnen (US-6.4)
-      "hosts": true,                  //   Host-Metadaten lesen (US-6.1)
-      "settings": false               //   🟢 App-Settings read-only abfragen (US-6.6)
-    }
-  }
+    "permissions": {
+      // 🟢 Optional. ANGEFORDERTE Fähigkeiten (US-8).
+      "terminal": false, //   ERTEILT wird nur, was der Benutzer freigibt
+      "sftp": false, //   (Manifest = Anfrage, niemals Zustimmung).
+      "windows": false, //   Eigene Fenster/Panels öffnen (US-6.4)
+      "hosts": true, //   Host-Metadaten lesen (US-6.1)
+      "settings": false, //   🟢 App-Settings read-only abfragen (US-6.6)
+    },
+  },
 }
 ```
 
 Feldreferenz:
 
-| Feld | Typ | Status | Bedeutung |
-|------|-----|--------|-----------|
-| `name` | string | 🟢 | Eindeutige Plugin-ID (Ordnername + Tab-/IPC-Schlüssel). |
-| `version` | string | 🟢 | SemVer, in der Liste angezeigt. |
-| `description` | string | 🟢 | Kurzbeschreibung. |
-| `main` | string | 🟢 | Einstiegsmodul (CommonJS), Default `index.js`. |
-| `sshCentral.enabled` | boolean | 🟢 | `false` = nicht laden. |
-| `sshCentral.tabs` | `PluginTabDef[]` | 🟢 | Text-Tabs; bei `ui.entry` werden sie zu echten UI-Seiten (🟢). |
-| `sshCentral.ui.entry` | string | 🟢 | Relativer HTML-Pfad der Plugin-Seite. |
-| `sshCentral.permissions.*` | boolean | 🟢 | Deklarierte Fähigkeiten (werden zur Laufzeit erfragt). |
+| Feld                       | Typ              | Status | Bedeutung                                                                                                                      |
+| -------------------------- | ---------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                     | string           | 🟢     | Plugin-ID **und** Ordnername: 1–64 Zeichen, nur `a-z0-9-_`, erstes/letztes Zeichen alphanumerisch, kein Scope (`@scope/name`). |
+| `version`                  | string           | 🟢     | SemVer, in der Liste angezeigt.                                                                                                |
+| `description`              | string           | 🟢     | Kurzbeschreibung.                                                                                                              |
+| `main`                     | string           | 🟢     | Einstiegsmodul (CommonJS), Default `index.js`. Muss INNERHALB des Plugin-Ordners liegen.                                       |
+| `sshCentral.enabled`       | boolean          | 🟢     | `false` = nicht laden.                                                                                                         |
+| `sshCentral.tabs`          | `PluginTabDef[]` | 🟢     | Text-Tabs; bei `ui.entry` werden sie zu echten UI-Seiten (🟢).                                                                 |
+| `sshCentral.ui.entry`      | string           | 🟢     | Relativer HTML-Pfad der Plugin-Seite (innerhalb des Plugin-Ordners).                                                           |
+| `sshCentral.permissions.*` | boolean          | 🟢     | **Angeforderte** Fähigkeiten. Die App zeigt sie als „angefragt“; erteilt wird nur nach Zustimmung.                             |
 
 ### Einstiegsmodul (CommonJS)
 
 ```js
 module.exports = {
-  register(api) { /* Initialisierung */ },
-  dispose(api)  { /* 🟢 Aufräumen beim Deaktivieren/Entfernen */ },
+  register(api) {
+    /* Initialisierung */
+  },
+  dispose(api) {
+    /* 🟢 Aufräumen beim Deaktivieren/Entfernen */
+  },
 };
 ```
 
@@ -126,20 +136,45 @@ module.exports = {
 
 - **AS-0.1** Zugriffe nur mit expliziter Freigabe.
 - **AS-0.2** Least Privilege: Plugins haben standardmäßig keine Rechte.
-  - 🟠 *Abweichung in der aktuellen Umsetzung:* Logic läuft trusted im Main (B1). Das wird
+  - 🟠 _Abweichung in der aktuellen Umsetzung:_ Logic läuft trusted im Main (B1). Das wird
     durch ein Berechtigungs-/Audit-Modell (US-8) abgemildert, ist aber keine harte Sandbox.
 - **AS-0.3** Berechtigungen jederzeit einsehen, widerrufen, Plugin-Daten löschen.
 
 ### 3.2 Berechtigungs-Modell (US-8) 🟢
 
-- **US-8.1** 🟢 Beim ersten Verwenden einer Fähigkeit erscheint ein Berechtigungs-Prompt
-  (Was? Wofür?); bei Zustimmung wird dauerhaft erteilt, sonst wird der Zugriff abgelehnt.
-- **US-8.2** Zentrale Übersicht pro Plugin: erteilen/widerrufen.
-- **US-8.3** Audit-Log sensitiver Aktionen (Secret-Zugriff, Terminal, SFTP) mit Plugin-ID +
-  Zeitstempel.
-- **US-8.4** API für Plugins: `api.permissions.list()` — eigene aktuell erteilte Rechte.
+Drei strikt getrennte Begriffe:
+
+1. **Angeforderte** Berechtigungen — `sshCentral.permissions` im Manifest. Nur Information.
+2. **Genehmigte** Berechtigungen — was der Benutzer erteilt hat (`permissions.json`).
+3. **Wirksame** Berechtigungen — die genehmigten Rechte (`api.permissions.list()`).
+
+- **AS-0.2 Least Privilege**: Ein Plugin hat standardmäßig **keine** Rechte.
+  - Manifest-Deklarationen sind **keine Zustimmung**; sie erscheinen in der UI lediglich als
+    „angefragt“.
+- **Freigabe des Codes**: Vor der ersten Ausführung muss der Benutzer das Plugin im Plugin-Dialog
+  freigeben (`plugins:approval:approve`). Ohne Freigabe wird das Modul gar nicht geladen
+  (`loadAll` überspringt es), unabhängig von den Berechtigungen. Grund: Plugin-Logik läuft mit
+  Node-Rechten im Main-Process (siehe 14).
+- **US-8.1** Beim ersten Verwenden einer Fähigkeit erscheint zusätzlich ein Berechtigungs-Prompt
+  (Was? Wofür?); bei Zustimmung wird dauerhaft erteilt, sonst wird der Aufruf abgelehnt.
+  Parallele Anfragen für dieselbe Berechtigung teilen sich einen Dialog.
+- **US-8.2** Zentrale Übersicht pro Plugin: erteilen/widerrufen (Plugin-Dialog).
+- **US-8.3** Audit-Log sensitiver Aktionen ist konzeptionell vorgesehen, aber **noch nicht
+  umgesetzt** (offener Punkt; aktuell existiert nur das allgemeine Plugin-Log über `api.log`).
+- **Unbekannte Berechtigungswerte** (z. B. manipulierte `permissions.json` oder ein Fremdwert im
+  Manifest) werden abgewiesen bzw. beim Lesen verworfen.
+- **Updates**: Gespeichert wird die bei der Freigabe angeforderte Menge. Ändert ein Update diese
+  Menge (neue Berechtigung), gilt die Freigabe als erloschen; das Plugin bleibt inaktiv, bis der
+  Benutzer erneut zustimmt. **Zusätzliche Rechte werden nie automatisch gewährt.**
+- **Ablehnung** (`deny`) entzieht zusätzlich alle erteilten Rechte und bleibt über Neustarts
+  wirksam (kein Manifest-Default hebt sie auf).
+- **Migration** bestehender Installationen: Existieren bereits erteilte Rechte in
+  `permissions.json`, aber noch keine Freigabe (ältere App-Version), übernimmt die App den
+  aktuellen Manifest-Stand einmalig als Zustimmung und schreibt ihn nach `consent.json`. Ohne
+  diesen Schritt wären bestehende Plugins nach dem Update plötzlich inaktiv.
 
 **API:**
+
 ```ts
 api.permissions: {
   // 🟢 Aktuell erteilte Rechte des Plugins abfragen.
@@ -157,7 +192,7 @@ type PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows' | 'settings';
 Echte, interaktive Plugin-Seiten per sandboxed iframe (VS-Code-Webview-Modell).
 
 - **US-1.1** Eigene UI-Seite (HTML/CSS/JS) statt Klartext. ✅ **Ansatz:** `plugin://`-Protocol
-  + `<iframe sandbox>`.
+  - `<iframe sandbox>`.
 - **US-1.2** Freie Styles/Layouts. ✅ Der iframe lädt beliebige HTML/CSS/JS aus dem Plugin.
 - **US-1.3** Nahtlose Einfügung in die Tab-Leiste.
 - **US-1.4** Reaktive Aktualisierung (Push an die UI).
@@ -167,15 +202,14 @@ Echte, interaktive Plugin-Seiten per sandboxed iframe (VS-Code-Webview-Modell).
 
 ```jsonc
 // Manifest
-{ "sshCentral": { "tabs": [{ "id": "dashboard", "label": "Dashboard" }],
-                  "ui": { "entry": "ui/index.html" } } }
+{ "sshCentral": { "tabs": [{ "id": "dashboard", "label": "Dashboard" }], "ui": { "entry": "ui/index.html" } } }
 ```
 
 ```js
 // register
 api.tabs.register({ id: 'dashboard', label: 'Dashboard' }, async (tabId, ctx) => {
   // 🟢 ctx liefert die anfängliche Daten + Url der Seite
-  return { url: 'ui/index.html', data: { /* initiale Daten */ } };
+  return { url: 'ui/index.html', data: {/* initiale Daten */} };
 });
 ```
 
@@ -193,7 +227,9 @@ Die Plugin-Seite ist ein normales HTML-Dokument. Sie kommuniziert mit dem Plugin
 ```html
 <!-- ui/index.html -->
 <script>
-  window.sshCentral.onMessage((msg) => { /* Nachricht vom Main-Plugin */ });
+  window.sshCentral.onMessage((msg) => {
+    /* Nachricht vom Main-Plugin */
+  });
   window.sshCentral.post({ type: 'userAction', value: 'x' }); // an Main-Plugin
 </script>
 ```
@@ -245,9 +281,13 @@ const res = await window.sshCentral.invoke('my:action', { a: 1 });
 // Fire-and-Forget
 window.sshCentral.send('my:log', 'hello');
 // Empfangen
-window.sshCentral.on('my:status', (payload) => { /* ... */ });
+window.sshCentral.on('my:status', (payload) => {
+  /* ... */
+});
 // Streaming empfangen
-window.sshCentral.onStream('my:data', (chunk) => { /* ... */ });
+window.sshCentral.onStream('my:data', (chunk) => {
+  /* ... */
+});
 ```
 
 **Kanal-Validierung:** Alle von `api.ipc.*` registrierten Kanäle werden intern mit
@@ -406,15 +446,20 @@ api.log.info(`fontSize=${user.terminalFontSize}, autoLock=${vault.autoLockMinute
 ### Lebenszyklus
 
 ```
-install (ZIP) → load → register(api) → [aktiv] → dispose() → uninstall
-                                   └── enabled=false → wird nicht geladen
+install (ZIP, Staging + Validierung)
+        → gelistet (nicht freigegeben, KEIN Code-Run)
+        → approve()  → load → register(api) → [aktiv] → dispose() → uninstall
+                                    └── enabled=false → wird nicht geladen
+        → deny()     → bleibt inaktiv, Rechte werden entzogen
 ```
 
 ### `dispose()` (US-7.3) 🟢
 
 ```js
 module.exports = {
-  register(api) { /* ... */ },
+  register(api) {
+    /* ... */
+  },
   dispose(api) {
     // Aufräumen: Listener entfernen, Timer stoppen, Ressourcen freigeben.
   },
@@ -451,19 +496,19 @@ Die komplette API ist implementiert (Details in Abschnitt 4–11). Überblick:
 
 ```ts
 interface PluginApi {
-  meta:   { id(): string };
-  log:    { info(m: string): void; warn(m: string): void; error(m: string): void };
-  hooks:  { resolveConnectionConfig(handler: ConnectionConfigMiddleware): void };
+  meta: { id(): string };
+  log: { info(m: string): void; warn(m: string): void; error(m: string): void };
+  hooks: { resolveConnectionConfig(handler: ConnectionConfigMiddleware): void };
   events: { on(listener: (channel: string, payload: unknown) => void): void };
-  tabs:   {
+  tabs: {
     register(tab: PluginTabDef, provider: TabDataProvider): void;
     onFocus(listener: TabFocusListener): void;
   };
   ipc: {
-    handle(channel: string, handler: IpcHandler): void;   // Request/Response
-    on(channel: string, handler: IpcListener): void;       // Fire-and-Forget
-    send(channel: string, payload: unknown): void;         // Push an UI
-    stream(channel: string, payload: unknown): void;       // Streaming an UI
+    handle(channel: string, handler: IpcHandler): void; // Request/Response
+    on(channel: string, handler: IpcListener): void; // Fire-and-Forget
+    send(channel: string, payload: unknown): void; // Push an UI
+    stream(channel: string, payload: unknown): void; // Streaming an UI
   };
   dialog: {
     prompt(o): Promise<string | null>;
@@ -472,19 +517,32 @@ interface PluginApi {
     confirm(o): Promise<boolean>;
     select(o): Promise<string | null>;
   };
-  secrets: { set(k, v): Promise<void>; get(k): Promise<string | undefined>;
-             delete(k): Promise<void>; list(): Promise<string[]> };
-  storage: { get(k): Promise<string | undefined>; set(k, v): Promise<void>;
-             delete(k): Promise<void>; dir(): Promise<string>; clear(): Promise<void> };
+  secrets: {
+    set(k, v): Promise<void>;
+    get(k): Promise<string | undefined>;
+    delete(k): Promise<void>;
+    list(): Promise<string[]>;
+  };
+  storage: {
+    get(k): Promise<string | undefined>;
+    set(k, v): Promise<void>;
+    delete(k): Promise<void>;
+    dir(): Promise<string>;
+    clear(): Promise<void>;
+  };
   session: { get(k): unknown; set(k, v): void; delete(k): void };
   permissions: { list(): Promise<PluginPermission[]>; onChanged(l): void };
   services: { hosts: { list(): Host[] } };
   settings: { getAll(): Promise<{ user: UserSettingsValues; vault: VaultSettingsValues }> };
   terminal: { open(hostId, o?): Promise<{ sessionId }>; write; resize; close };
-  sftp:     { upload; download; cancel };
-  windows:  { openPanel(url, o?): Promise<{ id }>; closePanel(id);
-              openTerminal(hostId, o?): Promise<{ id, sessionId }>;
-              openSftp(hostId): Promise<{ id }>; closeWindow(id) };
+  sftp: { upload; download; cancel };
+  windows: {
+    openPanel(url, o?): Promise<{ id }>;
+    closePanel(id);
+    openTerminal(hostId, o?): Promise<{ id; sessionId }>;
+    openSftp(hostId): Promise<{ id }>;
+    closeWindow(id);
+  };
 }
 ```
 
@@ -496,12 +554,12 @@ interface PluginApi {
 
 ## 13. Umsetzung (P0–P3, alle umgesetzt)
 
-| Phase | Gruppen | Inhalt | Status |
-|-------|---------|--------|--------|
-| **P0** | 1, 2, 3, 4 | UI (iframe), IPC, Dialoge, Secrets | ✅ umgesetzt |
-| **P1** | 5, 9, 7 | Persistenz, Observability, Lebenszyklus | ✅ umgesetzt |
-| **P2** | 8 | Berechtigungs-/Audit-Modell | ✅ umgesetzt (Berechtigungen durchgesetzt; Audit-Log-UI bewusst offen) |
-| **P3** | 6 | Host-Fähigkeiten (Terminal/SFTP/Fenster) | ✅ umgesetzt (mit Berechtigungs-Enforcement) |
+| Phase  | Gruppen    | Inhalt                                   | Status                                                                 |
+| ------ | ---------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| **P0** | 1, 2, 3, 4 | UI (iframe), IPC, Dialoge, Secrets       | ✅ umgesetzt                                                           |
+| **P1** | 5, 9, 7    | Persistenz, Observability, Lebenszyklus  | ✅ umgesetzt                                                           |
+| **P2** | 8          | Berechtigungs-/Audit-Modell              | ✅ umgesetzt (Berechtigungen durchgesetzt; Audit-Log-UI bewusst offen) |
+| **P3** | 6          | Host-Fähigkeiten (Terminal/SFTP/Fenster) | ✅ umgesetzt (mit Berechtigungs-Enforcement)                           |
 
 **Alle Punkte umgesetzt:** inkl. interaktivem Berechtigungs-Prompt (US-8.1) und
 Plugin-Log-Ansicht (US-9.2).
@@ -510,12 +568,31 @@ Plugin-Log-Ansicht (US-9.2).
 
 ## 14. Sicherheit (Komplettbetrachtung)
 
-- **Logic:** Trusted Main (B1). Jeder Plugin-Aufruf ist try/catch-isoliert.
+**Wichtig — was hier NICHT versprochen wird:** Plugin-Logik ist **nicht** isoliert. Sie läuft
+als nativer Erweiterungscode im Electron-Main-Process mit den Rechten der Anwendung. Wer ein
+Plugin installiert, führt fremden Code mit den eigenen Benutzerrechten aus (Dateien, Netzwerk,
+ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen installieren.
+
+- **Logic:** Trusted Main (B1). Jeder Plugin-Aufruf ist try/catch-isoliert; Hooks und
+  IPC-Handler laufen mit einem Timeout-Guard (`Promise.race`, 10 s).
+  - Der Timeout beendet **kein** synchron blockierendes Plugin (z. B. `while(true)`); Node kann
+    laufenden synchronen Code nicht abbrechen. Dafür wäre echte Prozess-Isolation nötig
+    (offene Folgearbeit, z. B. `utilityProcess` mit RPC-Bridge).
+  - try/catch ist Fehlerbehandlung, keine Sicherheitsgrenze.
+- **Freigabe vor Ausführung:** Plugin-Code wird erst nach der Zustimmung im Plugin-Dialog
+  geladen (`consent.json`). Neue oder zusätzlich berechtigte Versionen bleiben inaktiv, bis
+  erneut zugestimmt wurde.
 - **UI:** Sandboxed iframe (eigener Prozess + Origin + CSP). Kein direkter Zugriff auf
   App-Zustand oder Secrets.
-- **Secrets:** Nur Main, verschlüsselt pro Plugin, bei Lock geschützt, nie in Logs/IPC.
+- **Secrets:** Nur Main, per Electron `safeStorage` verschlüsselt pro Plugin, nie in Logs/IPC.
+  Ist kein sicherer Keystore verfügbar (oder meldet Linux das Backend `basic_text`), schlägt
+  das Speichern bewusst laut fehl, statt still im Klartext zu landen.
 - **IPC:** Namespace-Beschränkung (`plugin:<name>:*`), Validierung, kein Cross-Plugin.
-- **Berechtigungen:** Standardmäßig keine Rechte; Fähigkeiten (US-6) nur mit Freigabe (US-8).
+- **Berechtigungen:** Standardmäßig keine Rechte; siehe 3.2. Manifest-Deklarationen sind keine
+  Zustimmung, unbekannte Werte werden abgewiesen.
+- **Pfade:** Plugin-IDs und Manifest-Pfade (`main`, `ui.entry`) werden zur Laufzeit validiert und
+  auf das Plugin-Verzeichnis begrenzt (kein Traversal, keine absoluten/UNC-Pfade, keine
+  reservierten Verwaltungsziele). Installation über Staging + atomaren Austausch mit Rollback.
 - **Dialoge:** Rate-limited gegen Spam.
 - **Installation:** ZIP-Extraktion mit Zip-Slip-Schutz.
 
@@ -529,28 +606,32 @@ Plugin-Log-Ansicht (US-9.2).
 - Beim Überschreiben der Config (`next()` nicht aufrufen) bist du für alle Felder verantwortlich.
 - UI-Plugins: Alles Interaktive über `window.sshCentral`/IPC, nie DOM der Host-App anfassen.
 
-| Symptom | Lösung |
-|---------|--------|
-| Plugin erscheint nicht | `register` fehlt / `main`-Pfad falsch / `enabled:false` |
-| UI-Tab zeigt "Bad request" | Provider lieferte eine relative URL; diese wird seit dem Fix automatisch gegen `plugin://` aufgelöst. Stelle sicher, dass die Seite unter `ui/` liegt. |
-| UI-Tab zeigt keinen Inhalt | `ui.entry`-Pfad fehlt oder `tabs.register` nicht aufgerufen |
-| IPC wird nicht empfangen | Kanal nicht mit `api.ipc.handle/on` registriert |
-| Secret erscheint im Log | Nicht via `api.log` ausgeben |
-| Host-Fähigkeit abgelehnt | Permission nicht erteilt (US-8) |
+| Symptom                             | Lösung                                                                                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Plugin erscheint nicht              | `register` fehlt / `main`-Pfad falsch / `enabled:false`                                                                                                |
+| Plugin listet, läuft aber nicht     | Noch **nicht freigegeben** (Plugin-Dialog → „Freigeben“) oder Manifest ungültig (ID-Format, `main` außerhalb des Ordners)                              |
+| Nach einem Update plötzlich inaktiv | Update fordert zusätzliche Berechtigungen an → erneut freigeben                                                                                        |
+| UI-Tab zeigt "Bad request"          | Provider lieferte eine relative URL; diese wird seit dem Fix automatisch gegen `plugin://` aufgelöst. Stelle sicher, dass die Seite unter `ui/` liegt. |
+| UI-Tab zeigt keinen Inhalt          | `ui.entry`-Pfad fehlt oder `tabs.register` nicht aufgerufen                                                                                            |
+| IPC wird nicht empfangen            | Kanal nicht mit `api.ipc.handle/on` registriert                                                                                                        |
+| Secret erscheint im Log             | Nicht via `api.log` ausgeben                                                                                                                           |
+| Host-Fähigkeit abgelehnt            | Permission nicht erteilt (US-8)                                                                                                                        |
 
 ---
 
 ## 16. Quellcode-Referenz (Monorepo)
 
-| Datei | Inhalt |
-|-------|--------|
-| `apps/desktop/src/main/plugin/types.ts` | PluginApi, PluginManifest, Typen |
-| `apps/desktop/src/main/plugin/plugin-manager.ts` | Laden, Hooks, Events, Tabs, IPC, Secrets, Storage, Berechtigungen, Host-Fähigkeiten |
-| `apps/desktop/src/main/plugin/plugin-protocol.ts` | `plugin://`-Protocol (serviert Plugin-UI, injiziert Bridge) |
-| `apps/desktop/src/main/plugin/unzip.ts` | Sichere ZIP-Extraktion |
-| `apps/desktop/src/main/ipc/plugins.ipc.ts` | IPC-Handler + Dialog-Broker |
-| `apps/renderer/src/features/plugins/PluginPanel.tsx` | UI-Tab (iframe + Bridge) |
-| `apps/renderer/src/features/plugins/PluginDialogHost.tsx` | Plugin-Dialoge anzeigen |
-| `apps/desktop/tests/plugin-manager.test.ts` | Manager-Tests |
-| `examples/sample-plugin/` | Lauffähiges Beispiel-Plugin (UI + IPC + Dialoge + Secrets) |
-| `docs/plugins.md` | Kurzfassung |
+| Datei                                                     | Inhalt                                                                                         |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `apps/desktop/src/main/plugin/types.ts`                   | PluginApi, PluginManifest, Typen                                                               |
+| `apps/desktop/src/main/plugin/plugin-manager.ts`          | Laden, Hooks, Events, Tabs, IPC, Secrets, Storage, Berechtigungen, Freigaben, Host-Fähigkeiten |
+| `apps/desktop/src/main/plugin/plugin-id.ts`               | Plugin-ID-Format + Pfad-Containment (Traversal-Schutz)                                         |
+| `apps/desktop/src/main/plugin/plugin-protocol.ts`         | `plugin://`-Protocol (serviert Plugin-UI, injiziert Bridge)                                    |
+| `apps/desktop/src/main/plugin/unzip.ts`                   | Sichere ZIP-Extraktion                                                                         |
+| `apps/desktop/src/main/ipc/plugins.ipc.ts`                | IPC-Handler + Dialog-Broker                                                                    |
+| `apps/renderer/src/features/plugins/PluginPanel.tsx`      | UI-Tab (iframe + Bridge)                                                                       |
+| `apps/renderer/src/features/plugins/PluginDialogHost.tsx` | Plugin-Dialoge anzeigen                                                                        |
+| `apps/desktop/tests/plugin-manager.test.ts`               | Manager-Tests                                                                                  |
+| `apps/desktop/tests/plugin-security.test.ts`              | Pfad-Härtung, Freigabe-/Berechtigungs-Modell, Secret-Storage                                   |
+| `examples/sample-plugin/`                                 | Lauffähiges Beispiel-Plugin (UI + IPC + Dialoge + Secrets)                                     |
+| `docs/plugins.md`                                         | Kurzfassung                                                                                    |

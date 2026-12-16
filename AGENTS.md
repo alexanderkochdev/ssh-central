@@ -52,7 +52,18 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   `docs/plugins.md` (Kurzfassung) und `docs/plugin-development.md` (vollstaendige,
   LLM-taugliche Entwickler-Doku mit kompletter API-Referenz).
 - Kern: `apps/desktop/src/main/plugin/` (`plugin-manager.ts` laedt Plugins aus `userData/plugins`,
-  verdrahtet Hooks; `unzip.ts` entpackt ZIPs mit Zip-Slip-Schutz).
+  verdrahtet Hooks; `plugin-id.ts` validiert IDs + Pfad-Containment; `unzip.ts` entpackt ZIPs mit
+  Zip-Slip-Schutz).
+- **Vertrauensmodell**: Plugins sind nativer Erweiterungscode im Main-Process (Node-Rechte).
+  SDK-Berechtigungen begrenzen nur die Plugin-API, **nicht** die Node-Rechte — keine Sandbox.
+- **Freigabe vor Ausfuehrung**: Plugin-Code wird erst nach Zustimmung geladen (`consent.json`);
+  `approve(name)`/`deny(name)` + IPC `plugins:approval:approve`/`:deny`. Manifest-`permissions`
+  sind nur eine Anfrage; wirksam sind ausschliesslich erteilte Rechte. Updates mit zusaetzlichen
+  Berechtigungen verlangen erneute Zustimmung.
+- **Pfad-Haertung**: Plugin-IDs muessen `[a-z0-9][a-z0-9_-]{0,63}` entsprechen (kein Scope,
+  keine reservierten Namen); `main`/`ui.entry` und alle Verwaltungsziele sind auf das
+  Plugin-Verzeichnis begrenzt. Installation laeuft ueber Staging + atomaren Austausch mit
+  Rollback. Regressionstests: `apps/desktop/tests/plugin-security.test.ts`.
 - API (`register(api)`): `hooks.resolveConnectionConfig`, `events.on`, `tabs.register`,
   `services.hosts.list`, `settings.getAll` (Permission `'settings'`), `log`. Plugins sind
   **CommonJS**-Module. Vollständige Referenz: `docs/plugin-development.md`.

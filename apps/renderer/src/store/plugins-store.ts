@@ -8,9 +8,11 @@ interface PluginsState {
   load: () => Promise<void>;
   install: () => Promise<void>;
   uninstall: (name: string) => Promise<void>;
+  approve: (name: string) => Promise<void>;
+  deny: (name: string) => Promise<void>;
 }
 
-/** Zentrale Plugin-Verwaltung (Liste, Installation aus ZIP, Deinstallation). */
+/** Zentrale Plugin-Verwaltung (Liste, Installation aus ZIP, Freigabe, Deinstallation). */
 export const usePluginsStore = create<PluginsState>((set) => ({
   plugins: [],
   loading: false,
@@ -40,6 +42,26 @@ export const usePluginsStore = create<PluginsState>((set) => ({
     set({ loading: true, error: null });
     try {
       const plugins = await window.api.plugins.uninstall(name);
+      set({ plugins, loading: false });
+    } catch (error) {
+      set({ loading: false, error: (error as Error).message });
+    }
+  },
+
+  approve: async (name: string) => {
+    set({ loading: true, error: null });
+    try {
+      const plugins = await window.api.plugins.approve({ name });
+      set({ plugins, loading: false });
+    } catch (error) {
+      set({ loading: false, error: (error as Error).message });
+    }
+  },
+
+  deny: async (name: string) => {
+    set({ loading: true, error: null });
+    try {
+      const plugins = await window.api.plugins.deny({ name });
       set({ plugins, loading: false });
     } catch (error) {
       set({ loading: false, error: (error as Error).message });

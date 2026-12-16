@@ -91,11 +91,11 @@ export default definePlugin({
   "version": "0.1.0",
   "main": "dist/index.cjs",
   "scripts": {
-    "build": "ssh-central-plugin build-pack"
+    "build": "ssh-central-plugin build-pack",
   },
   "devDependencies": {
-    "@ssh-central/plugin-sdk": "^1.1.0"
-  }
+    "@ssh-central/plugin-sdk": "^1.1.0",
+  },
 }
 ```
 
@@ -118,11 +118,11 @@ Ergebnis:
 Nutzung: ssh-central-plugin <build|pack|build-pack>
 ```
 
-| Befehl | Beschreibung |
-|--------|--------------|
-| `build` | Buendelt `src/index.ts` → `dist/index.cjs` (Node 18, CJS) und schreibt `main` ins Manifest. |
-| `pack` | Erzeugt `<name>-<version>.zip` mit `package.json`, `dist/`, `ui/`, `assets/`, `LICENSE`, `.ssh-central`. |
-| `build-pack` | `build` + `pack` in einem Schritt. |
+| Befehl       | Beschreibung                                                                                             |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `build`      | Buendelt `src/index.ts` → `dist/index.cjs` (Node 18, CJS) und schreibt `main` ins Manifest.              |
+| `pack`       | Erzeugt `<name>-<version>.zip` mit `package.json`, `dist/`, `ui/`, `assets/`, `LICENSE`, `.ssh-central`. |
+| `build-pack` | `build` + `pack` in einem Schritt.                                                                       |
 
 **Was `pack` NICHT aufnimmt:** `node_modules`, Doku (`README.md`, `AGENTS.md`,
 `CHANGELOG.md`, `docs/` …), versteckte Dateien/Ordner (ausser `.ssh-central`) und das
@@ -132,23 +132,23 @@ zuvor erzeugte ZIP.
 
 ## PluginApi-Uebersicht
 
-| Namespace | Zweck | Berechtigung |
-|-----------|-------|--------------|
-| `meta` | Stabile Plugin-ID (`id()`). | – |
-| `log` | Logging (`info` / `warn` / `error`). | – |
-| `hooks.resolveConnectionConfig` | SSH-Verbindungsparameter erweitern/ueberschreiben. | – |
-| `events.on` | Auf `ssh:event` / `sftp:event` / `vault:event` reagieren. | – |
-| `tabs` | UI-/Text-Tabs registrieren + Fokus-Events. | – |
-| `ipc` | Request/Response, Fire-and-Forget, Push, Streaming. | – |
-| `dialog` | Native Eingaben (`prompt`, `secret`, `confirm`, `select`, …). | – |
-| `secrets` | Verschluesselt speichern (System-Keystore / Vault). | – |
-| `storage` | Dauerhafte, isolierte Persistenz pro Plugin. | – |
-| `session` | In-Memory-Zustand (ueberlebt Neustarts nicht). | – |
-| `permissions` | Erteilte Faehigkeiten abfragen / auf Aenderung reagieren. | – |
-| `services.hosts` | Host-Metadaten lesen (nie Klartext-Secrets). | `hosts` |
-| `terminal` | Terminal-Sessions starten/schreiben/schliessen. | `terminal` |
-| `sftp` | Uploads/Downloads starten + abbrechen. | `sftp` |
-| `windows` | Fenster/Panels oeffnen, Session-Fenster (Terminal/SFTP) oeffnen. | `windows` (+`terminal`/`sftp`) |
+| Namespace                       | Zweck                                                            | Berechtigung                   |
+| ------------------------------- | ---------------------------------------------------------------- | ------------------------------ |
+| `meta`                          | Stabile Plugin-ID (`id()`).                                      | –                              |
+| `log`                           | Logging (`info` / `warn` / `error`).                             | –                              |
+| `hooks.resolveConnectionConfig` | SSH-Verbindungsparameter erweitern/ueberschreiben.               | –                              |
+| `events.on`                     | Auf `ssh:event` / `sftp:event` / `vault:event` reagieren.        | –                              |
+| `tabs`                          | UI-/Text-Tabs registrieren + Fokus-Events.                       | –                              |
+| `ipc`                           | Request/Response, Fire-and-Forget, Push, Streaming.              | –                              |
+| `dialog`                        | Native Eingaben (`prompt`, `secret`, `confirm`, `select`, …).    | –                              |
+| `secrets`                       | Verschluesselt speichern (System-Keystore / Vault).              | –                              |
+| `storage`                       | Dauerhafte, isolierte Persistenz pro Plugin.                     | –                              |
+| `session`                       | In-Memory-Zustand (ueberlebt Neustarts nicht).                   | –                              |
+| `permissions`                   | Erteilte Faehigkeiten abfragen / auf Aenderung reagieren.        | –                              |
+| `services.hosts`                | Host-Metadaten lesen (nie Klartext-Secrets).                     | `hosts`                        |
+| `terminal`                      | Terminal-Sessions starten/schreiben/schliessen.                  | `terminal`                     |
+| `sftp`                          | Uploads/Downloads starten + abbrechen.                           | `sftp`                         |
+| `windows`                       | Fenster/Panels oeffnen, Session-Fenster (Terminal/SFTP) oeffnen. | `windows` (+`terminal`/`sftp`) |
 
 ### Terminal
 
@@ -188,20 +188,32 @@ api.windows.closeWindow(id): Promise<void>                   // beliebiges Fenst
 
 ## Berechtigungen (Least Privilege)
 
-Ein Plugin hat **standardmaessig keine Rechte**. Beim ersten Verwenden einer Faehigkeit
-erscheint ein Berechtigungs-Dialog; bei Zustimmung wird die Berechtigung dauerhaft erteilt,
-sonst wird der Aufruf mit einem Fehler abgelehnt.
+Ein Plugin hat **standardmaessig keine Rechte** — weder wirksam noch freigegeben:
+
+1. **Angefragt** sind nur die im Manifest genannten Faehigkeiten
+   (`sshCentral.permissions`) — das ist **keine** Zustimmung.
+2. **Genehmigt** wird ausschliesslich vom Benutzer: das Plugin muss im Plugin-Dialog erst
+   **freigegeben** werden, sonst wird der Plugin-Code gar nicht geladen.
+3. **Wirksam** sind die genehmigten Rechte; beim ersten Verwenden einer Faehigkeit erscheint
+   zusaetzlich ein Berechtigungs-Dialog.
+
+Bei einem Update mit **zusaetzlichen** Berechtigungen erlischt die Freigabe und der Benutzer
+muss erneut zustimmen. Unbekannte Berechtigungswerte werden abgewiesen.
 
 ```jsonc
-// Manifest: deklarierte Faehigkeiten
+// Manifest: angeforderte Faehigkeiten
 {
   "sshCentral": {
-    "permissions": { "hosts": true, "terminal": false, "sftp": false, "windows": false }
-  }
+    "permissions": { "hosts": true, "terminal": false, "sftp": false, "windows": false, "settings": false },
+  },
 }
 ```
 
-Typ: `PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows'`.
+Typ: `PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows' | 'settings'`.
+
+> **Keine Sandbox:** Plugin-Logik laeuft als nativer Erweiterungscode im Main-Process mit den
+> Rechten der Anwendung. Die Berechtigungen begrenzen nur die Plugin-API, nicht die
+> Node-Rechte. Installiere nur Plugins aus vertrauenswuerdigen Quellen.
 
 ---
 

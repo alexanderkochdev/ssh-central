@@ -37,6 +37,7 @@ import type {
 } from './sftp.js';
 import type { ListLocalRequest, ListLocalResponse, LocalFileEntry, MkdirLocalRequest, OpenerInfo } from './fs.js';
 import type {
+  PluginApprovalRequest,
   PluginDialogRequest,
   PluginIpcInvokeRequest,
   PluginIpcInvokeResponse,
@@ -242,6 +243,13 @@ export interface SshCentralApi {
     permissionsList(): Promise<Record<string, PluginPermission[]>>;
     grantPermission(request: PluginPermissionRequest): Promise<void>;
     revokePermission(request: PluginPermissionRequest): Promise<void>;
+    /**
+     * Gibt ein Plugin frei (Zustimmung fuer die aktuell angeforderten Berechtigungen).
+     * Erst danach wird der Plugin-Code geladen und ausgefuehrt.
+     */
+    approve(request: PluginApprovalRequest): Promise<PluginInfo[]>;
+    /** Verweigert die Freigabe dauerhaft (widerruft zusaetzlich alle erteilten Rechte). */
+    deny(request: PluginApprovalRequest): Promise<PluginInfo[]>;
     storageClear(plugin: string): Promise<void>;
     /** Plugin-Logs abrufen (optional gefiltert nach Plugin-ID). */
     getLogs(plugin?: string): Promise<PluginLogEntry[]>;

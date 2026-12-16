@@ -41,21 +41,12 @@ export type ConnectionConfigMiddleware = (
 
 export type PluginEventListener = (channel: string, payload: unknown) => void;
 
-export type TabDataProvider = (
-  tabId: string,
-  ctx?: { url?: string },
-) => Promise<PluginTabData>;
+export type TabDataProvider = (tabId: string, ctx?: { url?: string }) => Promise<PluginTabData>;
 
-export type TabFocusListener = (event: {
-  type: 'opened' | 'closed' | 'focused' | 'blurred';
-  tabId: string;
-}) => void;
+export type TabFocusListener = (event: { type: 'opened' | 'closed' | 'focused' | 'blurred'; tabId: string }) => void;
 
 /** Ipc-Handler: Request/Response. */
-export type IpcHandler<TReq = unknown, TRes = unknown> = (
-  req: TReq,
-  sender: IpcSenderInfo,
-) => Promise<TRes>;
+export type IpcHandler<TReq = unknown, TRes = unknown> = (req: TReq, sender: IpcSenderInfo) => Promise<TRes>;
 export type IpcListener = (req: unknown, sender: IpcSenderInfo) => void;
 export interface IpcSenderInfo {
   tabId?: string;
@@ -180,9 +171,11 @@ export interface LoadedPlugin {
   tabs: PluginTabDef[];
   hasUi: boolean;
   uiEntry?: string;
+  /** Vom Manifest angeforderte Berechtigungen (KEINE Zustimmung, nur Information). */
+  requestedPermissions: PluginPermission[];
+  /** true, wenn der Benutzer das Plugin fuer genau diese Berechtigungs-Menge freigegeben hat. */
+  approved: boolean;
   /** Beim Deaktivieren/Entfernen aufzurufende dispose-Funktion. */
   dispose?: () => void;
   session: Map<string, unknown>;
 }
-
-

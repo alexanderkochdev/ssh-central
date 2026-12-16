@@ -29,10 +29,10 @@ interface PluginsDialogProps {
 
 const ALL_PERMISSIONS: PluginPermission[] = ['hosts', 'terminal', 'sftp', 'windows', 'settings'];
 
-/** Verwaltet lokal installierte Plugins: Liste, ZIP-Installation, Enable/Disable, Berechtigungen, Daten. */
+/** Verwaltet lokal installierte Plugins: Liste, ZIP-Installation, Freigabe, Berechtigungen, Daten. */
 export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
   const { t } = useTranslation();
-  const { plugins, loading, error, load, install, uninstall } = usePluginsStore();
+  const { plugins, loading, error, load, install, uninstall, approve, deny } = usePluginsStore();
   const [notice, setNotice] = useState<string | null>(null);
   const [logsOpen, setLogsOpen] = useState(false);
 
@@ -69,6 +69,7 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
       <DialogContent sx={{ pt: '8px !important', display: 'flex', flexDirection: 'column', gap: 2 }}>
         {error && <Alert severity="error">{error}</Alert>}
         {notice && <Alert severity="success">{notice}</Alert>}
+        <Alert severity="warning">{t('plugins.trustWarning')}</Alert>
         {loading ? (
           <Box sx={{ display: 'grid', placeItems: 'center', py: 3 }}>
             <CircularProgress />
@@ -88,7 +89,11 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
                   />
                   <FormControlLabel
                     control={
-                      <Switch size="small" checked={plugin.enabled} onChange={(e) => void toggleEnabled(plugin.name, e.target.checked)} />
+                      <Switch
+                        size="small"
+                        checked={plugin.enabled}
+                        onChange={(e) => void toggleEnabled(plugin.name, e.target.checked)}
+                      />
                     }
                     label={plugin.enabled ? t('plugins.enabled') : t('plugins.disabled')}
                   />
@@ -99,6 +104,24 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
                     <DeleteIcon fontSize="small" />
                   </IconButton>
                 </ListItem>
+                {!plugin.approved && (
+                  <Alert
+                    severity="warning"
+                    sx={{ ml: 2, mr: 1, mt: 0.5 }}
+                    action={
+                      <>
+                        <Button color="inherit" size="small" onClick={() => void approve(plugin.name)}>
+                          {t('plugins.approve')}
+                        </Button>
+                        <Button color="inherit" size="small" onClick={() => void deny(plugin.name)}>
+                          {t('plugins.deny')}
+                        </Button>
+                      </>
+                    }
+                  >
+                    {t('plugins.pendingApproval')}
+                  </Alert>
+                )}
                 <Box sx={{ pl: 2, pt: 0.5 }}>
                   <Typography variant="caption" color="text.secondary">
                     {t('plugins.permissions')}
@@ -106,6 +129,7 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                     {ALL_PERMISSIONS.map((perm) => {
                       const granted = plugin.permissions.includes(perm);
+                      const requested = plugin.requestedPermissions.includes(perm);
                       return (
                         <FormControlLabel
                           key={perm}
@@ -116,7 +140,7 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
                               onChange={(e) => void togglePermission(plugin.name, perm, e.target.checked)}
                             />
                           }
-                          label={perm}
+                          label={requested && !granted ? `${perm} (${t('plugins.requested')})` : perm}
                         />
                       );
                     })}

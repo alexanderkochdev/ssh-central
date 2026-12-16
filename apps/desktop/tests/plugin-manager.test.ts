@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import AdmZip from 'adm-zip';
@@ -57,11 +57,29 @@ function makeManager(dir: string, override?: Partial<PluginServices>): PluginMan
   return new PluginManager(dir, { ...base, ...override });
 }
 
+/**
+ * Schreibt eine Freigabe (Zustimmung) in `consent.json`. Plugin-Code wird seit dem
+ * Sicherheits-Hardening nur noch NACH einer Zustimmung geladen; bestehende Tests simulieren
+ * damit eine bereits freigegebene Installation.
+ */
+async function approveInStore(name: string, requested: string[] = []): Promise<void> {
+  const path = join(pluginsDir, 'consent.json');
+  const data: Record<string, { requested: string[] }> = {};
+  try {
+    Object.assign(data, JSON.parse(await readFile(path, 'utf8')) as Record<string, { requested: string[] }>);
+  } catch {
+    // Noch keine Freigaben vorhanden.
+  }
+  data[name] = { requested };
+  await writeFile(path, JSON.stringify(data), 'utf8');
+}
+
 async function installPlugin(name: string, registerBody: string): Promise<void> {
   const pdir = join(pluginsDir, name);
   await mkdir(pdir, { recursive: true });
   await writeFile(join(pdir, 'package.json'), JSON.stringify({ name, version: '1.0.0', main: 'index.js' }));
   await writeFile(join(pdir, 'index.js'), `module.exports = { register: function (api) { ${registerBody} } };`);
+  await approveInStore(name);
 }
 
 describe('PluginManager', () => {
@@ -302,6 +320,7 @@ describe('PluginManager', () => {
       join(pdir, 'index.js'),
       `module.exports = { default: { register: function (api) { api.tabs.register({ id: 't', label: 'T' }, async () => ({ title: 'X', body: 'y' })); } } };`,
     );
+    await approveInStore('esmplugin');
     const mgr = makeManager(pluginsDir);
     await mgr.loadAll();
 
@@ -326,6 +345,7 @@ describe('PluginManager', () => {
       join(pdir, 'index.js'),
       `module.exports = { register: function (api) { api.tabs.register({ id: 't', label: 'T' }, async () => ({ title: 'X', url: 'ui/index.html' })); } };`,
     );
+    await approveInStore('uiplugin');
     const mgr = makeManager(pluginsDir);
     await mgr.loadAll();
 
@@ -341,6 +361,7 @@ describe('PluginManager', () => {
       join(pdir, 'index.js'),
       `module.exports = { register: function (api) { api.tabs.register({ id: 't', label: 'T' }, async () => ({ title: 'X', url: 'ui/extra.html' })); } };`,
     );
+    await approveInStore('relurl');
     const mgr = makeManager(pluginsDir);
     await mgr.loadAll();
 
@@ -449,6 +470,7 @@ describe('PluginManager', () => {
       join(pdir, 'index.js'),
       `module.exports = { register: function (api) { api.tabs.register({ id: 't', label: 'T' }, async () => ({ title: 'X', body: 'y' })); } };`,
     );
+    await approveInStore('disabled');
     const mgr = makeManager(pluginsDir);
     await mgr.loadAll();
 

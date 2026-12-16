@@ -5,15 +5,16 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 
 ## Bedrohungsmodell
 
-| Bedrohung | Abwehr |
-|-----------|--------|
-| Diebstahl der Vault-Datei (Kopie von `vault.kdbx`) | Starke Verschlüsselung (AES-256 + Argon2-KDF). Ohne Master-Passwort unbrauchbar. |
-| Passwort-Ausspähen im Renderer | Secrets leben nur im Main-Process; Renderer ist sandboxed und erhält nie Klartext. |
-| Malware im Renderer (XSS) | `contextIsolation`, `nodeIntegration: false`, `sandbox: true`, CSP. |
-| Keys im Klartext auf der Platte | Private Keys werden nur im Vault (verschlüsselt) gespeichert. |
-| Screen-Capture / HUD während Session | Optionale Warnung; Keys werden nie angezeigt. |
-| Brute-Force des Master-Passworts | Argon2id mit hohen Parametern (memory-heavy) + Rate-Limit pro Unlock-Versuch (exponentieller Backoff im Main-Process). |
-| Manipulation von Systempfaden (z.B. via Renderer-XSS) | Destruktive FS-Ops (Loeschen/Umbenennen/Anlegen) sind fuer Dateisystem-Root und kritische Systemverzeichnisse gesperrt (`assertNotProtected`). |
+| Bedrohung                                             | Abwehr                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Diebstahl der Vault-Datei (Kopie von `vault.kdbx`)    | Starke Verschlüsselung (AES-256 + Argon2-KDF). Ohne Master-Passwort unbrauchbar.                                                                                                                                                                                                                                                        |
+| Passwort-Ausspähen im Renderer                        | Secrets leben im Main-Process; der Renderer ist sandboxed und hat keinen generischen Klartext-Zugriff. **Ausnahme:** ein bewusst ausgelöster Copy-/Anzeige-Vorgang (`vault:entryGet`) liefert genau ein Passwort an den Renderer, damit der Clipboard-Guard es kopieren kann — vorher per Dialog bestätigt, danach automatisch geleert. |
+| Malware im Renderer (XSS)                             | `contextIsolation`, `nodeIntegration: false`, `sandbox: true`, CSP.                                                                                                                                                                                                                                                                     |
+| Bösartiges/kompromittiertes Plugin                    | **Nicht abwehrbar** — Plugins laufen als nativer Code im Main-Process mit Benutzerrechten. Abgemildert durch: ausdrückliche Freigabe vor der ersten Ausführung, SDK-Berechtigungen (keine Sandbox), Pfad-Härtung, try/catch + Timeout-Guard. Nur vertrauenswürdige Plugins installieren.                                                |
+| Keys im Klartext auf der Platte                       | Private Keys werden nur im Vault (verschlüsselt) gespeichert.                                                                                                                                                                                                                                                                           |
+| Screen-Capture / HUD während Session                  | Optionale Warnung; Keys werden nie angezeigt.                                                                                                                                                                                                                                                                                           |
+| Brute-Force des Master-Passworts                      | Argon2id mit hohen Parametern (memory-heavy) + Rate-Limit pro Unlock-Versuch (exponentieller Backoff im Main-Process).                                                                                                                                                                                                                  |
+| Manipulation von Systempfaden (z.B. via Renderer-XSS) | Destruktive FS-Ops (Loeschen/Umbenennen/Anlegen) sind fuer Dateisystem-Root und kritische Systemverzeichnisse gesperrt (`assertNotProtected`).                                                                                                                                                                                          |
 
 ## Vault (KDBX)
 
@@ -33,6 +34,22 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
   - Bei **Lock / Auto-Lock / Quit**: Referenzen auf Key-Material durch `wiping` (Überschreiben)
     und `null`-Assignment entfernen.
   - Keine Serialisierung von Secrets in Logs (`electron-log` filtert).
+
+## Plugins (Vertrauensmodell)
+
+- Plugins sind **nativer Erweiterungscode** und laufen im Main-Process mit den Rechten der
+  Anwendung. Es gibt **keine** Prozess-Sandbox für Plugin-Logik.
+- Vor der ersten Ausführung ist eine **ausdrückliche Freigabe** nötig (`consent.json`). Ohne
+  Freigabe wird der Code nicht geladen.
+- SDK-Berechtigungen (`hosts`, `terminal`, `sftp`, `windows`, `settings`) begrenzen nur die
+  Plugin-API. Manifest-Deklarationen sind eine Anfrage, keine Zustimmung; zusätzliche Rechte
+  bei Updates erfordern eine erneute Freigabe.
+- Plugin-IDs und Manifest-Pfade werden zur Laufzeit validiert (Containment auf das
+  Plugin-Verzeichnis), Installationen laufen über Staging + Rollback.
+- Plugin-Secrets werden über Electron `safeStorage` verschlüsselt abgelegt. Ist kein sicherer
+  Keystore vorhanden (oder meldet Linux `basic_text`), schlägt das Speichern fehl statt
+  ungeschützt zu persistieren.
+- Details: [plugins.md](plugins.md), [plugin-development.md](plugin-development.md).
 
 ## SSH & Terminal
 
@@ -69,8 +86,8 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 - [x] Unlock-Brute-Force-Throttle (exponentieller Backoff)
 - [x] `pnpm audit --prod` ohne Findings (Stand nach Override)
 - [x] Security-Logik automatisiert getestet (Vitest): TOFU `verifyHostKey`, Path-Guards
-  (`assertSafePath`/`assertNotProtected`), Credential-Resolver (Secrets nur aus Vault),
-  Keychain (Fingerprints/Public-Key-Format), HostStore-`setFingerprint` (nur beim 1. Mal),
-  Settings-Provider (Atomik, Clamp, Defaults bei beschädigter Datei)
+      (`assertSafePath`/`assertNotProtected`), Credential-Resolver (Secrets nur aus Vault),
+      Keychain (Fingerprints/Public-Key-Format), HostStore-`setFingerprint` (nur beim 1. Mal),
+      Settings-Provider (Atomik, Clamp, Defaults bei beschädigter Datei)
 - [x] **VaultSettings liegen in der `.kdbx`** (dedizierter "SSH Central App/Settings"-Eintrag,
-  portabel) und erscheinen **nicht** als Passwort-Eintrag in der Liste
+      portabel) und erscheinen **nicht** als Passwort-Eintrag in der Liste

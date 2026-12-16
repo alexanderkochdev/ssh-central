@@ -3,7 +3,16 @@ import type { PluginInfo } from '@ssh-central/ipc-contracts';
 import { resolveActiveView } from '../src/store/workspace-store.js';
 
 function plugin(name: string, enabled: boolean): PluginInfo {
-  return { name, version: '1.0.0', enabled, tabs: [], hasUi: false, permissions: [] };
+  return {
+    name,
+    version: '1.0.0',
+    enabled,
+    tabs: [],
+    hasUi: false,
+    permissions: [],
+    requestedPermissions: [],
+    approved: true,
+  };
 }
 
 describe('resolveActiveView', () => {

@@ -60,7 +60,8 @@ const api: SshCentralApi = {
     upload: (request) => ipcRenderer.invoke(IpcChannels.sftpUpload, request),
     download: (request) => ipcRenderer.invoke(IpcChannels.sftpDownload, request),
     cancel: (request) => ipcRenderer.invoke(IpcChannels.sftpCancel, request),
-    setBatchTotal: (request) => ipcRenderer.invoke(IpcChannels.sftpSetBatchTotal, request),  },
+    setBatchTotal: (request) => ipcRenderer.invoke(IpcChannels.sftpSetBatchTotal, request),
+  },
   fs: {
     home: () => ipcRenderer.invoke(IpcChannels.fsHome),
     listDrives: () => ipcRenderer.invoke(IpcChannels.fsListDrives),
@@ -155,6 +156,8 @@ const api: SshCentralApi = {
     permissionsList: () => ipcRenderer.invoke(IpcChannels.pluginsPermissionsList),
     grantPermission: (request) => ipcRenderer.invoke(IpcChannels.pluginsPermissionGrant, request),
     revokePermission: (request) => ipcRenderer.invoke(IpcChannels.pluginsPermissionRevoke, request),
+    approve: (request) => ipcRenderer.invoke(IpcChannels.pluginsApprove, request),
+    deny: (request) => ipcRenderer.invoke(IpcChannels.pluginsDeny, request),
     storageClear: (plugin) => ipcRenderer.invoke(IpcChannels.pluginsStorageClear, plugin),
     getLogs: (plugin) => ipcRenderer.invoke(IpcChannels.pluginsLogs, plugin),
   },

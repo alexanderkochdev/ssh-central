@@ -1,21 +1,25 @@
 import { createRequire } from 'node:module';
 import { promises as fs, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import log from 'electron-log';
-import type {
-  Host,
-  PluginDialogRequest,
-  PluginInfo,
-  PluginIpcInvokeResponse,
-  PluginLogEntry,
-  PluginLogLevel,
-  PluginPermission,
-  PluginTabData,
-  UserSettingsValues,
-  VaultSettingsValues,
+import {
+  isPluginPermission,
+  PLUGIN_PERMISSIONS,
+  type Host,
+  type PluginDialogRequest,
+  type PluginInfo,
+  type PluginIpcInvokeResponse,
+  type PluginLogEntry,
+  type PluginLogLevel,
+  type PluginPermission,
+  type PluginTabData,
+  type UserSettingsValues,
+  type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import type { HostConnectionConfig } from '@ssh-central/ssh-core';
 import { extractZip } from './unzip.js';
+import { assertPluginId, isValidPluginId, resolvePluginDir, resolvePluginEntry } from './plugin-id.js';
 import type {
   ConnectionConfigMiddleware,
   DialogKind,
@@ -64,6 +68,27 @@ const IPC_PREFIX = 'plugin:';
 /** Hoechstdauer fuer Plugin-Hooks/IPC-Handler, damit ein haengendes Plugin die App nicht blockiert. */
 const HOOK_TIMEOUT_MS = 10_000;
 
+/**
+ * Zustimmung eines Benutzers fuer ein Plugin. Gespeichert wird die zum Zeitpunkt der Zustimmung
+ * vom Manifest angeforderte Berechtigungs-Menge. Weicht sie nach einem Update ab (neue
+ * Berechtigung), gilt die Zustimmung als erloschen und der Code wird nicht mehr geladen.
+ */
+interface PluginConsent {
+  requested: PluginPermission[];
+}
+
+/** Ergebnis eines Plugin-Manifests, nachdem alle externen Felder validiert wurden. */
+interface ValidatedManifest {
+  name: string;
+  version: string;
+  description?: string;
+  main: string;
+  uiEntry?: string;
+  tabs: { id: string; label: string }[];
+  requestedPermissions: PluginPermission[];
+  enabled: boolean;
+}
+
 /** Verwaltet Plugins: Laden, Hooks, Events, Tabs, IPC-Bridge, Dialoge, Secrets, Persistenz, Berechtigungen, Host-Faehigkeiten. */
 export class PluginManager {
   private loaded: LoadedPlugin[] = [];
@@ -76,7 +101,12 @@ export class PluginManager {
   private permissionListeners = new Map<string, (perms: PluginPermission[]) => void>();
   private logs: PluginLogEntry[] = [];
   private readonly LOG_LIMIT = 500;
-  /** Test-Hook: ueberschreibt den SafeStorage (null = Produktion via electron). */
+  /**
+   * Test-Hook fuer Electron safeStorage:
+   * - `null`      = Produktion (electron.safeStorage wird lazy geladen)
+   * - `undefined` = Keystore ausdruecklich NICHT verfuegbar (Tests/headless)
+   * - Objekt      = injizierter Mock
+   */
   private safeStorageOverride: Electron.SafeStorage | undefined | null = null;
 
   // --- In-Memory-Caches: entfernen wiederholte Datei-Zugriffe aus dem heissen Pfad. ---
@@ -86,8 +116,10 @@ export class PluginManager {
   private secretCache = new Map<string, Record<string, string>>();
   /** Berechtigungen: einmalig vom Disk gelesen, danach rein im Speicher. */
   private permissionsCache: Record<string, PluginPermission[]> | null = null;
-  /** Default-Permissions je Plugin (aus package.json), einmalig gelesen. */
-  private defaultPermsCache = new Map<string, PluginPermission[]>();
+  /** Zusagen (Freigaben) je Plugin, einmalig vom Disk gelesen. */
+  private consentCache: Record<string, PluginConsent> | null = null;
+  /** Laufende Zustimmungs-Dialoge je `name:permission` (verhindert parallele Doppel-Dialoge). */
+  private pendingPermissionPrompts = new Map<string, Promise<boolean>>();
 
   constructor(
     private readonly pluginsDir: string,
@@ -103,6 +135,8 @@ export class PluginManager {
       tabs: p.tabs,
       hasUi: p.hasUi,
       permissions: this.permissionsFor(p.name),
+      requestedPermissions: [...p.requestedPermissions],
+      approved: p.approved,
     }));
   }
 
@@ -122,34 +156,58 @@ export class PluginManager {
     }
   }
 
+  /**
+   * Installiert ein Plugin aus einem ZIP-Archiv.
+   *
+   * Ablauf (alles Externe wird VOR jeder destruktiven Operation validiert):
+   * 1. ZIP in ein verstecktes Staging-Verzeichnis unterhalb von `pluginsDir` entpacken.
+   * 2. Manifest lesen + jedes Feld validieren (ID-Format, Pfad-Containment fuer main/ui).
+   * 3. Plugin-Ordner in ein zweites Staging-Verzeichnis kopieren.
+   * 4. Bestehende Installation beiseite legen (rename), Staging an die Zielstelle rename.
+   * 5. Bei Fehler wird der alte Stand zurueckgerollt; erst nach Erfolg wird er geloescht.
+   *
+   * Damit kann eine ungueltige oder fehlschlagende Installation weder das Ziel verlassen
+   * noch eine vorhandene Installation beschaedigen.
+   */
   async installFromZip(zipPath: string): Promise<void> {
-    const tmp = join(this.pluginsDir, `.install-${Date.now()}`);
+    await fs.mkdir(this.pluginsDir, { recursive: true });
+    const workDir = join(this.pluginsDir, `.install-${randomUUID()}`);
+    let stagedDir: string | null = null;
     try {
-      await extractZip(zipPath, tmp);
-      const pluginDir = await this.findPluginDir(tmp);
-      const manifest = await this.readManifest(pluginDir);
-      if (!manifest?.name || !manifest.version) {
+      await extractZip(zipPath, workDir);
+      const unpackedDir = await this.findPluginDir(workDir);
+      const manifest = await this.readValidatedManifest(unpackedDir);
+      if (!manifest) {
         throw new Error('Kein gueltiges Plugin-Manifest (package.json) im Archiv gefunden.');
       }
-      const target = join(this.pluginsDir, manifest.name);
-      await fs.rm(target, { recursive: true, force: true });
-      await fs.cp(pluginDir, target, { recursive: true });
+      // Zielpfad entsteht AUSSCHLIESSLICH aus der validierten ID (kein Rohtext aus dem ZIP).
+      const target = resolvePluginDir(this.pluginsDir, manifest.name);
+      stagedDir = join(this.pluginsDir, `.staged-${randomUUID()}`);
+      await fs.cp(unpackedDir, stagedDir, { recursive: true });
+      await this.replacePluginDir(target, stagedDir);
+      stagedDir = null;
     } finally {
-      await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+      if (stagedDir) {
+        await fs.rm(stagedDir, { recursive: true, force: true }).catch(() => {});
+      }
     }
   }
 
   async uninstall(name: string): Promise<void> {
+    const target = resolvePluginDir(this.pluginsDir, name);
     this.disposePlugin(name);
     this.dropPluginCaches(name);
-    await fs.rm(join(this.pluginsDir, name), { recursive: true, force: true });
-    await fs.rm(join(this.pluginsDir, '.secrets', `${name}.json`), { force: true }).catch(() => {});
+    await fs.rm(target, { recursive: true, force: true });
+    await fs.rm(this.secretPath(name), { force: true }).catch(() => {});
     await this.revokeAllPermissions(name);
+    await this.revokeApproval(name);
   }
 
   async setEnabled(name: string, enabled: boolean): Promise<void> {
-    const manifestPath = join(this.pluginsDir, name, 'package.json');
-    const manifest = await this.readManifest(join(this.pluginsDir, name));
+    const dir = resolvePluginDir(this.pluginsDir, name);
+    const manifestPath = join(dir, 'package.json');
+    const manifest = await this.readManifest(dir);
     if (!manifest) {
       throw new Error('Manifest nicht aenderbar.');
     }
@@ -159,9 +217,10 @@ export class PluginManager {
   }
 
   async clearPluginData(name: string): Promise<void> {
+    const dir = resolvePluginDir(this.pluginsDir, name);
     this.dropPluginCaches(name);
-    await fs.rm(join(this.pluginsDir, name, 'data'), { recursive: true, force: true }).catch(() => {});
-    await fs.rm(join(this.pluginsDir, '.secrets', `${name}.json`), { force: true }).catch(() => {});
+    await fs.rm(join(dir, 'data'), { recursive: true, force: true }).catch(() => {});
+    await fs.rm(this.secretPath(name), { force: true }).catch(() => {});
   }
 
   // ------------------------------------------------------------ Hooks & Events
@@ -218,11 +277,7 @@ export class PluginManager {
 
   // ------------------------------------------------------------ IPC-Bridge
 
-  async invokeIpc(req: {
-    plugin: string;
-    channel: string;
-    payload: unknown;
-  }): Promise<PluginIpcInvokeResponse> {
+  async invokeIpc(req: { plugin: string; channel: string; payload: unknown }): Promise<PluginIpcInvokeResponse> {
     const handler = this.ipcHandlers.get(`${IPC_PREFIX}${req.plugin}:${req.channel}`);
     if (!handler) {
       const listener = this.ipcListeners.get(`${IPC_PREFIX}${req.plugin}:${req.channel}`);
@@ -246,7 +301,11 @@ export class PluginManager {
 
   // ------------------------------------------------------------ Dialoge
 
-  private async showDialog(plugin: string, kind: DialogKind, opts: Record<string, unknown>): Promise<string | boolean | null> {
+  private async showDialog(
+    plugin: string,
+    kind: DialogKind,
+    opts: Record<string, unknown>,
+  ): Promise<string | boolean | null> {
     const request: Omit<PluginDialogRequest, 'plugin'> = { kind, ...opts } as Omit<PluginDialogRequest, 'plugin'>;
     return this.services.dialog(request, plugin);
   }
@@ -256,6 +315,12 @@ export class PluginManager {
   async secretSet(name: string, key: string, value: string): Promise<void> {
     const safe = this.getSafeStorage();
     if (!safe?.isEncryptionAvailable()) throw new Error('System-Keystore nicht verfuegbar.');
+    if (this.isInsecureStorageBackend(safe)) {
+      // Electron faellt auf Linux ohne Keyring auf das Backend "basic_text" zurueck: der
+      // "Schluessel" steckt dann im Klartext im Chromium-Code, die Datei ist praktisch
+      // ungeschuetzt. Lieber laut scheitern als still unsicher speichern.
+      throw new Error('System-Keystore bietet keine Verschluesselung (Backend "basic_text").');
+    }
     const data = await this.readSecrets(name);
     data[key] = safe.encryptString(value).toString('base64');
     await this.writeSecrets(name, data);
@@ -263,6 +328,10 @@ export class PluginManager {
   async secretGet(name: string, key: string): Promise<string | undefined> {
     const safe = this.getSafeStorage();
     if (!safe?.isEncryptionAvailable()) return undefined;
+    if (this.isInsecureStorageBackend(safe)) {
+      log.warn('[plugins] Keystore-Backend "basic_text" aktiv - Secrets sind nicht geschuetzt.');
+      return undefined;
+    }
     const data = await this.readSecrets(name);
     const enc = data[key];
     if (!enc) return undefined;
@@ -295,22 +364,43 @@ export class PluginManager {
     await this.writeStorage(name, data);
   }
   storageDir(name: string): string {
-    return join(this.pluginsDir, name, 'data');
+    return join(resolvePluginDir(this.pluginsDir, name), 'data');
   }
 
+  /**
+   * WIRKSAME Berechtigungen eines Plugins: ausschliesslich vom Benutzer erteilte Rechte.
+   * Manifest-Deklarationen erscheinen hier bewusst NICHT - sie sind nur eine Anfrage.
+   */
   permissionsFor(name: string): PluginPermission[] {
+    if (!isValidPluginId(name)) {
+      return [];
+    }
     const all = this.readPermissions();
-    return all[name] ?? this.defaultPermissions(name);
+    return (all[name] ?? []).filter(isPluginPermission);
   }
 
   /**
    * Least Privilege: Ohne erteilte Berechtigung wird beim ersten Zugriff ein
    * Berechtigungs-Dialog angezeigt. Bei Zustimmung wird dauerhaft erteilt, sonst geworfen.
+   * Parallele Anfragen fuer dieselbe Berechtigung teilen sich EINEN Dialog.
    */
   private async requirePermission(name: string, permission: PluginPermission): Promise<void> {
     if (this.permissionsFor(name).includes(permission)) {
       return;
     }
+    const key = `${name}:${permission}`;
+    let pending = this.pendingPermissionPrompts.get(key);
+    if (!pending) {
+      pending = this.askPermission(name, permission).finally(() => this.pendingPermissionPrompts.delete(key));
+      this.pendingPermissionPrompts.set(key, pending);
+    }
+    if (!(await pending)) {
+      throw new Error(`Berechtigung "${permission}" wurde verweigert.`);
+    }
+  }
+
+  /** Zeigt den Zustimmungs-Dialog und speichert eine Zustimmung dauerhaft. */
+  private async askPermission(name: string, permission: PluginPermission): Promise<boolean> {
     const granted = await this.services.dialog(
       {
         kind: 'confirm',
@@ -323,28 +413,93 @@ export class PluginManager {
     );
     if (granted) {
       await this.grantPermission(name, permission);
-      return;
+      return true;
     }
-    throw new Error(`Berechtigung "${permission}" wurde verweigert.`);
+    return false;
   }
+
+  /** Erteilt eine bekannte Berechtigung. Unbekannte Werte werden abgewiesen. */
   async grantPermission(name: string, permission: PluginPermission): Promise<void> {
+    const pluginId = assertPluginId(name);
+    if (!isPluginPermission(permission)) {
+      throw new Error(`Unbekannte Berechtigung "${String(permission)}".`);
+    }
     const all = this.readPermissions();
-    const list = all[name] ?? [];
+    const list = (all[pluginId] ?? []).filter(isPluginPermission);
     if (!list.includes(permission)) list.push(permission);
-    all[name] = list;
+    all[pluginId] = list;
     await this.writePermissions(all);
-    this.permissionListeners.get(name)?.([...list]);
+    this.permissionListeners.get(pluginId)?.([...list]);
   }
   async revokePermission(name: string, permission: PluginPermission): Promise<void> {
+    const pluginId = assertPluginId(name);
+    if (!isPluginPermission(permission)) {
+      throw new Error(`Unbekannte Berechtigung "${String(permission)}".`);
+    }
     const all = this.readPermissions();
-    all[name] = (all[name] ?? []).filter((p) => p !== permission);
+    all[pluginId] = (all[pluginId] ?? []).filter((p) => p !== permission);
     await this.writePermissions(all);
-    this.permissionListeners.get(name)?.([...all[name]]);
+    this.permissionListeners.get(pluginId)?.([...(all[pluginId] ?? [])]);
   }
   private async revokeAllPermissions(name: string): Promise<void> {
     const all = this.readPermissions();
     delete all[name];
     await this.writePermissions(all);
+    this.permissionListeners.get(name)?.([]);
+  }
+
+  // ------------------------------------------------------------ Freigabe (Zustimmung)
+
+  /**
+   * Freigabe des Plugin-Codes. Vor der Freigabe wird **kein** Plugin-Code ausgefuehrt
+   * (`loadAll` ueberspringt nicht freigegebene Plugins) - unabhaengig von den Berechtigungen,
+   * denn Plugin-Logik laeuft mit Node-Rechten im Main-Process.
+   */
+  async approve(name: string): Promise<void> {
+    const plugin = this.loaded.find((p) => p.name === name);
+    if (!plugin) {
+      throw new Error(`Plugin "${name}" ist nicht installiert.`);
+    }
+    const all = this.readConsent();
+    all[plugin.name] = { requested: [...plugin.requestedPermissions] };
+    await this.writeConsent(all);
+    plugin.approved = true;
+  }
+
+  /** Verweigert die Freigabe dauerhaft: Code bleibt ungeladen, alle Rechte werden entzogen. */
+  async deny(name: string): Promise<void> {
+    await this.revokeApproval(name);
+    await this.revokeAllPermissions(name);
+    const plugin = this.loaded.find((p) => p.name === name);
+    if (plugin) plugin.approved = false;
+  }
+
+  private async revokeApproval(name: string): Promise<void> {
+    const all = this.readConsent();
+    if (all[name]) {
+      delete all[name];
+      await this.writeConsent(all);
+    }
+  }
+
+  /** true, wenn eine Zustimmung fuer GENAU die aktuell angeforderten Berechtigungen vorliegt. */
+  private async hasConsent(name: string, requested: PluginPermission[]): Promise<boolean> {
+    const all = this.readConsent();
+    let consent = all[name];
+    if (!consent) {
+      // Migration bestehender Installationen: gab es bereits erteilte Berechtigungen, aber noch
+      // keine Freigabe (aeltere App-Version), wird der aktuelle Manifest-Stand einmalig
+      // uebernommen. Sonst waeren bestehende Plugins nach dem Update ploetzlich inaktiv.
+      if (!(name in this.readPermissions())) {
+        return false;
+      }
+      consent = { requested: [...requested] };
+      all[name] = consent;
+      await this.writeConsent(all);
+    }
+    const a = [...new Set(consent.requested)].sort();
+    const b = [...new Set(requested)].sort();
+    return a.length === b.length && a.every((p, i) => p === b[i]);
   }
 
   // ------------------------------------------------------------ intern
@@ -359,7 +514,7 @@ export class PluginManager {
     this.ipcHandlers.clear();
     this.ipcListeners.clear();
     this.permissionListeners.clear();
-    this.defaultPermsCache.clear();
+    this.pendingPermissionPrompts.clear();
   }
 
   /**
@@ -373,7 +528,10 @@ export class PluginManager {
       return await Promise.race([
         Promise.resolve().then(fn),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`Plugin-Hook "${name}" hat das Zeitlimit (${HOOK_TIMEOUT_MS} ms) ueberschritten.`)), HOOK_TIMEOUT_MS);
+          timer = setTimeout(
+            () => reject(new Error(`Plugin-Hook "${name}" hat das Zeitlimit (${HOOK_TIMEOUT_MS} ms) ueberschritten.`)),
+            HOOK_TIMEOUT_MS,
+          );
         }),
       ]);
     } finally {
@@ -391,27 +549,48 @@ export class PluginManager {
   }
 
   private async loadDir(dir: string): Promise<void> {
-    const manifest = await this.readManifest(dir);
-    if (!manifest?.name) return;
-    const enabled = manifest.sshCentral?.enabled !== false;
-    const hasUi = Boolean(manifest.sshCentral?.ui?.entry);
-    const uiEntry = manifest.sshCentral?.ui?.entry;
+    let manifest: ValidatedManifest | null;
+    try {
+      manifest = await this.readValidatedManifest(dir);
+    } catch (err) {
+      log.warn(`[plugins] Manifest in "${dir}" ist ungueltig - wird ignoriert:`, err);
+      return;
+    }
+    if (!manifest) return;
+
     const plugin: LoadedPlugin = {
       name: manifest.name,
       version: manifest.version,
       description: manifest.description,
       dir,
-      enabled,
-      tabs: manifest.sshCentral?.tabs ?? [],
-      hasUi,
-      uiEntry,
+      enabled: manifest.enabled,
+      tabs: manifest.tabs,
+      hasUi: Boolean(manifest.uiEntry),
+      uiEntry: manifest.uiEntry,
+      requestedPermissions: manifest.requestedPermissions,
+      approved: false,
       session: new Map(),
     };
+    plugin.approved = await this.hasConsent(plugin.name, plugin.requestedPermissions);
     // Deaktivierte Plugins werden trotzdem gelistet (damit man sie wieder aktivieren kann),
     // aber NICHT registriert (keine Hooks/Tabs/Events/IPC) - nur `loaded` wird gefuellt.
     this.loaded.push(plugin);
-    if (!enabled) return;
-    const mainPath = join(dir, manifest.main ?? 'index.js');
+    if (!plugin.enabled) return;
+
+    // Ohne Zustimmung wird KEIN Plugin-Code ausgefuehrt: Plugin-Logik laeuft mit Node-Rechten
+    // im Main-Process, die SDK-Berechtigungen sind keine Sandbox davor.
+    if (!plugin.approved) {
+      log.warn(`[plugins] "${plugin.name}" ist nicht freigegeben - Code wird nicht geladen.`);
+      return;
+    }
+
+    let mainPath: string;
+    try {
+      mainPath = resolvePluginEntry(dir, manifest.main, 'main');
+    } catch (err) {
+      log.error(`[plugins] Ungueltiger main-Pfad in "${manifest.name}":`, err);
+      return;
+    }
     if (!(await this.exists(mainPath))) return;
     try {
       // Interop: CommonJS (`module.exports = { register }`) UND ESM/esbuild-Interop
@@ -419,7 +598,7 @@ export class PluginManager {
       const raw = requireShim(mainPath) as PluginModule & { default?: PluginModule };
       const mod = typeof raw?.register === 'function' ? raw : (raw?.default ?? raw);
       if (typeof mod?.register !== 'function') return;
-      const api = this.buildApi(plugin, manifest);
+      const api = this.buildApi(plugin);
       mod.register(api);
       if (typeof mod.dispose === 'function') {
         plugin.dispose = () => mod.dispose?.(api);
@@ -429,7 +608,7 @@ export class PluginManager {
     }
   }
 
-  private buildApi(plugin: LoadedPlugin, manifest: PluginManifest): PluginApi {
+  private buildApi(plugin: LoadedPlugin): PluginApi {
     const name = plugin.name;
     const uiUrl = plugin.hasUi ? `plugin://${name}/${plugin.uiEntry ?? 'index.html'}` : undefined;
 
@@ -454,10 +633,8 @@ export class PluginManager {
         onFocus: (listener) => this.tabFocusListeners.set(name, listener),
       },
       ipc: {
-        handle: (channel, handler) =>
-          this.ipcHandlers.set(`${IPC_PREFIX}${name}:${channel}`, handler as never),
-        on: (channel, handler) =>
-          this.ipcListeners.set(`${IPC_PREFIX}${name}:${channel}`, handler),
+        handle: (channel, handler) => this.ipcHandlers.set(`${IPC_PREFIX}${name}:${channel}`, handler as never),
+        on: (channel, handler) => this.ipcListeners.set(`${IPC_PREFIX}${name}:${channel}`, handler),
         send: (channel, payload) => this.services.emitToUi({ plugin: name, channel, payload }),
         stream: (channel, payload) => this.services.emitToUi({ plugin: name, channel, payload }),
       },
@@ -539,9 +716,7 @@ export class PluginManager {
           await this.requirePermission(name, 'windows');
           // Relative URL -> gegen die plugin://-Origin des Plugins aufloesen, sonst
           // laedt das Fenster gegen app:// und zeigt "Bad request".
-          const resolved = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)
-            ? url
-            : `plugin://${name}/${url.replace(/^\/+/, '')}`;
+          const resolved = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url) ? url : `plugin://${name}/${url.replace(/^\/+/, '')}`;
           return this.services.openWindow(resolved, o);
         },
         closePanel: async (id) => {
@@ -573,7 +748,6 @@ export class PluginManager {
   private dropPluginCaches(name: string): void {
     this.storageCache.delete(name);
     this.secretCache.delete(name);
-    this.defaultPermsCache.delete(name);
   }
 
   /** Erfasst einen Plugin-Log-Eintrag (Ring-Puffer) + schreibt ins App-Log. */
@@ -586,7 +760,12 @@ export class PluginManager {
     fn(`[plugin:${name}] ${message}`);
   }
 
-  /** Test-Hook: erlaubt das Injizieren eines SafeStorage-Mocks (null = Produktion). */
+  /**
+   * Test-Hook fuer den SafeStorage. Semantik bewusst dreiwertig:
+   * - `null`      (Default) = Produktion, `electron.safeStorage` wird lazy geladen
+   * - `undefined` = Keystore ausdruecklich NICHT verfuegbar
+   * - Objekt      = injizierter Mock (Tests)
+   */
   setSafeStorageOverride(override: Electron.SafeStorage | undefined | null): void {
     this.safeStorageOverride = override;
   }
@@ -604,8 +783,26 @@ export class PluginManager {
     }
   }
 
+  /**
+   * Linux ohne Keyring: Electron meldet dann das Backend `basic_text`, bei dem der
+   * Schluessel fest im Chromium-Code steht (kein Schutz). Andere Plattformen/Backends
+   * kennen `getSelectedStorageBackend` nicht und gelten als sicher.
+   */
+  private isInsecureStorageBackend(safe: Electron.SafeStorage): boolean {
+    const readBackend = (safe as { getSelectedStorageBackend?: () => string }).getSelectedStorageBackend;
+    if (typeof readBackend !== 'function') {
+      return false;
+    }
+    try {
+      return readBackend.call(safe) === 'basic_text';
+    } catch {
+      return false;
+    }
+  }
+
   private secretPath(name: string): string {
-    return join(this.pluginsDir, '.secrets', `${name}.json`);
+    // ID-Validierung inklusive: der Dateiname entsteht nie aus Rohtext des Renderers/Manifests.
+    return join(this.pluginsDir, '.secrets', `${assertPluginId(name)}.json`);
   }
   private async readSecrets(name: string): Promise<Record<string, string>> {
     const cached = this.secretCache.get(name);
@@ -620,8 +817,8 @@ export class PluginManager {
     return data;
   }
   private async writeSecrets(name: string, data: Record<string, string>): Promise<void> {
-    this.secretCache.set(name, data);
     const p = this.secretPath(name);
+    this.secretCache.set(name, data);
     await fs.mkdir(dirname(p), { recursive: true });
     const tmp = `${p}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(data), 'utf8');
@@ -644,30 +841,12 @@ export class PluginManager {
     return data;
   }
   private async writeStorage(name: string, data: Record<string, string>): Promise<void> {
-    this.storageCache.set(name, data);
     const p = this.storagePath(name);
+    this.storageCache.set(name, data);
     await fs.mkdir(dirname(p), { recursive: true });
     const tmp = `${p}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(data), 'utf8');
     await fs.rename(tmp, p);
-  }
-
-  private defaultPermissions(name: string): PluginPermission[] {
-    const cached = this.defaultPermsCache.get(name);
-    if (cached) return cached;
-    const plugin = this.loaded.find((l) => l.name === name);
-    let perms: PluginPermission[] = [];
-    if (plugin) {
-      try {
-        const manifest = JSON.parse(readFileSync(join(plugin.dir, 'package.json'), 'utf8')) as PluginManifest;
-        const declared = manifest.sshCentral?.permissions;
-        perms = declared ? (Object.keys(declared) as PluginPermission[]).filter((p) => declared[p] === true) : [];
-      } catch {
-        perms = [];
-      }
-    }
-    this.defaultPermsCache.set(name, perms);
-    return perms;
   }
 
   private permissionsPath(): string {
@@ -675,14 +854,22 @@ export class PluginManager {
   }
   private readPermissions(): Record<string, PluginPermission[]> {
     if (this.permissionsCache) return this.permissionsCache;
-    let data: Record<string, PluginPermission[]>;
+    let raw: unknown;
     try {
-      data = JSON.parse(readFileSync(this.permissionsPath(), 'utf8'));
+      raw = JSON.parse(readFileSync(this.permissionsPath(), 'utf8'));
     } catch {
-      data = {};
+      raw = {};
     }
-    this.permissionsCache = data;
-    return data;
+    // Externe/korrupte Daten: nur bekannte Berechtigungen und nur Arrays uebernehmen.
+    const clean: Record<string, PluginPermission[]> = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (!isValidPluginId(key) || !Array.isArray(value)) continue;
+        clean[key] = value.filter(isPluginPermission);
+      }
+    }
+    this.permissionsCache = clean;
+    return clean;
   }
   private async writePermissions(data: Record<string, PluginPermission[]>): Promise<void> {
     this.permissionsCache = data;
@@ -692,11 +879,111 @@ export class PluginManager {
     await fs.rename(tmp, this.permissionsPath());
   }
 
+  private consentPath(): string {
+    return join(this.pluginsDir, 'consent.json');
+  }
+  /**
+   * Liest die gespeicherten Freigaben (nur lesend). Die Migration bestehender
+   * Berechtigungsdaten passiert in `hasConsent` beim ersten Kontakt mit dem Plugin.
+   */
+  private readConsent(): Record<string, PluginConsent> {
+    if (this.consentCache) return this.consentCache;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(this.consentPath(), 'utf8'));
+    } catch {
+      raw = {};
+    }
+    const consent: Record<string, PluginConsent> = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (!isValidPluginId(key) || !value || typeof value !== 'object') continue;
+        const requested = (value as { requested?: unknown }).requested;
+        consent[key] = {
+          requested: Array.isArray(requested) ? requested.filter(isPluginPermission) : [],
+        };
+      }
+    }
+    this.consentCache = consent;
+    return consent;
+  }
+  private async writeConsent(data: Record<string, PluginConsent>): Promise<void> {
+    this.consentCache = data;
+    await fs.mkdir(this.pluginsDir, { recursive: true });
+    const tmp = `${this.consentPath()}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(data), 'utf8');
+    await fs.rename(tmp, this.consentPath());
+  }
+
   private async readManifest(dir: string): Promise<PluginManifest | null> {
     try {
       return JSON.parse(await fs.readFile(join(dir, 'package.json'), 'utf8'));
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Liest das Manifest und validiert jedes extern beeinflussbare Feld zur Laufzeit
+   * (TypeScript-Typen sind nur Compile-Zeit). Wirft bei ungueltigen Feldern; ein fehlendes
+   * oder kaputtes `package.json` liefert `null`.
+   */
+  private async readValidatedManifest(dir: string): Promise<ValidatedManifest | null> {
+    const raw = await this.readManifest(dir);
+    if (!raw || typeof raw !== 'object') return null;
+    const name = assertPluginId(raw.name);
+    if (typeof raw.version !== 'string' || raw.version.trim() === '') {
+      throw new Error('Manifest ohne gueltige "version".');
+    }
+
+    const main = raw.main === undefined ? 'index.js' : raw.main;
+    resolvePluginEntry(dir, main, 'main');
+    const uiEntryRaw = raw.sshCentral?.ui?.entry;
+    if (uiEntryRaw !== undefined) {
+      // Nur validieren: der Pfad wird spaeter gegen `plugin://` aufgeloest.
+      resolvePluginEntry(dir, uiEntryRaw, 'sshCentral.ui.entry');
+    }
+    const tabs = (Array.isArray(raw.sshCentral?.tabs) ? raw.sshCentral.tabs : []).filter(
+      (tab): tab is { id: string; label: string } =>
+        Boolean(tab) && typeof tab.id === 'string' && typeof tab.label === 'string',
+    );
+    return {
+      name,
+      version: raw.version,
+      description: typeof raw.description === 'string' ? raw.description : undefined,
+      main: typeof main === 'string' ? main : 'index.js',
+      uiEntry: typeof uiEntryRaw === 'string' ? uiEntryRaw : undefined,
+      tabs,
+      requestedPermissions: requestedPermissionsFromManifest(raw),
+      enabled: raw.sshCentral?.enabled !== false,
+    };
+  }
+
+  /**
+   * Legt den Staging-Ordner an die Zielstelle: vorhandene Installation wird zuerst nur
+   * umbenannt (nicht geloescht), danach wird der neue Stand platziert. Schlaegt das fehl,
+   * wird der alte Stand zurueckgerollt.
+   */
+  private async replacePluginDir(target: string, stagedDir: string): Promise<void> {
+    const backupDir = join(this.pluginsDir, `.backup-${randomUUID()}`);
+    const hadExisting = await this.exists(target);
+    if (hadExisting) {
+      await fs.rename(target, backupDir);
+    }
+    try {
+      await fs.rename(stagedDir, target);
+    } catch (err) {
+      if (hadExisting) {
+        // Halb angelegte Zielstelle entfernen, dann den alten Stand zurueckholen.
+        await fs.rm(target, { recursive: true, force: true }).catch(() => {});
+        await fs.rename(backupDir, target).catch(() => {});
+      }
+      throw err;
+    }
+    if (hadExisting) {
+      await fs
+        .rm(backupDir, { recursive: true, force: true })
+        .catch((err) => log.warn(`[plugins] Alte Plugin-Version konnte nicht entfernt werden (${backupDir}):`, err));
     }
   }
 
@@ -719,4 +1006,13 @@ export class PluginManager {
       return false;
     }
   }
+}
+
+/** Liest die vom Manifest ANGEFORDERTEN Berechtigungen (keine Zustimmung, nur Wunschliste). */
+function requestedPermissionsFromManifest(manifest: PluginManifest): PluginPermission[] {
+  const declared = manifest.sshCentral?.permissions;
+  if (!declared || typeof declared !== 'object') {
+    return [];
+  }
+  return PLUGIN_PERMISSIONS.filter((permission) => declared[permission] === true);
 }

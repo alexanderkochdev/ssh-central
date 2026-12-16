@@ -134,6 +134,9 @@ export const IpcChannels = {
   pluginsPermissionsList: 'plugins:permissions:list',
   pluginsPermissionGrant: 'plugins:permissions:grant',
   pluginsPermissionRevoke: 'plugins:permissions:revoke',
+  // Plugin-Freigabe (Zustimmung vor der ersten Ausfuehrung des Plugin-Codes)
+  pluginsApprove: 'plugins:approval:approve',
+  pluginsDeny: 'plugins:approval:deny',
   pluginsLogs: 'plugins:logs',
 
   // Plugin Host-Faehigkeiten (P3)

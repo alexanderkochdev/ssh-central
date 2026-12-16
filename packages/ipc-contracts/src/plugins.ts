@@ -1,6 +1,14 @@
 /** Plugin-Plattform: Metadaten, UI, IPC-Bridge, Dialoge, Secrets, Persistenz, Berechtigungen, Host-Faehigkeiten. */
 
-export type PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows' | 'settings';
+/** Alle bekannten SDK-Berechtigungen (Laufzeit-Liste fuer die Validierung externer Daten). */
+export const PLUGIN_PERMISSIONS = ['hosts', 'terminal', 'sftp', 'windows', 'settings'] as const;
+
+export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
+
+/** Prueft, ob ein extern gelieferter Wert eine bekannte Berechtigung ist. */
+export function isPluginPermission(value: unknown): value is PluginPermission {
+  return typeof value === 'string' && (PLUGIN_PERMISSIONS as readonly string[]).includes(value);
+}
 
 export interface PluginTab {
   id: string;
@@ -16,8 +24,18 @@ export interface PluginInfo {
   tabs: PluginTab[];
   /** true, wenn das Plugin eine eigene UI-Seite (ui.entry) mitbringt. */
   hasUi: boolean;
-  /** Fuer das Plugin deklarierte/erteilte Faehigkeiten. */
+  /**
+   * WIRKSAME Faehigkeiten = vom Benutzer erteilte (und noch gueltige) Berechtigungen.
+   * Manifest-Deklarationen sind KEINE Zustimmung und tauchen hier nicht automatisch auf.
+   */
   permissions: PluginPermission[];
+  /** Vom Manifest angeforderte Faehigkeiten (nur Information fuer den Zustimmungsdialog). */
+  requestedPermissions: PluginPermission[];
+  /**
+   * true, wenn der Benutzer dieses Plugin (in der aktuellen Berechtigungs-Konstellation)
+   * freigegeben hat. Nicht freigegebene Plugins werden NICHT geladen (kein Code-Run).
+   */
+  approved: boolean;
 }
 
 // ------------------------------------------------------------ Tabs / UI
@@ -150,6 +168,16 @@ export interface PluginWindowCloseRequest {
 export interface PluginSetEnabledRequest {
   name: string;
   enabled: boolean;
+}
+
+/**
+ * Freigabe (Zustimmung) eines Plugins vor der ersten Aktivierung. `requestedPermissions`
+ * ist nur ein Abgleichswert der UI - massgeblich ist das Manifest im Plugin-Ordner; weicht
+ * die Menge ab, wird neu gefragt.
+ */
+export interface PluginApprovalRequest {
+  name: string;
+  requestedPermissions?: PluginPermission[];
 }
 
 // ------------------------------------------------------------ Logging (US-9.2)

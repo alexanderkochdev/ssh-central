@@ -65,6 +65,14 @@ describe('plugin:// protocol', () => {
     expect(res.status).toBe(403);
   });
 
+  it('blockiert Plugin-IDs, die kein gueltiges Format haben (403)', async () => {
+    const handler = getHandler();
+    for (const url of ['plugin://../etc/passwd', 'plugin://./index.html', 'plugin://.secrets/x.json']) {
+      const res = await handler({ url });
+      expect(res.status, url).toBe(403);
+    }
+  });
+
   it('liefert 404 bei fehlender Datei', async () => {
     const handler = getHandler();
     const res = await handler({ url: 'plugin://sample/nicht-da.js' });
