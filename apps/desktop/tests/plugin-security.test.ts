@@ -503,6 +503,15 @@ describe('Freigabe (Zustimmung) des Plugin-Codes', () => {
 });
 
 describe('Secret-Storage', () => {
+  it('lehnt ungueltige IDs ab, bevor der Keystore geprueft wird', async () => {
+    // Ohne Keystore-Override prueft secretSet zuerst die ID: der Aufruf darf weder
+    // Electron laden noch eine Datei anlegen.
+    const mgr = makeManager();
+    await expect(mgr.secretSet('../evil', 'k', 'v')).rejects.toThrow(/Plugin-ID/);
+    await expect(mgr.secretGet('../evil', 'k')).rejects.toThrow(/Plugin-ID/);
+    expect(existsSync(join(pluginsDir, '.secrets'))).toBe(false);
+  });
+
   const mockStorage = {
     isEncryptionAvailable: () => true,
     encryptString: (value: string) => Buffer.from(`enc:${value}`, 'utf8'),

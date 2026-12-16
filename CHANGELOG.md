@@ -123,6 +123,17 @@ Zeichen alphanumerisch`); Scoped-Namen (`@scope/name`) sind als Ordnername nicht
   bewusste Ausnahme fuer den Copy-Vorgang (`vault:entryGet`), `ARCHITECTURE.md` den
   Clipboard-Guard-Default (10 s statt 30 s), `README.md` die Version (1.5.1 statt 1.4.0).
 
+### Fixed
+
+- **`secretSet`/`secretGet` validieren die Plugin-ID vor dem Keystore-Zugriff**: Bei einer
+  ungueltigen ID wurde zuerst `safeStorage` angefasst und erst danach abgelehnt. Jetzt steht die
+  ID-Validierung am Anfang; eine ungueltige ID erzeugt weder Keystore-Zugriff noch Datei.
+- **Kein Electron-Download mehr ausserhalb von Electron**: `getSafeStorage()` rief
+  `require('electron')` auch dann auf, wenn gar kein Electron-Prozess lief (Tests/Node). Dabei
+  lud `electron/index.js` das Electron-Binary nach (`Downloading Electron binary...`) und liess
+  den Windows-CI-Lauf in einen 5-Sekunden-Testtimeout (`plugin-security.test.ts`) laufen. Der
+  Zugriff ist jetzt auf `process.versions.electron` gegated.
+
 ## [1.5.1] - 2026-09-04
 
 > **Automatisches Update**: Installationen ab **v1.4.0** erhalten dieses Update selbst

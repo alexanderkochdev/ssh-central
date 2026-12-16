@@ -346,6 +346,9 @@ export class PluginManager {
   // ------------------------------------------------------------ Secrets / Persistenz / Berechtigungen
 
   async secretSet(name: string, key: string, value: string): Promise<void> {
+    // ID zuerst validieren: eine ungueltige ID wird abgelehnt, bevor irgendein
+    // Keystore-Zugriff (oder eine Dateisystem-Operation) stattfindet.
+    assertPluginId(name);
     const safe = this.getSafeStorage();
     if (!safe?.isEncryptionAvailable()) throw new Error('System-Keystore nicht verfuegbar.');
     if (this.isInsecureStorageBackend(safe)) {
@@ -359,6 +362,7 @@ export class PluginManager {
     await this.writeSecrets(name, data);
   }
   async secretGet(name: string, key: string): Promise<string | undefined> {
+    assertPluginId(name);
     const safe = this.getSafeStorage();
     if (!safe?.isEncryptionAvailable()) return undefined;
     if (this.isInsecureStorageBackend(safe)) {
@@ -997,6 +1001,13 @@ export class PluginManager {
   private getSafeStorage(): Electron.SafeStorage | undefined {
     if (this.safeStorageOverride !== null) {
       return this.safeStorageOverride ?? undefined;
+    }
+    // Ausserhalb von Electron (Vitest/Node) wuerde `require('electron')` das
+    // Electron-Binary nachladen (electron/index.js) - der Keystore ist dort
+    // ohnehin nicht verfuegbar. `process.versions.electron` existiert nur im
+    // Electron-Prozess und verhindert den ungewollten Download.
+    if (!process.versions.electron) {
+      return undefined;
     }
     try {
       const electron = requireShim('electron') as typeof import('electron');
