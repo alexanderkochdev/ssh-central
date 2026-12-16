@@ -115,7 +115,7 @@ Zentrale `interface` je Domäne, implementiert vom Main und von `window.api` (Pr
 | System    | `system:*`    | `getStats` (CPU, RAM, GPU, Speicher für die Statusleiste)                                                                                               |
 | Clipboard | `clipboard:*` | `write`, `read` (über Electron-Main, damit Leeren auch ohne Renderer-Fokus zuverlässig ist)                                                             |
 | Update    | `update:*`    | `check` (GitHub-Release-Check, nicht-blockierend), `open` (Release-Seite im Browser), `download`/`install`/`state` (In-App-Update via electron-updater) |
-| Plugins   | `plugins:*`   | `list`, `install`, `uninstall`, `enable`, `disable`, `grantPermission`, IPC-Bridge                                                                      |
+| Plugins   | `plugins:*`   | `list`, `install`, `uninstall`, `enable`, `disable`, `grantPermission`, `options` (Auto-Freigabe), IPC-Bridge                                           |
 | Fenster   | `window:*`    | `open` (Terminal/SFTP), `openPanel`, `setTitle` (Session-Name im Fenstertitel)                                                                          |
 
 Ereignisse (Main → Renderer) laufen über `vault:event`, `ssh:event`, `sftp:event`,
@@ -202,8 +202,18 @@ packages/
     eine Anfrage und erteilen keine Rechte.
   - **Least Privilege**: wirksame Rechte = vom Benutzer erteilte Rechte (`permissions.json`);
     unbekannte Berechtigungswerte werden abgewiesen, parallele Anfragen teilen sich einen Dialog.
+    Die Pro-Plugin-Option **„Berechtigungen automatisch erlauben“** (`options.json`,
+    `plugins:options:set`, Standard aus) überspringt diesen Dialog für das jeweilige Plugin und
+    erteilt angefragte Berechtigungen direkt — die Freigabe des Plugin-Codes (`consent.json`)
+    bleibt unberührt.
   - **SDK-Permissions sind keine Sandbox**: sie begrenzen ausschließlich die Plugin-API, nicht die
     Node-Rechte des Main-Process. Nur vertrauenswürdige Plugins installieren.
+  - **Host-Fähigkeiten**: `api.services.hosts.*` (`hosts`), `api.ssh.exec` (`exec`, optional
+    `stdin`, Output-Limit 256 KiB), `api.ssh.listSessions` + `api.ssh.openSession/run/closeSession`
+    (persistente Shell-Sessions) + `api.terminal.*` (`terminal`), `api.sftp.*` (Transfers +
+    Verzeichnis-/Datei-Operationen inkl. rekursivem `remove`, max. 10 MiB je Datei, `sftp`),
+    `api.windows.*` (`windows`). Plugins können eigene Netzwerk-Server (z. B. MCP) im
+    Main-Process starten.
   - **Pfad-Härtung** (`plugin-id.ts`): Plugin-IDs sind auf `[a-z0-9][a-z0-9_-]{0,63}` begrenzt und
     Pfade werden mit `path.relative`-Containment geprüft (gilt für `plugins/<id>`, Secrets, Storage,
     `main` und `sshCentral.ui.entry`). ZIP-Installationen laufen über Staging + atomaren Austausch

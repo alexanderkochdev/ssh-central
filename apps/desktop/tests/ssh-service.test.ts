@@ -234,7 +234,15 @@ describe('SshService', () => {
     const result = await service.exec('h1', 'uptime', 5000);
 
     expect(getConfig).toHaveBeenCalledWith('h1');
-    expect(rr.run).toHaveBeenCalledWith('h1', config, 'uptime', 5000);
+    expect(rr.run).toHaveBeenCalledWith('h1', config, 'uptime', 5000, undefined);
     expect(result).toEqual({ hostId: 'h1', success: true, exitCode: 0, output: 'ok\n' });
+  });
+
+  it('exec reicht optionales stdin an den CommandRunner weiter', async () => {
+    const { service, rr } = makeService();
+    rr.run.mockResolvedValue({ success: true, exitCode: 0, output: 'ok' });
+
+    await service.exec('h1', 'cat', 5000, 'hallo\n');
+    expect(rr.run).toHaveBeenCalledWith('h1', expect.anything(), 'cat', 5000, 'hallo\n');
   });
 });

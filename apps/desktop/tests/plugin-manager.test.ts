@@ -17,6 +17,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
   delete (globalThis as { __pluginLastChannel?: string }).__pluginLastChannel;
+  delete (globalThis as { __pluginChannelEvents?: string[] }).__pluginChannelEvents;
 });
 
 function makeHost(overrides: Partial<Host> = {}): Host {
@@ -45,8 +46,19 @@ function makeManager(dir: string, override?: Partial<PluginServices>): PluginMan
     writeTerminal: async () => {},
     resizeTerminal: async () => {},
     closeTerminal: async () => {},
+    onTerminalData: () => () => {},
+    onTerminalClose: () => () => {},
+    listSessions: () => [],
+    exec: async (hostId) => ({ hostId, success: true, exitCode: 0, output: '' }),
     sftpTransfer: async () => ({ id: 't' }),
     sftpCancel: async () => {},
+    sftpList: async () => [],
+    sftpStat: async (_hostId, path) => ({ name: path, path, isDirectory: false }),
+    sftpMkdir: async () => {},
+    sftpRename: async () => {},
+    sftpRemove: async () => {},
+    sftpReadFile: async () => '',
+    sftpWriteFile: async () => {},
     openWindow: async () => ({ id: 'w' }),
     closeWindow: async () => {},
     openTerminalWindow: async () => ({ id: 'tw', sessionId: 's' }),
@@ -484,5 +496,325 @@ describe('PluginManager', () => {
     await mgr.setEnabled('disabled', true);
     expect(mgr.list()[0]!.enabled).toBe(true);
     expect(await mgr.getTab('disabled', 't')).toEqual({ title: 'X', body: 'y' });
+  });
+
+  it('api.services.hosts.list/get verlangen die "hosts"-Permission', async () => {
+    await installPlugin(
+      'hc1',
+      `api.ipc.handle('list', async () => (await api.services.hosts.list()).length);
+       api.ipc.handle('get', async () => (await api.services.hosts.get('h1'))?.name ?? null);`,
+    );
+    const mgr = makeManager(pluginsDir, { hosts: () => [makeHost()] });
+    await mgr.loadAll();
+
+    const denied = await mgr.invokeIpc({ plugin: 'hc1', channel: 'list', payload: {} });
+    expect(denied.ok).toBe(false);
+    expect(denied.error).toContain('Berechtigung');
+
+    await mgr.grantPermission('hc1', 'hosts');
+    expect((await mgr.invokeIpc({ plugin: 'hc1', channel: 'list', payload: {} })).value).toBe(1);
+    expect((await mgr.invokeIpc({ plugin: 'hc1', channel: 'get', payload: {} })).value).toBe('Web');
+  });
+
+  it('api.ssh.exec verlangt "exec", validiert Argumente und begrenzt den Timeout', async () => {
+    const calls: Array<{ hostId: string; command: string; timeoutMs?: number }> = [];
+    await installPlugin('x1', `api.ipc.handle('run', async (req) => api.ssh.exec(req.hostId, req.command, req.opts));`);
+    const mgr = makeManager(pluginsDir, {
+      exec: async (hostId, command, timeoutMs) => {
+        calls.push({ hostId, command, timeoutMs });
+        return { hostId, success: true, exitCode: 0, output: 'ok' };
+      },
+    });
+    await mgr.loadAll();
+
+    const denied = await mgr.invokeIpc({
+      plugin: 'x1',
+      channel: 'run',
+      payload: { hostId: 'h1', command: 'uptime' },
+    });
+    expect(denied.ok).toBe(false);
+    expect(denied.error).toContain('Berechtigung');
+
+    await mgr.grantPermission('x1', 'exec');
+    const res = await mgr.invokeIpc({
+      plugin: 'x1',
+      channel: 'run',
+      payload: { hostId: 'h1', command: 'uptime' },
+    });
+    expect(res.ok).toBe(true);
+    expect(res.value).toMatchObject({ hostId: 'h1', success: true, output: 'ok' });
+    expect(calls[0]).toEqual({ hostId: 'h1', command: 'uptime', timeoutMs: 30_000 });
+
+    await mgr.invokeIpc({
+      plugin: 'x1',
+      channel: 'run',
+      payload: { hostId: 'h1', command: 'uptime', opts: { timeoutMs: 10_000_000 } },
+    });
+    expect(calls[1]!.timeoutMs).toBe(600_000);
+
+    const emptyHost = await mgr.invokeIpc({
+      plugin: 'x1',
+      channel: 'run',
+      payload: { hostId: '  ', command: 'uptime' },
+    });
+    expect(emptyHost.ok).toBe(false);
+    expect(emptyHost.error).toContain('hostId');
+
+    const badTimeout = await mgr.invokeIpc({
+      plugin: 'x1',
+      channel: 'run',
+      payload: { hostId: 'h1', command: 'uptime', opts: { timeoutMs: -5 } },
+    });
+    expect(badTimeout.ok).toBe(false);
+    expect(badTimeout.error).toContain('timeoutMs');
+  });
+
+  it('api.ssh.listSessions verlangt "terminal"', async () => {
+    const sessions = [{ id: 's1', hostId: 'h1', status: 'connected' as const, title: 'root@1.2.3.4', startedAt: 1 }];
+    await installPlugin('ss1', `api.ipc.handle('list', async () => api.ssh.listSessions());`);
+    const mgr = makeManager(pluginsDir, { listSessions: () => sessions });
+    await mgr.loadAll();
+
+    const denied = await mgr.invokeIpc({ plugin: 'ss1', channel: 'list', payload: {} });
+    expect(denied.ok).toBe(false);
+
+    await mgr.grantPermission('ss1', 'terminal');
+    const res = await mgr.invokeIpc({ plugin: 'ss1', channel: 'list', payload: {} });
+    expect(res.ok).toBe(true);
+    expect(res.value).toEqual(sessions);
+  });
+
+  it('api.terminal.open reicht ein command an die Host-Session durch (nicht-interaktiv)', async () => {
+    const commands: Array<string | undefined> = [];
+    await installPlugin('tc1', `api.ipc.handle('go', async () => api.terminal.open('h1', { command: 'uptime' }));`);
+    const mgr = makeManager(pluginsDir, {
+      openTerminal: async (_hostId, command) => {
+        commands.push(command);
+        return { sessionId: 's1' };
+      },
+    });
+    await mgr.loadAll();
+    await mgr.grantPermission('tc1', 'terminal');
+
+    const res = await mgr.invokeIpc({ plugin: 'tc1', channel: 'go', payload: {} });
+    expect(res.ok).toBe(true);
+    expect(res.value).toEqual({ sessionId: 's1' });
+    expect(commands).toEqual(['uptime']);
+  });
+
+  it('api.sftp CRUD- und Datei-Operationen verlangen "sftp" und delegieren', async () => {
+    const calls: unknown[][] = [];
+    const entry = { name: 'etc', path: '/etc', isDirectory: true };
+    await installPlugin(
+      'sf1',
+      `api.ipc.handle('run', async (req) => {
+        switch (req.op) {
+          case 'list': return api.sftp.list('h1', '/etc');
+          case 'stat': return api.sftp.stat('h1', '/etc/hosts');
+          case 'mkdir': await api.sftp.mkdir('h1', '/new'); return 'ok';
+          case 'rename': await api.sftp.rename('h1', '/a', '/b'); return 'ok';
+          case 'remove': await api.sftp.remove('h1', '/a'); return 'ok';
+          case 'read': return api.sftp.readFile('h1', '/a.txt', { encoding: 'base64' });
+          case 'write': await api.sftp.writeFile('h1', '/a.txt', 'ZGF0YQ==', { encoding: 'base64' }); return 'ok';
+          default: return null;
+        }
+      });`,
+    );
+    const mgr = makeManager(pluginsDir, {
+      sftpList: async (hostId, path) => {
+        calls.push(['list', hostId, path]);
+        return [entry];
+      },
+      sftpStat: async (hostId, path) => {
+        calls.push(['stat', hostId, path]);
+        return { name: 'hosts', path: '/etc/hosts', isDirectory: false, size: 3 };
+      },
+      sftpMkdir: async (hostId, path) => void calls.push(['mkdir', hostId, path]),
+      sftpRename: async (hostId, oldPath, newPath) => void calls.push(['rename', hostId, oldPath, newPath]),
+      sftpRemove: async (hostId, path) => void calls.push(['remove', hostId, path]),
+      sftpReadFile: async (hostId, path, encoding) => {
+        calls.push(['read', hostId, path, encoding]);
+        return 'ZGF0YQ==';
+      },
+      sftpWriteFile: async (hostId, path, data, encoding) => {
+        calls.push(['write', hostId, path, data, encoding]);
+      },
+    });
+    await mgr.loadAll();
+
+    const denied = await mgr.invokeIpc({ plugin: 'sf1', channel: 'run', payload: { op: 'list' } });
+    expect(denied.ok).toBe(false);
+    expect(denied.error).toContain('Berechtigung');
+
+    await mgr.grantPermission('sf1', 'sftp');
+    const run = (op: string) => mgr.invokeIpc({ plugin: 'sf1', channel: 'run', payload: { op } });
+
+    expect((await run('list')).value).toEqual([entry]);
+    expect((await run('stat')).value).toMatchObject({ name: 'hosts', path: '/etc/hosts', isDirectory: false });
+    expect((await run('mkdir')).ok).toBe(true);
+    expect((await run('rename')).ok).toBe(true);
+    expect((await run('remove')).ok).toBe(true);
+    expect((await run('read')).value).toBe('ZGF0YQ==');
+    expect((await run('write')).ok).toBe(true);
+    expect(calls).toEqual([
+      ['list', 'h1', '/etc'],
+      ['stat', 'h1', '/etc/hosts'],
+      ['mkdir', 'h1', '/new'],
+      ['rename', 'h1', '/a', '/b'],
+      ['remove', 'h1', '/a'],
+      ['read', 'h1', '/a.txt', 'base64'],
+      ['write', 'h1', '/a.txt', 'ZGF0YQ==', 'base64'],
+    ]);
+  });
+
+  it('api.sftp validiert Pfade und Kodierung', async () => {
+    await installPlugin(
+      'sf2',
+      `api.ipc.handle('list', async () => api.sftp.list('h1', ''));
+       api.ipc.handle('read', async (req) => api.sftp.readFile('h1', '/a', { encoding: req }));`,
+    );
+    const mgr = makeManager(pluginsDir);
+    await mgr.loadAll();
+    await mgr.grantPermission('sf2', 'sftp');
+
+    const emptyPath = await mgr.invokeIpc({ plugin: 'sf2', channel: 'list', payload: {} });
+    expect(emptyPath.ok).toBe(false);
+    expect(emptyPath.error).toContain('path');
+
+    const badEncoding = await mgr.invokeIpc({ plugin: 'sf2', channel: 'read', payload: 'latin1' });
+    expect(badEncoding.ok).toBe(false);
+    expect(badEncoding.error).toContain('encoding');
+  });
+
+  it('events.on(channel, listener) empfaengt nur den gewaehlten Channel', async () => {
+    await installPlugin(
+      'ev1',
+      `api.events.on('ssh:event', (payload) => {
+        globalThis.__pluginChannelEvents = (globalThis.__pluginChannelEvents ?? []).concat(payload.type);
+      });`,
+    );
+    const mgr = makeManager(pluginsDir);
+    await mgr.loadAll();
+
+    mgr.emit('sftp:event', { type: 'connectionClosed' });
+    mgr.emit('ssh:event', { type: 'sessionClosed', sessionId: 's1' });
+    mgr.emit('vault:event', { type: 'locked' });
+
+    expect((globalThis as { __pluginChannelEvents?: string[] }).__pluginChannelEvents).toEqual(['sessionClosed']);
+  });
+
+  it('api.ssh.exec reicht stdin durch und validiert es', async () => {
+    const calls: Array<{ timeoutMs?: number; stdin?: string }> = [];
+    await installPlugin('x2', `api.ipc.handle('run', async (req) => api.ssh.exec('h1', 'cat', req));`);
+    const mgr = makeManager(pluginsDir, {
+      exec: async (hostId, _command, timeoutMs, stdin) => {
+        calls.push({ timeoutMs, stdin });
+        return { hostId, success: true, exitCode: 0, output: '' };
+      },
+    });
+    await mgr.loadAll();
+    await mgr.grantPermission('x2', 'exec');
+
+    const ok = await mgr.invokeIpc({ plugin: 'x2', channel: 'run', payload: { stdin: 'hallo\n' } });
+    expect(ok.ok).toBe(true);
+    expect(calls).toEqual([{ timeoutMs: 30_000, stdin: 'hallo\n' }]);
+
+    const bad = await mgr.invokeIpc({ plugin: 'x2', channel: 'run', payload: { stdin: 123 } });
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toContain('stdin');
+  });
+
+  it('api.sftp.remove reicht recursive durch und validiert es', async () => {
+    const calls: unknown[][] = [];
+    await installPlugin('sf3', `api.ipc.handle('run', async (req) => api.sftp.remove('h1', '/d', req));`);
+    const mgr = makeManager(pluginsDir, {
+      sftpRemove: async (hostId, path, recursive) => {
+        calls.push([hostId, path, recursive]);
+      },
+    });
+    await mgr.loadAll();
+    await mgr.grantPermission('sf3', 'sftp');
+
+    expect((await mgr.invokeIpc({ plugin: 'sf3', channel: 'run', payload: { recursive: true } })).ok).toBe(true);
+    expect((await mgr.invokeIpc({ plugin: 'sf3', channel: 'run', payload: {} })).ok).toBe(true);
+    expect(calls).toEqual([
+      ['h1', '/d', true],
+      ['h1', '/d', false],
+    ]);
+
+    const bad = await mgr.invokeIpc({ plugin: 'sf3', channel: 'run', payload: { recursive: 'yes' } });
+    expect(bad.ok).toBe(false);
+    expect(bad.error).toContain('recursive');
+  });
+
+  it('api.ssh.openSession/run/closeSession nutzen eine persistente Shell-Session', async () => {
+    const listeners = new Map<string, (chunk: string) => void>();
+    const writes: string[] = [];
+    const closed: string[] = [];
+    await installPlugin(
+      'sh1',
+      `api.ipc.handle('start', async () => api.ssh.openSession('h1'));
+       api.ipc.handle('run', async (req) => api.ssh.run(req.sessionId, req.command, req.opts));
+       api.ipc.handle('close', async (req) => { await api.ssh.closeSession(req.sessionId); return 'ok'; });`,
+    );
+    const mgr = makeManager(pluginsDir, {
+      openTerminal: async () => ({ sessionId: 'shell-1' }),
+      writeTerminal: async (_sessionId, data) => {
+        writes.push(data);
+        const match = /__SSH_CENTRAL_'\s+'([0-9a-f]+)'/.exec(data);
+        if (match?.[1]) {
+          const token = match[1];
+          const listener = listeners.get('shell-1');
+          queueMicrotask(() => listener?.(`ok\r\n__SSH_CENTRAL_${token}__0\r\n`));
+        }
+      },
+      onTerminalData: (sessionId, listener) => {
+        listeners.set(sessionId, listener);
+        return () => listeners.delete(sessionId);
+      },
+      onTerminalClose: () => () => {},
+      closeTerminal: async (sessionId) => {
+        closed.push(sessionId);
+      },
+    });
+    await mgr.loadAll();
+    await mgr.grantPermission('sh1', 'terminal');
+
+    const started = await mgr.invokeIpc({ plugin: 'sh1', channel: 'start', payload: {} });
+    expect(started).toMatchObject({ ok: true, value: { sessionId: 'shell-1' } });
+    expect(writes.some((w) => w.includes('stty -echo'))).toBe(true);
+
+    const run1 = await mgr.invokeIpc({
+      plugin: 'sh1',
+      channel: 'run',
+      payload: { sessionId: 'shell-1', command: 'cd /tmp' },
+    });
+    expect(run1).toMatchObject({ ok: true, value: { success: true, exitCode: 0, output: 'ok' } });
+
+    const runUnknown = await mgr.invokeIpc({
+      plugin: 'sh1',
+      channel: 'run',
+      payload: { sessionId: 'unknown', command: 'ls' },
+    });
+    expect(runUnknown.ok).toBe(false);
+    expect(runUnknown.error).toContain('Shell-Session');
+
+    const closedRes = await mgr.invokeIpc({
+      plugin: 'sh1',
+      channel: 'close',
+      payload: { sessionId: 'shell-1' },
+    });
+    expect(closedRes.ok).toBe(true);
+    expect(closed).toEqual(['shell-1']);
+  });
+
+  it('api.ssh.openSession verlangt die "terminal"-Permission', async () => {
+    await installPlugin('sh2', `api.ipc.handle('start', async () => api.ssh.openSession('h1'));`);
+    const mgr = makeManager(pluginsDir);
+    await mgr.loadAll();
+
+    const denied = await mgr.invokeIpc({ plugin: 'sh2', channel: 'start', payload: {} });
+    expect(denied.ok).toBe(false);
+    expect(denied.error).toContain('Berechtigung');
   });
 });

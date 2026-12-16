@@ -134,6 +134,8 @@ export const IpcChannels = {
   pluginsPermissionsList: 'plugins:permissions:list',
   pluginsPermissionGrant: 'plugins:permissions:grant',
   pluginsPermissionRevoke: 'plugins:permissions:revoke',
+  // Pro-Plugin-Optionen (z.B. Berechtigungen automatisch erlauben)
+  pluginsOptionsSet: 'plugins:options:set',
   // Plugin-Freigabe (Zustimmung vor der ersten Ausfuehrung des Plugin-Codes)
   pluginsApprove: 'plugins:approval:approve',
   pluginsDeny: 'plugins:approval:deny',

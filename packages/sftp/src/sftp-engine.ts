@@ -1,5 +1,5 @@
 import type { SFTPWrapper } from 'ssh2';
-import type { SftpEntry } from '@ssh-central/ipc-contracts';
+import { MAX_SFTP_FILE_BYTES, type SftpEntry, type SftpFileEncoding } from '@ssh-central/ipc-contracts';
 
 /**
  * Kapselt eine einzelne SFTP-Session (ssh2). Bietet Verzeichnis- und Dateioperationen.
@@ -9,11 +9,9 @@ export class SftpEngine {
   constructor(private readonly sftp: SFTPWrapper) {}
 
   async list(path: string): Promise<SftpEntry[]> {
-    const entries = await new Promise<Array<{ filename: string; attrs: import('ssh2').Stats }>>(
-      (resolve, reject) => {
-        this.sftp.readdir(path, (err, list) => (err ? reject(err) : resolve(list)));
-      },
-    );
+    const entries = await new Promise<Array<{ filename: string; attrs: import('ssh2').Stats }>>((resolve, reject) => {
+      this.sftp.readdir(path, (err, list) => (err ? reject(err) : resolve(list)));
+    });
     return entries.map((entry) => ({
       name: entry.filename,
       path: joinRemotePath(path, entry.filename),
@@ -78,6 +76,40 @@ export class SftpEngine {
         }
         this.sftp.close(handle, (closeErr) => (closeErr ? reject(closeErr) : resolve()));
       });
+    });
+  }
+
+  /**
+   * Liest eine Remote-Datei und liefert ihren Inhalt als String (utf8 oder base64).
+   * Dateien ueber `MAX_SFTP_FILE_BYTES` werden mit einem klaren Fehler abgelehnt
+   * (fuer grosse Binaerdateien `fastGet`/`download` nutzen).
+   */
+  async readFile(path: string, encoding: SftpFileEncoding = 'utf8'): Promise<string> {
+    const stats = await this.stat(path);
+    if (stats.size > MAX_SFTP_FILE_BYTES) {
+      throw new Error(
+        `Datei ist zu gross fuer readFile (${stats.size} Bytes, Maximum ${MAX_SFTP_FILE_BYTES}) - bitte download/upload nutzen.`,
+      );
+    }
+    const data = await new Promise<Buffer>((resolve, reject) => {
+      this.sftp.readFile(path, (err, buffer) => (err ? reject(err) : resolve(buffer)));
+    });
+    return data.toString(encoding);
+  }
+
+  /**
+   * Schreibt einen String (utf8 oder base64) in eine Remote-Datei (ueberschreibt sie).
+   * Inhalte ueber `MAX_SFTP_FILE_BYTES` werden abgelehnt.
+   */
+  async writeFile(path: string, data: string, encoding: SftpFileEncoding = 'utf8'): Promise<void> {
+    const buffer = Buffer.from(data, encoding);
+    if (buffer.length > MAX_SFTP_FILE_BYTES) {
+      throw new Error(
+        `Inhalt ist zu gross fuer writeFile (${buffer.length} Bytes, Maximum ${MAX_SFTP_FILE_BYTES}) - bitte upload nutzen.`,
+      );
+    }
+    await new Promise<void>((resolve, reject) => {
+      this.sftp.writeFile(path, buffer, (err) => (err ? reject(err) : resolve()));
     });
   }
 }

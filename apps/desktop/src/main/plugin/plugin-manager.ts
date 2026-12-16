@@ -5,21 +5,29 @@ import { join, dirname } from 'node:path';
 import log from 'electron-log';
 import {
   isPluginPermission,
+  PLUGIN_OPTIONS_DEFAULTS,
   PLUGIN_PERMISSIONS,
+  type CommandRunResult,
   type Host,
   type PluginDialogRequest,
   type PluginInfo,
   type PluginIpcInvokeResponse,
   type PluginLogEntry,
   type PluginLogLevel,
+  type PluginOptions,
+  type PluginOptionsPatch,
   type PluginPermission,
   type PluginTabData,
+  type SessionInfo,
+  type SftpEntry,
+  type SftpFileEncoding,
   type UserSettingsValues,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import type { HostConnectionConfig } from '@ssh-central/ssh-core';
 import { extractZip } from './unzip.js';
 import { assertPluginId, isValidPluginId, resolvePluginDir, resolvePluginEntry } from './plugin-id.js';
+import { primeShellSession, runShellCommand, type ShellSessionChannel } from './shell-session.js';
 import type {
   ConnectionConfigMiddleware,
   DialogKind,
@@ -46,6 +54,14 @@ export interface PluginServices {
   writeTerminal(sessionId: string, data: string): Promise<void>;
   resizeTerminal(sessionId: string, cols: number, rows: number): Promise<void>;
   closeTerminal(sessionId: string): Promise<void>;
+  /** Abonniert eingehende Terminal-Daten einer Session (Unsubscribe-Funktion). */
+  onTerminalData(sessionId: string, listener: (chunk: string) => void): () => void;
+  /** Abonniert das Ende einer Terminal-Session (Unsubscribe-Funktion). */
+  onTerminalClose(sessionId: string, listener: (err?: Error) => void): () => void;
+  /** Aktuell offene SSH-Sessions. */
+  listSessions(): SessionInfo[];
+  /** Fuehrt ein nicht-interaktives Kommando auf einem Host aus (Output + Exit-Code). */
+  exec(hostId: string, command: string, timeoutMs?: number, stdin?: string): Promise<CommandRunResult>;
   sftpTransfer(
     direction: 'upload' | 'download',
     hostId: string,
@@ -53,6 +69,13 @@ export interface PluginServices {
     remotePath: string,
   ): Promise<{ id: string }>;
   sftpCancel(id: string): Promise<void>;
+  sftpList(hostId: string, path: string): Promise<SftpEntry[]>;
+  sftpStat(hostId: string, path: string): Promise<SftpEntry>;
+  sftpMkdir(hostId: string, path: string): Promise<void>;
+  sftpRename(hostId: string, oldPath: string, newPath: string): Promise<void>;
+  sftpRemove(hostId: string, path: string, recursive: boolean): Promise<void>;
+  sftpReadFile(hostId: string, path: string, encoding: SftpFileEncoding): Promise<string>;
+  sftpWriteFile(hostId: string, path: string, data: string, encoding: SftpFileEncoding): Promise<void>;
   openWindow(url: string, opts?: { title?: string; width?: number; height?: number }): Promise<{ id: string }>;
   closeWindow(id: string): Promise<void>;
   /** Oeffnet ein Terminal-Fenster fuer eine geteilte Session (gleiche Session wie api.terminal). */
@@ -67,6 +90,10 @@ const IPC_PREFIX = 'plugin:';
 
 /** Hoechstdauer fuer Plugin-Hooks/IPC-Handler, damit ein haengendes Plugin die App nicht blockiert. */
 const HOOK_TIMEOUT_MS = 10_000;
+
+/** Default- und Maximal-Timeout fuer `api.ssh.exec` (Kommandos auf Remote-Hosts). */
+const DEFAULT_EXEC_TIMEOUT_MS = 30_000;
+const MAX_EXEC_TIMEOUT_MS = 600_000;
 
 /**
  * Zustimmung eines Benutzers fuer ein Plugin. Gespeichert wird die zum Zeitpunkt der Zustimmung
@@ -118,8 +145,12 @@ export class PluginManager {
   private permissionsCache: Record<string, PluginPermission[]> | null = null;
   /** Zusagen (Freigaben) je Plugin, einmalig vom Disk gelesen. */
   private consentCache: Record<string, PluginConsent> | null = null;
+  /** Optionen je Plugin, einmalig vom Disk gelesen. */
+  private optionsCache: Record<string, PluginOptions> | null = null;
   /** Laufende Zustimmungs-Dialoge je `name:permission` (verhindert parallele Doppel-Dialoge). */
   private pendingPermissionPrompts = new Map<string, Promise<boolean>>();
+  /** Persistente Shell-Sessions der Plugins (`api.ssh.openSession`) inkl. Serialisierungs-Queue. */
+  private shellSessions = new Map<string, { plugin: string; queue: Promise<unknown> }>();
 
   constructor(
     private readonly pluginsDir: string,
@@ -137,6 +168,7 @@ export class PluginManager {
       permissions: this.permissionsFor(p.name),
       requestedPermissions: [...p.requestedPermissions],
       approved: p.approved,
+      options: this.optionsFor(p.name),
     }));
   }
 
@@ -202,6 +234,7 @@ export class PluginManager {
     await fs.rm(this.secretPath(name), { force: true }).catch(() => {});
     await this.revokeAllPermissions(name);
     await this.revokeApproval(name);
+    await this.revokeOptions(name);
   }
 
   async setEnabled(name: string, enabled: boolean): Promise<void> {
@@ -379,13 +412,45 @@ export class PluginManager {
     return (all[name] ?? []).filter(isPluginPermission);
   }
 
+  /** Optionen eines Plugins (Default: askPermission-Dialog ist aktiv). */
+  optionsFor(name: string): PluginOptions {
+    if (!isValidPluginId(name)) {
+      return { ...PLUGIN_OPTIONS_DEFAULTS };
+    }
+    const stored = this.readOptions()[name];
+    return stored ? { ...stored } : { ...PLUGIN_OPTIONS_DEFAULTS };
+  }
+
+  /** Schreibt bekannte Optionen eines Plugins; unbekannte/falsch typisierte Werte werden ignoriert. */
+  async setOptions(name: string, patch: PluginOptionsPatch): Promise<PluginOptions> {
+    const pluginId = assertPluginId(name);
+    const current = this.optionsFor(pluginId);
+    const next: PluginOptions = {
+      autoApprovePermissions:
+        typeof patch?.autoApprovePermissions === 'boolean'
+          ? patch.autoApprovePermissions
+          : current.autoApprovePermissions,
+    };
+    const all = this.readOptions();
+    all[pluginId] = next;
+    await this.writeOptions(all);
+    return { ...next };
+  }
+
   /**
    * Least Privilege: Ohne erteilte Berechtigung wird beim ersten Zugriff ein
    * Berechtigungs-Dialog angezeigt. Bei Zustimmung wird dauerhaft erteilt, sonst geworfen.
    * Parallele Anfragen fuer dieselbe Berechtigung teilen sich EINEN Dialog.
+   * Ist fuer dieses Plugin `autoApprovePermissions` aktiv, wird der Dialog uebersprungen und
+   * die Berechtigung direkt (dauerhaft) erteilt.
    */
   private async requirePermission(name: string, permission: PluginPermission): Promise<void> {
     if (this.permissionsFor(name).includes(permission)) {
+      return;
+    }
+    if (this.optionsFor(name).autoApprovePermissions) {
+      await this.grantPermission(name, permission);
+      log.info(`[plugins] Berechtigung "${permission}" fuer "${name}" automatisch erteilt (Auto-Freigabe aktiv).`);
       return;
     }
     const key = `${name}:${permission}`;
@@ -447,6 +512,13 @@ export class PluginManager {
     await this.writePermissions(all);
     this.permissionListeners.get(name)?.([]);
   }
+  private async revokeOptions(name: string): Promise<void> {
+    const all = this.readOptions();
+    if (all[name]) {
+      delete all[name];
+      await this.writeOptions(all);
+    }
+  }
 
   // ------------------------------------------------------------ Freigabe (Zustimmung)
 
@@ -506,6 +578,10 @@ export class PluginManager {
 
   private reset(): void {
     for (const p of this.loaded) this.disposePlugin(p.name);
+    for (const sessionId of this.shellSessions.keys()) {
+      void this.services.closeTerminal(sessionId).catch(() => {});
+    }
+    this.shellSessions.clear();
     this.loaded = [];
     this.configMiddlewares = [];
     this.eventListeners = [];
@@ -539,7 +615,23 @@ export class PluginManager {
     }
   }
 
+  /** Liefert die Shell-Session nur zurueck, wenn sie diesem Plugin gehoert (kein Cross-Plugin-Zugriff). */
+  private requireShellSession(name: string, sessionId: string): { plugin: string; queue: Promise<unknown> } {
+    const entry = this.shellSessions.get(sessionId);
+    if (!entry || entry.plugin !== name) {
+      throw new Error('Shell-Session nicht gefunden oder gehoert nicht zu diesem Plugin.');
+    }
+    return entry;
+  }
+
   private disposePlugin(name: string): void {
+    // Offene Shell-Sessions des Plugins schliessen (keine verwaisten PTY-Sessions).
+    for (const [sessionId, entry] of this.shellSessions) {
+      if (entry.plugin === name) {
+        this.shellSessions.delete(sessionId);
+        void this.services.closeTerminal(sessionId).catch(() => {});
+      }
+    }
     const p = this.loaded.find((l) => l.name === name);
     try {
       p?.dispose?.();
@@ -612,6 +704,35 @@ export class PluginManager {
     const name = plugin.name;
     const uiUrl = plugin.hasUi ? `plugin://${name}/${plugin.uiEntry ?? 'index.html'}` : undefined;
 
+    // Kanal fuer persistente Shell-Sessions (Daten/Close-Subscription + Schreiben).
+    const shellChannel: ShellSessionChannel = {
+      write: (sessionId, data) => this.services.writeTerminal(sessionId, data),
+      onData: (sessionId, listener) => this.services.onTerminalData(sessionId, listener),
+      onClose: (sessionId, listener) => this.services.onTerminalClose(sessionId, listener),
+    };
+
+    // Beide Signaturen: globaler Listener (channel, payload) UND channel-spezifischer Listener.
+    const onEvent = (first: PluginEventListener | string, second?: (payload: unknown) => void): void => {
+      if (typeof first === 'string') {
+        if (typeof second !== 'function') {
+          throw new Error(`events.on("${first}") benoetigt eine Listener-Funktion.`);
+        }
+        this.eventListeners.push({
+          name,
+          fn: (channel, payload) => {
+            if (channel === first) {
+              second(payload);
+            }
+          },
+        });
+        return;
+      }
+      if (typeof first !== 'function') {
+        throw new Error('events.on benoetigt eine Listener-Funktion oder (channel, listener).');
+      }
+      this.eventListeners.push({ name, fn: first });
+    };
+
     const api: PluginApi = {
       meta: { id: () => name },
       log: {
@@ -623,7 +744,7 @@ export class PluginManager {
         resolveConnectionConfig: (handler) => this.configMiddlewares.push({ name, handler }),
       },
       events: {
-        on: (fn) => this.eventListeners.push({ name, fn }),
+        on: onEvent as PluginApi['events']['on'],
       },
       tabs: {
         register: (tab, provider) => {
@@ -668,7 +789,16 @@ export class PluginManager {
         onChanged: (listener) => this.permissionListeners.set(name, listener),
       },
       services: {
-        hosts: { list: () => this.services.hosts() },
+        hosts: {
+          list: async () => {
+            await this.requirePermission(name, 'hosts');
+            return this.services.hosts();
+          },
+          get: async (hostId) => {
+            await this.requirePermission(name, 'hosts');
+            return this.services.hosts().find((host) => host.id === hostId);
+          },
+        },
       },
       settings: {
         getAll: async () => {
@@ -679,10 +809,58 @@ export class PluginManager {
           };
         },
       },
+      ssh: {
+        exec: async (hostId, command, opts) => {
+          await this.requirePermission(name, 'exec');
+          const target = requireNonEmptyString(hostId, 'hostId');
+          const cmd = requireNonEmptyString(command, 'command');
+          const timeoutMs = resolveExecTimeout(opts?.timeoutMs);
+          const stdin = resolveStdin(opts?.stdin);
+          return this.services.exec(target, cmd, timeoutMs, stdin);
+        },
+        listSessions: async () => {
+          await this.requirePermission(name, 'terminal');
+          return this.services.listSessions();
+        },
+        openSession: async (hostId) => {
+          await this.requirePermission(name, 'terminal');
+          const target = requireNonEmptyString(hostId, 'hostId');
+          const { sessionId } = await this.services.openTerminal(target);
+          this.shellSessions.set(sessionId, { plugin: name, queue: Promise.resolve() });
+          // Shell fuer Tool-Ausgaben einrichten (Echo/Prompt aus); Ergebnis wird verworfen.
+          await primeShellSession(shellChannel, sessionId);
+          return { sessionId };
+        },
+        run: async (sessionId, command, opts) => {
+          await this.requirePermission(name, 'terminal');
+          const sid = requireNonEmptyString(sessionId, 'sessionId');
+          const entry = this.requireShellSession(name, sid);
+          const cmd = requireNonEmptyString(command, 'command');
+          const timeoutMs = resolveExecTimeout(opts?.timeoutMs);
+          // Aufrufe auf derselben Session serialisieren (sonst wuerden sich Marker vermischen).
+          const run = entry.queue.then(() => runShellCommand(shellChannel, sid, cmd, timeoutMs));
+          entry.queue = run.then(
+            () => undefined,
+            () => undefined,
+          );
+          return run;
+        },
+        closeSession: async (sessionId) => {
+          await this.requirePermission(name, 'terminal');
+          const sid = requireNonEmptyString(sessionId, 'sessionId');
+          const entry = this.shellSessions.get(sid);
+          if (!entry || entry.plugin !== name) {
+            return;
+          }
+          this.shellSessions.delete(sid);
+          await this.services.closeTerminal(sid);
+        },
+      },
       terminal: {
         open: async (hostId, o) => {
           await this.requirePermission(name, 'terminal');
-          return this.services.openTerminal(hostId, o?.command);
+          const target = requireNonEmptyString(hostId, 'hostId');
+          return this.services.openTerminal(target, o?.command);
         },
         write: async (sessionId, data) => {
           await this.requirePermission(name, 'terminal');
@@ -709,6 +887,51 @@ export class PluginManager {
         cancel: async (id) => {
           await this.requirePermission(name, 'sftp');
           return this.services.sftpCancel(id);
+        },
+        list: async (hostId, path) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpList(requireNonEmptyString(hostId, 'hostId'), requireNonEmptyString(path, 'path'));
+        },
+        stat: async (hostId, path) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpStat(requireNonEmptyString(hostId, 'hostId'), requireNonEmptyString(path, 'path'));
+        },
+        mkdir: async (hostId, path) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpMkdir(requireNonEmptyString(hostId, 'hostId'), requireNonEmptyString(path, 'path'));
+        },
+        rename: async (hostId, oldPath, newPath) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpRename(
+            requireNonEmptyString(hostId, 'hostId'),
+            requireNonEmptyString(oldPath, 'oldPath'),
+            requireNonEmptyString(newPath, 'newPath'),
+          );
+        },
+        remove: async (hostId, path, opts) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpRemove(
+            requireNonEmptyString(hostId, 'hostId'),
+            requireNonEmptyString(path, 'path'),
+            resolveRecursive(opts?.recursive),
+          );
+        },
+        readFile: async (hostId, path, opts) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpReadFile(
+            requireNonEmptyString(hostId, 'hostId'),
+            requireNonEmptyString(path, 'path'),
+            resolveEncoding(opts?.encoding),
+          );
+        },
+        writeFile: async (hostId, path, data, opts) => {
+          await this.requirePermission(name, 'sftp');
+          return this.services.sftpWriteFile(
+            requireNonEmptyString(hostId, 'hostId'),
+            requireNonEmptyString(path, 'path'),
+            requireString(data, 'data'),
+            resolveEncoding(opts?.encoding),
+          );
         },
       },
       windows: {
@@ -879,6 +1102,40 @@ export class PluginManager {
     await fs.rename(tmp, this.permissionsPath());
   }
 
+  private optionsPath(): string {
+    return join(this.pluginsDir, 'options.json');
+  }
+  private readOptions(): Record<string, PluginOptions> {
+    if (this.optionsCache) return this.optionsCache;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(this.optionsPath(), 'utf8'));
+    } catch {
+      raw = {};
+    }
+    // Externe/korrupte Daten: nur bekannte Plugin-IDs und Boolean-Optionen uebernehmen.
+    const clean: Record<string, PluginOptions> = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (!isValidPluginId(key) || !value || typeof value !== 'object') continue;
+        const autoApprove = (value as { autoApprovePermissions?: unknown }).autoApprovePermissions;
+        clean[key] = {
+          autoApprovePermissions:
+            typeof autoApprove === 'boolean' ? autoApprove : PLUGIN_OPTIONS_DEFAULTS.autoApprovePermissions,
+        };
+      }
+    }
+    this.optionsCache = clean;
+    return clean;
+  }
+  private async writeOptions(data: Record<string, PluginOptions>): Promise<void> {
+    this.optionsCache = data;
+    await fs.mkdir(this.pluginsDir, { recursive: true });
+    const tmp = `${this.optionsPath()}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(data), 'utf8');
+    await fs.rename(tmp, this.optionsPath());
+  }
+
   private consentPath(): string {
     return join(this.pluginsDir, 'consent.json');
   }
@@ -1006,6 +1263,59 @@ export class PluginManager {
       return false;
     }
   }
+}
+
+/** Validiert externe Plugin-Argumente zur Laufzeit (TypeScript-Typen sind nur Compile-Zeit). */
+function requireString(value: unknown, label: string): string {
+  if (typeof value !== 'string') {
+    throw new Error(`${label} muss ein String sein.`);
+  }
+  return value;
+}
+
+function requireNonEmptyString(value: unknown, label: string): string {
+  const text = requireString(value, label);
+  if (text.trim() === '') {
+    throw new Error(`${label} darf nicht leer sein.`);
+  }
+  return text;
+}
+
+function resolveEncoding(value: unknown): SftpFileEncoding {
+  if (value === undefined) {
+    return 'utf8';
+  }
+  if (value !== 'utf8' && value !== 'base64') {
+    throw new Error('encoding muss "utf8" oder "base64" sein.');
+  }
+  return value;
+}
+
+function resolveExecTimeout(value: unknown): number {
+  if (value === undefined) {
+    return DEFAULT_EXEC_TIMEOUT_MS;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error('timeoutMs muss eine positive Zahl sein.');
+  }
+  return Math.min(Math.floor(value), MAX_EXEC_TIMEOUT_MS);
+}
+
+function resolveStdin(value: unknown): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return requireString(value, 'stdin');
+}
+
+function resolveRecursive(value: unknown): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  if (typeof value !== 'boolean') {
+    throw new Error('recursive muss ein Boolean sein.');
+  }
+  return value;
 }
 
 /** Liest die vom Manifest ANGEFORDERTEN Berechtigungen (keine Zustimmung, nur Wunschliste). */

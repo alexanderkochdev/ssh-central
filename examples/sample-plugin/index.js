@@ -34,7 +34,7 @@ module.exports = {
 
     // Request/Response.
     api.ipc.handle('getState', async () => ({
-      hosts: api.services.hosts.list().length,
+      hosts: (await api.services.hosts.list()).length,
       count: api.session.get('count') ?? 0,
       hasSecret: (await api.secrets.list()).length > 0,
     }));

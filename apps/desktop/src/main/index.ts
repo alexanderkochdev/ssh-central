@@ -207,9 +207,22 @@ app.whenReady().then(async () => {
     },
     persistFingerprint,
   );
+  // Plugin-Uploads/-Downloads: das bei `sftp.open` erzeugte Handle erst schliessen, wenn der
+  // Transfer beendet ist (done/error/canceled) - sonst bleiben pro Plugin-Transfer Handles offen.
+  const pluginTransferHandles = new Map<string, string>();
   services.sftp = new SftpService(
     getConfig,
     (event) => {
+      if (event.type === 'transferProgress') {
+        const status = event.transfer.status;
+        if (status === 'done' || status === 'error' || status === 'canceled') {
+          const handle = pluginTransferHandles.get(event.transfer.id);
+          if (handle) {
+            pluginTransferHandles.delete(event.transfer.id);
+            services.sftp.close(handle);
+          }
+        }
+      }
       emit(IpcChannels.sftpEvent, event);
       // SFTP-Verbindung unerwartet beendet: die zugehörigen SFTP-Fenster automatisch schließen.
       if (event.type === 'connectionClosed') {
@@ -227,27 +240,64 @@ app.whenReady().then(async () => {
   // Dialog-Broker: Plugin-Dialoge -> Renderer anzeigen, Antwort zurück.
   const pluginBroker = createPluginDialogBroker(emit);
 
+  /** Oeffnet eine kurze SFTP-Session fuer EINE Plugin-Operation und schliesst sie danach. */
+  const withSftp = async <T>(hostId: string, operate: (handle: string) => Promise<T>): Promise<T> => {
+    const { handle } = await services.sftp.open(hostId);
+    try {
+      return await operate(handle);
+    } finally {
+      services.sftp.close(handle);
+    }
+  };
+
   // PluginManager mit App-Services verdrahten (Host-Fähigkeiten + Bridge).
   const pluginServices: PluginServices = {
     hosts: () => hosts.list(),
     getUserSettings: () => userSettings?.get() ?? { ...USER_SETTINGS_DEFAULTS },
     getVaultSettings: () => vaultSettings?.get() ?? { ...VAULT_SETTINGS_DEFAULTS },
     openTerminal: async (hostId, command) => {
-      const session = await services.ssh.connect(hostId);
+      const session = await services.ssh.connect(hostId, 80, 24, command);
       return { sessionId: session.id };
     },
     writeTerminal: async (sessionId, data) => services.ssh.write(sessionId, data),
     resizeTerminal: async (sessionId, cols, rows) => services.ssh.resize(sessionId, cols, rows),
     closeTerminal: async (sessionId) => services.ssh.disconnect(sessionId),
+    onTerminalData: (sessionId, listener) =>
+      services.ssh.onData(sessionId, (chunk) => listener(chunk.toString('utf8'))),
+    onTerminalClose: (sessionId, listener) => services.ssh.onClose(sessionId, listener),
+    listSessions: () => services.ssh.listSessions(),
+    exec: (hostId, command, timeoutMs, stdin) => services.ssh.exec(hostId, command, timeoutMs, stdin),
     sftpTransfer: async (direction, hostId, localPath, remotePath) => {
       const { handle } = await services.sftp.open(hostId);
-      const transfer =
-        direction === 'upload'
-          ? services.sftp.upload(handle, localPath, remotePath)
-          : services.sftp.download(handle, localPath, remotePath);
-      return { id: transfer.id };
+      try {
+        const transfer =
+          direction === 'upload'
+            ? services.sftp.upload(handle, localPath, remotePath)
+            : services.sftp.download(handle, localPath, remotePath);
+        // Handle bleibt offen, bis der Transfer fertig ist (Aufraeumen im sftp-Event-Sink).
+        pluginTransferHandles.set(transfer.id, handle);
+        return { id: transfer.id };
+      } catch (err) {
+        services.sftp.close(handle);
+        throw err;
+      }
     },
     sftpCancel: async (id) => services.sftp.cancel(id),
+    sftpList: (hostId, path) =>
+      withSftp(hostId, async (handle) => (await services.sftp.list(handle, path, false)).entries),
+    sftpStat: (hostId, path) => withSftp(hostId, (handle) => services.sftp.stat(handle, path)),
+    sftpMkdir: (hostId, path) => withSftp(hostId, (handle) => services.sftp.mkdir(handle, path)),
+    sftpRename: (hostId, oldPath, newPath) =>
+      withSftp(hostId, (handle) => services.sftp.rename(handle, oldPath, newPath)),
+    sftpRemove: (hostId, path, recursive) =>
+      withSftp(hostId, async (handle) => {
+        const entry = await services.sftp.stat(handle, path);
+        await services.sftp.remove(handle, path, entry.isDirectory, recursive);
+      }),
+    sftpReadFile: (hostId, path, encoding) =>
+      withSftp(hostId, (handle) => services.sftp.readFile(handle, path, encoding)),
+    sftpWriteFile: (hostId, path, data, encoding) =>
+      withSftp(hostId, (handle) => services.sftp.writeFile(handle, path, data, encoding)),
     openWindow: async (url, opts) => ({
       id: sessionWindows!.openPanel(url, opts),
     }),

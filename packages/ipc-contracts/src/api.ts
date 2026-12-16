@@ -47,6 +47,7 @@ import type {
   PluginPermission,
   PluginPermissionRequest,
   PluginSetEnabledRequest,
+  PluginSetOptionsRequest,
   PluginTabData,
   PluginTabRequest,
 } from './plugins.js';
@@ -243,6 +244,8 @@ export interface SshCentralApi {
     permissionsList(): Promise<Record<string, PluginPermission[]>>;
     grantPermission(request: PluginPermissionRequest): Promise<void>;
     revokePermission(request: PluginPermissionRequest): Promise<void>;
+    /** Optionen eines Plugins schreiben (z.B. Berechtigungen automatisch erlauben). */
+    setOptions(request: PluginSetOptionsRequest): Promise<PluginInfo[]>;
     /**
      * Gibt ein Plugin frei (Zustimmung fuer die aktuell angeforderten Berechtigungen).
      * Erst danach wird der Plugin-Code geladen und ausgefuehrt.

@@ -2,7 +2,7 @@
 // damit es ausserhalb des Monorepos per file:/git-Referenz installierbar ist.
 
 /** Permission / Faehigkeit eines Plugins. */
-export type PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows' | 'settings';
+export type PluginPermission = 'hosts' | 'exec' | 'terminal' | 'sftp' | 'windows' | 'settings';
 
 /** Geräteweite UserSettings (read-only für Plugins). */
 export interface UserSettingsValues {
@@ -26,6 +26,17 @@ export interface VaultSettingsValues {
   fileOpeners: Record<string, string>;
 }
 
+/** SFTP-Startmodus eines Hosts (Initialverzeichnis beim Verbinden). */
+export type SftpStartMode = 'ask' | 'home' | 'last';
+
+/** Ein SFTP-Lesezeichen: schneller Einstieg an einen oft genutzten Ort. */
+export interface SftpBookmark {
+  slug: string;
+  label: string;
+  description: string;
+  path: string;
+}
+
 /** Host-Metadaten (nur Referenzen auf Vault-Secrets, nie Klartext). */
 export interface Host {
   id: string;
@@ -42,9 +53,94 @@ export interface Host {
   tags: string[];
   fingerprint?: string;
   notes?: string;
+  sftpBookmarks?: SftpBookmark[];
+  lastSftpDir?: string;
+  sftpStartMode?: SftpStartMode;
   createdAt: number;
   updatedAt: number;
 }
+
+/** Ein Eintrag eines Remote-Verzeichnisses (Ergebnis von `api.sftp.list` / `api.sftp.stat`). */
+export interface SftpEntry {
+  name: string;
+  path: string;
+  isDirectory: boolean;
+  size?: number;
+  mode?: number;
+  modifiedAt?: number;
+}
+
+/** Kodierung fuer `api.sftp.readFile` / `api.sftp.writeFile`. */
+export type SftpFileEncoding = 'utf8' | 'base64';
+
+/** Ergebnis von `api.ssh.exec` (nur Output + Exit-Code, keine Secrets). */
+export interface CommandResult {
+  hostId: string;
+  success: boolean;
+  exitCode?: number;
+  output: string;
+  error?: string;
+  /** true, wenn die Ausgabe das Limit (~256 KiB) ueberschritt und gekappt wurde. */
+  truncated?: boolean;
+}
+
+/** Ergebnis von `api.ssh.run` in einer persistenten Shell-Session. */
+export interface ShellCommandResult {
+  success: boolean;
+  exitCode?: number;
+  output: string;
+  error?: string;
+  /** true, wenn die Ausgabe das Limit (~256 KiB) ueberschritt und gekappt wurde. */
+  truncated?: boolean;
+}
+
+/** Terminal-Session-Metadaten (in `ssh:event/sessionCreated`). */
+export interface SessionInfo {
+  id: string;
+  hostId: string;
+  status: 'connecting' | 'connected' | 'closing' | 'closed' | 'error';
+  title: string;
+  error?: string;
+  startedAt: number;
+}
+
+/** Transfer-Fortschritt eines SFTP-Uploads/Downloads (in `sftp:event`). */
+export interface TransferInfo {
+  id: string;
+  direction: 'upload' | 'download';
+  localPath: string;
+  remotePath: string;
+  totalBytes: number;
+  transferredBytes: number;
+  status: 'queued' | 'running' | 'paused' | 'done' | 'canceled' | 'error';
+  error?: string;
+}
+
+export type SshEvent =
+  | { type: 'sessionCreated'; session: SessionInfo }
+  | { type: 'sessionStatus'; sessionId: string; status: SessionInfo['status']; error?: string }
+  | { type: 'sessionData'; sessionId: string; data: string }
+  | { type: 'sessionClosed'; sessionId: string };
+
+export type SftpEvent =
+  | { type: 'transferQueued'; transfer: TransferInfo }
+  | { type: 'transferProgress'; transfer: TransferInfo }
+  | { type: 'transferDone'; transfer: TransferInfo }
+  | { type: 'transferError'; transfer: TransferInfo }
+  | { type: 'transferBatchTotal'; total: number; totalBytes: number }
+  | { type: 'directoryChanged'; handle: string; path: string }
+  | { type: 'connectionClosed'; hostId: string };
+
+export type VaultEvent = { type: 'unlocked' } | { type: 'locked' } | { type: 'autoLocked'; reason: string };
+
+/** Bekannte Main-Events fuer die typisierte `events.on(channel, listener)`-Variante. */
+export interface PluginEventMap {
+  'ssh:event': SshEvent;
+  'sftp:event': SftpEvent;
+  'vault:event': VaultEvent;
+}
+
+export type PluginEventChannel = keyof PluginEventMap;
 
 /** Inhalt eines Tabs (Text oder UI-Seiten-URL). */
 export interface PluginTabData {
@@ -82,25 +178,16 @@ export type ConnectionConfigMiddleware = (
 
 export type PluginEventListener = (channel: string, payload: unknown) => void;
 
-export type TabDataProvider = (
-  tabId: string,
-  ctx?: { url?: string },
-) => Promise<PluginTabData>;
+export type TabDataProvider = (tabId: string, ctx?: { url?: string }) => Promise<PluginTabData>;
 
-export type TabFocusListener = (event: {
-  type: 'opened' | 'closed' | 'focused' | 'blurred';
-  tabId: string;
-}) => void;
+export type TabFocusListener = (event: { type: 'opened' | 'closed' | 'focused' | 'blurred'; tabId: string }) => void;
 
 export interface IpcSenderInfo {
   tabId?: string;
   windowId?: string;
 }
 
-export type IpcHandler<TReq = unknown, TRes = unknown> = (
-  req: TReq,
-  sender: IpcSenderInfo,
-) => Promise<TRes>;
+export type IpcHandler<TReq = unknown, TRes = unknown> = (req: TReq, sender: IpcSenderInfo) => Promise<TRes>;
 
 export type IpcListener = (req: unknown, sender: IpcSenderInfo) => void;
 
@@ -118,7 +205,10 @@ export interface PluginApi {
     resolveConnectionConfig(handler: ConnectionConfigMiddleware): void;
   };
   events: {
+    /** Auf alle Main-Events reagieren (channel + payload). */
     on(listener: PluginEventListener): void;
+    /** Nur auf einen bestimmten Channel reagieren (typisierter Payload). */
+    on<C extends PluginEventChannel>(channel: C, listener: (payload: PluginEventMap[C]) => void): void;
   };
   tabs: {
     register(tab: PluginTabDef, provider: TabDataProvider): void;
@@ -135,7 +225,11 @@ export interface PluginApi {
     multiline(opts: { title: string; label?: string; defaultValue?: string }): Promise<string | null>;
     secret(opts: { title: string; label?: string }): Promise<string | null>;
     confirm(opts: { title: string; message: string; okLabel?: string; cancelLabel?: string }): Promise<boolean>;
-    select(opts: { title: string; message: string; options: { value: string; label: string }[] }): Promise<string | null>;
+    select(opts: {
+      title: string;
+      message: string;
+      options: { value: string; label: string }[];
+    }): Promise<string | null>;
   };
   secrets: {
     set(key: string, value: string): Promise<void>;
@@ -160,13 +254,56 @@ export interface PluginApi {
     onChanged(listener: (perms: PluginPermission[]) => void): void;
   };
   services: {
-    hosts: { list(): Host[] };
+    hosts: {
+      /** Host-Metadaten lesen (Permission 'hosts', nie Klartext-Secrets). */
+      list(): Promise<Host[]>;
+      /** Einen einzelnen Host lesen (Permission 'hosts'). */
+      get(hostId: string): Promise<Host | undefined>;
+    };
   };
   settings: {
     /** Read-only Snapshot der User- + Vault-Settings (Permission 'settings'). */
     getAll(): Promise<{ user: UserSettingsValues; vault: VaultSettingsValues }>;
   };
+  ssh: {
+    /**
+     * Fuehrt ein nicht-interaktives Kommando auf einem Host aus und liefert Output + Exit-Code.
+     * Permission 'exec'. Teilt die Verbindung (Multiplexing) mit bestehenden Sessions.
+     * Ausgabe wird auf ~256 KiB gekappt (`truncated: true`); Timeout Default 30 s, Max 10 min.
+     */
+    exec(
+      hostId: string,
+      command: string,
+      opts?: {
+        /** Timeout in Millisekunden (Default 30 s, Max 10 min). */
+        timeoutMs?: number;
+        /** Optionaler stdin-Inhalt, der in den Kommando-Stream geschrieben wird. */
+        stdin?: string;
+      },
+    ): Promise<CommandResult>;
+    /** Listet die aktuell offenen SSH-Sessions (Permission 'terminal'). */
+    listSessions(): Promise<SessionInfo[]>;
+    /**
+     * Oeffnet eine persistente Shell-Session (Permission 'terminal'): Shell-Zustand
+     * (`cd`, exportierte Variablen, Aliasse) bleibt ueber `run()`-Aufrufe erhalten.
+     */
+    openSession(hostId: string): Promise<{ sessionId: string }>;
+    /**
+     * Fuehrt ein Kommando in einer persistenten Shell-Session aus (Permission 'terminal').
+     * Aufrufe auf derselben Session laufen nacheinander; Timeout Default 30 s, Max 10 min.
+     */
+    run(
+      sessionId: string,
+      command: string,
+      opts?: {
+        timeoutMs?: number;
+      },
+    ): Promise<ShellCommandResult>;
+    /** Schliesst eine persistente Shell-Session (Permission 'terminal'). */
+    closeSession(sessionId: string): Promise<void>;
+  };
   terminal: {
+    /** Oeffnet eine Session (mit `command`: nicht-interaktiv via exec, sonst interaktive Shell). */
     open(hostId: string, opts?: { command?: string }): Promise<{ sessionId: string }>;
     write(sessionId: string, data: string): Promise<void>;
     resize(sessionId: string, cols: number, rows: number): Promise<void>;
@@ -176,6 +313,20 @@ export interface PluginApi {
     upload(hostId: string, localPath: string, remotePath: string): Promise<{ id: string }>;
     download(hostId: string, localPath: string, remotePath: string): Promise<{ id: string }>;
     cancel(id: string): Promise<void>;
+    /** Verzeichnis auflisten (Permission 'sftp'). */
+    list(hostId: string, path: string): Promise<SftpEntry[]>;
+    /** Metadaten eines Remote-Pfads (Permission 'sftp'). */
+    stat(hostId: string, path: string): Promise<SftpEntry>;
+    /** Verzeichnis anlegen (Permission 'sftp'). */
+    mkdir(hostId: string, path: string): Promise<void>;
+    /** Umbenennen/Verschieben (Permission 'sftp'). */
+    rename(hostId: string, oldPath: string, newPath: string): Promise<void>;
+    /** Datei oder Verzeichnis entfernen (Permission 'sftp'); `recursive` loescht Verzeichnisse rekursiv. */
+    remove(hostId: string, path: string, opts?: { recursive?: boolean }): Promise<void>;
+    /** Datei lesen als utf8-Text oder base64 (Permission 'sftp', max. 10 MiB). */
+    readFile(hostId: string, path: string, opts?: { encoding?: SftpFileEncoding }): Promise<string>;
+    /** Datei schreiben (ueberschreibt) als utf8-Text oder base64 (Permission 'sftp', max. 10 MiB). */
+    writeFile(hostId: string, path: string, data: string, opts?: { encoding?: SftpFileEncoding }): Promise<void>;
   };
   windows: {
     openPanel(url: string, opts?: { title?: string; width?: number; height?: number }): Promise<{ id: string }>;

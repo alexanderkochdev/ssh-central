@@ -22,17 +22,14 @@ interface RemoveRequest {
   handle: string;
   path: string;
   isDirectory: boolean;
+  recursive?: boolean;
 }
 
 /** Registriert die SFTP-Ipc-Handler. */
 export function registerSftpIpc(services: AppServices): void {
-  ipcMain.handle(IpcChannels.sftpOpen, async (_event, request: SftpOpenRequest) =>
-    services.sftp.open(request.hostId),
-  );
+  ipcMain.handle(IpcChannels.sftpOpen, async (_event, request: SftpOpenRequest) => services.sftp.open(request.hostId));
 
-  ipcMain.handle(IpcChannels.sftpClose, (_event, request: { handle: string }) =>
-    services.sftp.close(request.handle),
-  );
+  ipcMain.handle(IpcChannels.sftpClose, (_event, request: { handle: string }) => services.sftp.close(request.handle));
 
   ipcMain.handle(
     IpcChannels.sftpOpenRemote,
@@ -40,10 +37,8 @@ export function registerSftpIpc(services: AppServices): void {
       services.sftp.openRemoteFile(request.handle, request.remotePath, request.openerId),
   );
 
-  ipcMain.handle(
-    IpcChannels.sftpCreateFile,
-    (_event, request: { handle: string; path: string }) =>
-      services.sftp.createFile(request.handle, request.path),
+  ipcMain.handle(IpcChannels.sftpCreateFile, (_event, request: { handle: string; path: string }) =>
+    services.sftp.createFile(request.handle, request.path),
   );
 
   ipcMain.handle(IpcChannels.sftpList, (_event, request: FsListRequest) =>
@@ -59,7 +54,7 @@ export function registerSftpIpc(services: AppServices): void {
   );
 
   ipcMain.handle(IpcChannels.sftpRemove, (_event, request: RemoveRequest) =>
-    services.sftp.remove(request.handle, request.path, request.isDirectory),
+    services.sftp.remove(request.handle, request.path, request.isDirectory, request.recursive === true),
   );
 
   ipcMain.handle(IpcChannels.sftpUpload, (_event, request: TransferRequest) =>
@@ -70,9 +65,7 @@ export function registerSftpIpc(services: AppServices): void {
     services.sftp.download(request.handle, request.localPath, request.remotePath),
   );
 
-  ipcMain.handle(IpcChannels.sftpCancel, (_event, request: CancelTransferRequest) =>
-    services.sftp.cancel(request.id),
-  );
+  ipcMain.handle(IpcChannels.sftpCancel, (_event, request: CancelTransferRequest) => services.sftp.cancel(request.id));
 
   ipcMain.handle(IpcChannels.sftpSetBatchTotal, (_event, request: SftpBatchTotalRequest) =>
     services.sftp.setBatchTotal(request.total, request.totalBytes ?? 0),

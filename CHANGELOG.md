@@ -43,11 +43,63 @@ Zeichen alphanumerisch`); Scoped-Namen (`@scope/name`) sind als Ordnername nicht
 
 ### Added
 
+- **Plugin-Option „Berechtigungen automatisch erlauben“** (pro Plugin): Schalter je Plugin im
+  Plugin-Dialog (`options.json`, IPC `plugins:options:set`), der `askPermission` überspringt und
+  angefragte Berechtigungen direkt erteilt. Die Code-Freigabe (`consent.json`) bleibt unberührt.
+- **Plugin-API: vollstaendige Host-Faehigkeiten fuer anspruchsvolle Plugins** (z. B. MCP-Server):
+  - **`api.ssh.exec(hostId, command, { timeoutMs? })`** (neue Permission `'exec'`): fuehrt ein
+    nicht-interaktives Kommando aus und liefert Output + Exit-Code (`CommandRunner`,
+    Multiplexing auf bestehender Verbindung). Default-Timeout 30 s, Maximum 10 min (hoehere Werte
+    werden gekappt); `hostId`, `command` und `timeoutMs` werden zur Laufzeit validiert.
+    Die neue Permission `'exec'` ist unabhaengig von `'terminal'` (Least Privilege) und erscheint
+    ueber `PLUGIN_PERMISSIONS` automatisch im Plugin-Dialog.
+  - **`api.ssh.listSessions()`** (Permission `'terminal'`): listet die aktuell offenen
+    SSH-Sessions.
+  - **Persistente Shell-Sessions** (`api.ssh.openSession(hostId)`, `api.ssh.run(sessionId, command, { timeoutMs? })`,
+    `api.ssh.closeSession(sessionId)`, Permission `'terminal'`): fuehren mehrere Kommandos in
+    **derselben** interaktiven Shell aus, sodass Zustand (`cd`, exportierte Variablen, Aliasse)
+    erhalten bleibt. Aufrufe auf einer Session werden serialisiert; Ausgabe wird per Marker vom
+    Prompt getrennt (Echo/Prompt werden beim Oeffnen abgeschaltet) und auf ~256 KiB gekappt;
+    Timeout sendet Ctrl+C. Offene Shell-Sessions werden beim Deaktivieren/Entladen des Plugins
+    automatisch geschlossen (`shell-session.ts`, `plugin-shell.test.ts`).
+  - **`api.ssh.exec` erweitert**: optionaler `stdin` (`opts.stdin`) wird in den Kommando-Stream
+    geschrieben und geschlossen; die Ausgabe wird auf ~256 KiB gekappt (`truncated: true` in
+    `CommandRunResult`/`CommandRunOutcome`, `MAX_COMMAND_OUTPUT_BYTES`).
+  - **Groessenlimits fuer SFTP-Dateioperationen**: `readFile`/`writeFile` lehnen Dateien ueber
+    10 MiB mit klarer Meldung ab (`MAX_SFTP_FILE_BYTES`; grosse Dateien ueber `upload`/`download`);
+    `api.sftp.remove(hostId, path, { recursive? })` loescht Verzeichnisse optional rekursiv
+    (Dateien zuerst, Verzeichnisse von innen nach aussen).
+  - **`api.terminal.open(hostId, { command })` reicht `command` jetzt durch**:
+    `PluginServices.openTerminal` gab den Befehl nicht an `SshService.connect` weiter und
+    startete dadurch immer eine interaktive Shell. Bei gesetztem `command` laeuft der Kanal
+    jetzt nicht-interaktiv (`exec`).
+  - **`api.sftp` um Verzeichnis- und Datei-Operationen erweitert** (Permission `'sftp'`):
+    `list(hostId, path)`, `stat(hostId, path)`, `mkdir`, `rename`, `remove` (Datei/Verzeichnis,
+    per `stat` erkannt), `readFile(hostId, path, { encoding? })` und `writeFile(hostId, path, data, { encoding? })`
+    (`'utf8'` oder `'base64'`). Einzeloperationen oeffnen eine kurze SFTP-Session und schliessen
+    sie danach; `list` aendert den gespeicherten "letzten Standort" nicht (`trackLastPath=false`).
+    Ergaenzt `SftpEngine.readFile/writeFile`, `SftpService.stat/readFile/writeFile` sowie
+    Argument-/Encoding-Validierung im `PluginManager`.
+  - **Plugin-Transfers raeumen ihre SFTP-Handles auf**: `sftp.upload`/`download` oeffnen das Handle
+    nur fuer den Transfer; bei `done`/`error`/`canceled` wird es geschlossen (vorher blieben pro
+    Plugin-Transfer Handles offen).
+  - **`api.services.hosts.list()` / `get(hostId)`**: jetzt async und mit erzwungener
+    `'hosts'`-Permission (die Doku versprach die Permission bereits, der Manager pruefte sie
+    nicht). Beispiele und SDK-Typen nachgezogen.
+  - **`api.events.on(channel, listener)`**: typisierter Overload neben dem globalen
+    `on(listener)`; in der SDK mit Event-Payload-Typen (`SshEvent`, `SftpEvent`, `VaultEvent`).
+- **Plugin-SDK-Typen erweitert** (`@ssh-central/plugin-sdk` 2.0.0): `ssh.exec`/`ssh.listSessions`,
+  `ssh.openSession`/`run`/`closeSession`, `sftp`-CRUD/Dateioperationen (inkl. `recursive`),
+  `services.hosts.list/get` als Promise, `events.on`-Overload, `PluginPermission` um `'exec'`,
+  neue Typen `CommandResult`, `ShellCommandResult`, `SessionInfo`, `SftpEntry`, `SftpFileEncoding`,
+  `TransferInfo`, `SshEvent`, `SftpEvent`, `VaultEvent`, `SftpStartMode`, `SftpBookmark` sowie
+  SFTP-Felder am `Host`. Breaking Change: `api.services.hosts.list()` ist jetzt async
+  (`Promise<Host[]>`).
 - **Plugin-Freigabe in der Verwaltung** (`plugins:approval:approve`/`:deny`,
   `PluginInfo.approved` + `PluginInfo.requestedPermissions`): Der Plugin-Dialog zeigt angefragte
   vs. erteilte Rechte, bietet "Freigeben"/"Ablehnen" und erklaert das Vertrauensmodell
   (Plugins laufen mit den Rechten der Anwendung; SDK-Berechtigungen sind keine Sandbox).
-- **Regressionstests** (`apps/desktop/tests/plugin-security.test.ts`, 41 Tests): gueltige/ungueltige
+- **Regressionstests** (`apps/desktop/tests/plugin-security.test.ts`, 43 Tests): gueltige/ungueltige
   Plugin-IDs, Traversal-/Absolute-/UNC-Varianten, Aufloesung auf das Plugin-Wurzelverzeichnis,
   Kollision mit Verwaltungszielen, Traversal ueber `main`/`ui.entry`, fehlgeschlagene Installation
   erhaelt den Altstand, ungueltige Deinstallation entfernt nichts ausserhalb, Manifest als
@@ -56,6 +108,11 @@ Zeichen alphanumerisch`); Scoped-Namen (`@scope/name`) sind als Ordnername nicht
 
 ### Changed
 
+- **Plugin-Doku fuer die erweiterten Faehigkeiten aktualisiert** (`docs/plugin-development.md`,
+  `docs/plugins.md`, `packages/plugin-sdk/README.md`, `docs/security.md`): `exec`-Permission,
+  `api.ssh.*`, `api.sftp.*`-Dateioperationen, `hosts`-Permission-Pflicht, typisierte Events und
+  die Einordnung von Netzwerkzugriffen (Node-Rechte im Main, bewusst nicht ueber eine
+  SDK-Berechtigung gegated) sind dokumentiert.
 - **Dokumentation an die tatsaechliche Implementierung angepasst**: Plugin-Doku (`docs/plugins.md`,
   `docs/plugin-development.md`, `packages/plugin-sdk/README.md`) beschreibt das
   Vertrauensmodell, die Freigabe- und Berechtigungs-Semantik sowie das ID-Format; falsche

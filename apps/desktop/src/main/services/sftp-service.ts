@@ -6,7 +6,15 @@ import log from 'electron-log';
 import type { Client, SFTPWrapper } from 'ssh2';
 import { ConnectionManager, type HostConnectionConfig } from '@ssh-central/ssh-core';
 import { SftpEngine, TransferManager, RateLimiter } from '@ssh-central/sftp';
-import type { FsListResponse, Host, SftpEvent, SftpOpenResult, TransferInfo } from '@ssh-central/ipc-contracts';
+import type {
+  FsListResponse,
+  Host,
+  SftpEntry,
+  SftpEvent,
+  SftpFileEncoding,
+  SftpOpenResult,
+  TransferInfo,
+} from '@ssh-central/ipc-contracts';
 import { openWith } from './openers.js';
 
 export type SftpEventSink = (event: SftpEvent) => void;
@@ -123,11 +131,15 @@ export class SftpService {
     };
   }
 
-  async list(handle: string, path: string): Promise<FsListResponse> {
+  async list(handle: string, path: string, trackLastPath = true): Promise<FsListResponse> {
     const managed = this.require(handle);
     const entries = await managed.engine.list(path);
     // Zuletzt angezeigtes Verzeichnis merken (fuer "letzter Standort" beim Schliessen).
-    managed.lastPath = path;
+    // Plugin-Aufrufe setzen `trackLastPath = false`, damit Tool-Zugriffe den UI-Standort
+    // nicht ueberschreiben.
+    if (trackLastPath) {
+      managed.lastPath = path;
+    }
     return { path, entries };
   }
 
@@ -139,12 +151,40 @@ export class SftpService {
     await this.require(handle).engine.rename(oldPath, newPath);
   }
 
-  async remove(handle: string, path: string, isDirectory: boolean): Promise<void> {
-    if (isDirectory) {
-      await this.require(handle).engine.removeDirectory(path);
-    } else {
-      await this.require(handle).engine.removeFile(path);
+  async remove(handle: string, path: string, isDirectory: boolean, recursive = false): Promise<void> {
+    const engine = this.require(handle).engine;
+    if (!isDirectory) {
+      await engine.removeFile(path);
+      return;
     }
+    if (!recursive) {
+      await engine.removeDirectory(path);
+      return;
+    }
+    await removeDirectoryTree(engine, path);
+  }
+
+  /** Metadaten eines Remote-Pfads (Groesse, Typ, Rechte, mtime). */
+  async stat(handle: string, path: string): Promise<SftpEntry> {
+    const stats = await this.require(handle).engine.stat(path);
+    return {
+      name: path.split('/').filter(Boolean).pop() ?? path,
+      path,
+      isDirectory: stats.isDirectory(),
+      size: stats.size,
+      mode: stats.mode,
+      modifiedAt: stats.mtime * 1000,
+    };
+  }
+
+  /** Liest eine Remote-Datei (utf8 oder base64). */
+  async readFile(handle: string, path: string, encoding: SftpFileEncoding = 'utf8'): Promise<string> {
+    return this.require(handle).engine.readFile(path, encoding);
+  }
+
+  /** Schreibt eine Remote-Datei (utf8 oder base64). */
+  async writeFile(handle: string, path: string, data: string, encoding: SftpFileEncoding = 'utf8'): Promise<void> {
+    await this.require(handle).engine.writeFile(path, data, encoding);
   }
 
   upload(handle: string, localPath: string, remotePath: string): TransferInfo {
@@ -327,6 +367,22 @@ export class SftpService {
     }
     return managed;
   }
+}
+
+/** Loescht ein Remote-Verzeichnis rekursiv (Dateien zuerst, dann Verzeichnisse von innen nach aussen). */
+async function removeDirectoryTree(engine: SftpEngine, path: string): Promise<void> {
+  const entries = await engine.list(path);
+  for (const entry of entries) {
+    if (entry.name === '.' || entry.name === '..') {
+      continue;
+    }
+    if (entry.isDirectory) {
+      await removeDirectoryTree(engine, entry.path);
+    } else {
+      await engine.removeFile(entry.path);
+    }
+  }
+  await engine.removeDirectory(path);
 }
 
 /** MB/s (dezimal, wie von der Setting dokumentiert) -> Bytes/Sekunde (1024er). */

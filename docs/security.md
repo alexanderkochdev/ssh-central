@@ -41,9 +41,14 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
   Anwendung. Es gibt **keine** Prozess-Sandbox für Plugin-Logik.
 - Vor der ersten Ausführung ist eine **ausdrückliche Freigabe** nötig (`consent.json`). Ohne
   Freigabe wird der Code nicht geladen.
-- SDK-Berechtigungen (`hosts`, `terminal`, `sftp`, `windows`, `settings`) begrenzen nur die
-  Plugin-API. Manifest-Deklarationen sind eine Anfrage, keine Zustimmung; zusätzliche Rechte
-  bei Updates erfordern eine erneute Freigabe.
+- SDK-Berechtigungen (`hosts`, `exec`, `terminal`, `sftp`, `windows`, `settings`) begrenzen nur
+  die Plugin-API. Manifest-Deklarationen sind eine Anfrage, keine Zustimmung; zusätzliche Rechte
+  bei Updates erfordern eine erneute Freigabe. Pro Plugin kann der Benutzer im Plugin-Dialog
+  „Berechtigungen automatisch erlauben“ aktivieren (`options.json`): dann wird der
+  zusaetzliche Berechtigungs-Dialog uebersprungen und die Permission direkt erteilt — die
+  Code-Freigabe bleibt davon unberuehrt. Netzwerkzugriffe (z. B. ein MCP-HTTPServer)
+  laufen über die Node-Rechte des Main-Processes und sind bewusst nicht über eine
+  SDK-Berechtigung gegated — die Freigabe des Plugin-Codes ist hier das Vertrauens-Gate.
 - Plugin-IDs und Manifest-Pfade werden zur Laufzeit validiert (Containment auf das
   Plugin-Verzeichnis), Installationen laufen über Staging + Rollback.
 - Plugin-Secrets werden über Electron `safeStorage` verschlüsselt abgelegt. Ist kein sicherer

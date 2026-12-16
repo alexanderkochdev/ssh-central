@@ -1,11 +1,19 @@
 import type {
+  CommandRunResult,
   Host,
   PluginPermission,
   PluginTabData,
+  SessionInfo,
+  SftpEntry,
+  SftpEvent,
+  SftpFileEncoding,
+  SshEvent,
   UserSettingsValues,
+  VaultEvent,
   VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import type { HostConnectionConfig } from '@ssh-central/ssh-core';
+import type { ShellCommandResult } from './shell-session.js';
 
 /** Tab, den ein Plugin zu Hosts/Vault hinzufuegen kann. */
 export interface PluginTabDef {
@@ -41,6 +49,15 @@ export type ConnectionConfigMiddleware = (
 
 export type PluginEventListener = (channel: string, payload: unknown) => void;
 
+/** Bekannte Main-Events mit ihren Payload-Typen fuer die typisierte `events.on(channel, …)`-Variante. */
+export interface PluginEventMap {
+  'ssh:event': SshEvent;
+  'sftp:event': SftpEvent;
+  'vault:event': VaultEvent;
+}
+
+export type PluginEventChannel = keyof PluginEventMap;
+
 export type TabDataProvider = (tabId: string, ctx?: { url?: string }) => Promise<PluginTabData>;
 
 export type TabFocusListener = (event: { type: 'opened' | 'closed' | 'focused' | 'blurred'; tabId: string }) => void;
@@ -71,8 +88,10 @@ export interface PluginApi {
     resolveConnectionConfig(handler: ConnectionConfigMiddleware): void;
   };
   events: {
-    /** Auf ssh/sftp/vault-Events reagieren. */
+    /** Auf alle Main-Events reagieren (channel + payload). */
     on(listener: PluginEventListener): void;
+    /** Nur auf einen bestimmten Channel reagieren (typisierter Payload). */
+    on<C extends PluginEventChannel>(channel: C, listener: (payload: PluginEventMap[C]) => void): void;
   };
   tabs: {
     /** Einen zusaetzlichen Tab bei Hosts/Vault registrieren. */
@@ -131,14 +150,54 @@ export interface PluginApi {
   };
   services: {
     hosts: {
-      list(): Host[];
+      /** Host-Metadaten lesen (Permission 'hosts'). */
+      list(): Promise<Host[]>;
+      /** Einen einzelnen Host lesen (Permission 'hosts'). */
+      get(hostId: string): Promise<Host | undefined>;
     };
   };
   settings: {
     /** Read-only Snapshot der User- + Vault-Settings (Permission 'settings'). */
     getAll(): Promise<{ user: UserSettingsValues; vault: VaultSettingsValues }>;
   };
+  ssh: {
+    /**
+     * Fuehrt ein nicht-interaktives Kommando auf einem Host aus (Permission 'exec').
+     * Ausgabe wird auf ~256 KiB gekappt (`truncated: true`); Timeout Default 30 s, Max 10 min.
+     */
+    exec(
+      hostId: string,
+      command: string,
+      opts?: {
+        /** Timeout in Millisekunden (Default 30 s, Max 10 min). */
+        timeoutMs?: number;
+        /** Optionaler stdin-Inhalt, der in den Kommando-Stream geschrieben wird. */
+        stdin?: string;
+      },
+    ): Promise<CommandRunResult>;
+    /** Listet die aktuell offenen SSH-Sessions (Permission 'terminal'). */
+    listSessions(): Promise<SessionInfo[]>;
+    /**
+     * Oeffnet eine persistente Shell-Session (Permission 'terminal'): Shell-Zustand
+     * (`cd`, exportierte Variablen, Aliasse) bleibt ueber `run()`-Aufrufe erhalten.
+     */
+    openSession(hostId: string): Promise<{ sessionId: string }>;
+    /**
+     * Fuehrt ein Kommando in einer persistenten Shell-Session aus (Permission 'terminal').
+     * Aufrufe auf derselben Session werden nacheinander ausgefuehrt; Timeout Default 30 s, Max 10 min.
+     */
+    run(
+      sessionId: string,
+      command: string,
+      opts?: {
+        timeoutMs?: number;
+      },
+    ): Promise<ShellCommandResult>;
+    /** Schliesst eine persistente Shell-Session (Permission 'terminal'). */
+    closeSession(sessionId: string): Promise<void>;
+  };
   terminal: {
+    /** Oeffnet eine Session (mit `command`: nicht-interaktiv via exec, sonst interaktive Shell). */
     open(hostId: string, opts?: { command?: string }): Promise<{ sessionId: string }>;
     write(sessionId: string, data: string): Promise<void>;
     resize(sessionId: string, cols: number, rows: number): Promise<void>;
@@ -148,6 +207,20 @@ export interface PluginApi {
     upload(hostId: string, localPath: string, remotePath: string): Promise<{ id: string }>;
     download(hostId: string, localPath: string, remotePath: string): Promise<{ id: string }>;
     cancel(id: string): Promise<void>;
+    /** Verzeichnis auflisten (Permission 'sftp'). */
+    list(hostId: string, path: string): Promise<SftpEntry[]>;
+    /** Metadaten eines Remote-Pfads (Permission 'sftp'). */
+    stat(hostId: string, path: string): Promise<SftpEntry>;
+    /** Verzeichnis anlegen (Permission 'sftp'). */
+    mkdir(hostId: string, path: string): Promise<void>;
+    /** Umbenennen/Verschieben (Permission 'sftp'). */
+    rename(hostId: string, oldPath: string, newPath: string): Promise<void>;
+    /** Datei oder Verzeichnis entfernen (Permission 'sftp'); `recursive` loescht Verzeichnisse rekursiv. */
+    remove(hostId: string, path: string, opts?: { recursive?: boolean }): Promise<void>;
+    /** Datei lesen als utf8-Text oder base64 (Permission 'sftp', max. 10 MiB). */
+    readFile(hostId: string, path: string, opts?: { encoding?: SftpFileEncoding }): Promise<string>;
+    /** Datei schreiben (ueberschreibt) als utf8-Text oder base64 (Permission 'sftp', max. 10 MiB). */
+    writeFile(hostId: string, path: string, data: string, opts?: { encoding?: SftpFileEncoding }): Promise<void>;
   };
   windows: {
     openPanel(url: string, opts?: { title?: string; width?: number; height?: number }): Promise<{ id: string }>;

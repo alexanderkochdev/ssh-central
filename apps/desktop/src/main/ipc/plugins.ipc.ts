@@ -8,6 +8,7 @@ import type {
   PluginSecretKeyRequest,
   PluginSecretSetRequest,
   PluginSetEnabledRequest,
+  PluginSetOptionsRequest,
   PluginStorageKeyRequest,
   PluginStorageSetRequest,
   PluginTabRequest,
@@ -146,6 +147,12 @@ export function registerPluginsIpc(plugins: PluginManager, broker: ReturnType<ty
   });
   ipcMain.handle(IpcChannels.pluginsPermissionRevoke, async (_event, request: PluginPermissionRequest) => {
     await plugins.revokePermission(assertPluginId(request?.plugin), request?.permission);
+  });
+
+  // ------------------------------------------------------------ Optionen (pro Plugin)
+  ipcMain.handle(IpcChannels.pluginsOptionsSet, async (_event, request: PluginSetOptionsRequest) => {
+    await plugins.setOptions(assertPluginId(request?.plugin), request?.options ?? {});
+    return plugins.list();
   });
 
   // ------------------------------------------------------------ Freigabe (Zustimmung)

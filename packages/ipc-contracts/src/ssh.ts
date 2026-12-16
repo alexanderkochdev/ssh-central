@@ -50,6 +50,8 @@ export interface CommandRunResult {
   exitCode?: number;
   output: string;
   error?: string;
+  /** true, wenn die Ausgabe das Limit (~256 KiB) ueberschritt und gekappt wurde. */
+  truncated?: boolean;
 }
 
 /** Batch-Anfrage fuer den Multi-Host Command Runner (mehrere Hosts, ein Kommando). */

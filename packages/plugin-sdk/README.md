@@ -6,7 +6,10 @@
 
 SSH Central ist ein Open-Source-SSH-Client & SFTP-Dateimanager. Plugins erweitern ihn
 per ZIP-Installation: eigene UI-Tabs, IPC-Bridge, Dialoge, verschluesselte Secrets,
-Persistenz, Berechtigungen sowie Host-Faehigkeiten (Terminal / SFTP / Fenster).
+Persistenz, Berechtigungen sowie Host-Faehigkeiten (Terminal, nicht-interaktives `exec`,
+komplettes SFTP inkl. Verzeichnis-/Datei-Operationen, Fenster). Plugins laufen mit vollen
+Node-Rechten im Main-Process — damit sind auch eigene Netzwerk-Server (z. B. ein
+[MCP-Server](https://modelcontextprotocol.io/)) moeglich.
 
 ---
 
@@ -74,8 +77,18 @@ export default definePlugin({
     // Eigener IPC-Kanal (Request/Response).
     api.ipc.handle('hello', async () => 'Hallo vom Plugin!');
 
-    // Hosts lesen (Permission 'hosts').
-    api.ipc.handle('hostCount', async () => api.services.hosts.list().length);
+    // Hosts lesen (Permission 'hosts'; liefert Metadaten, nie Klartext-Secrets).
+    api.ipc.handle('hosts', async () => api.services.hosts.list());
+
+    // Kommando auf einem Host ausfuehren (Permission 'exec'; Output + Exit-Code).
+    api.ipc.handle('run', async (req: { hostId: string; command: string }) => api.ssh.exec(req.hostId, req.command));
+
+    // Typisiert auf einen Main-Event-Channel hoeren.
+    api.events.on('sftp:event', (event) => {
+      if (event.type === 'transferProgress') {
+        api.log.info(`${event.transfer.id}: ${event.transfer.status}`);
+      }
+    });
   },
   dispose(api) {
     // Aufraeumen beim Deaktivieren/Entfernen.
@@ -94,7 +107,7 @@ export default definePlugin({
     "build": "ssh-central-plugin build-pack",
   },
   "devDependencies": {
-    "@ssh-central/plugin-sdk": "^1.1.0",
+    "@ssh-central/plugin-sdk": "^2.0.0",
   },
 }
 ```
@@ -132,40 +145,94 @@ zuvor erzeugte ZIP.
 
 ## PluginApi-Uebersicht
 
-| Namespace                       | Zweck                                                            | Berechtigung                   |
-| ------------------------------- | ---------------------------------------------------------------- | ------------------------------ |
-| `meta`                          | Stabile Plugin-ID (`id()`).                                      | –                              |
-| `log`                           | Logging (`info` / `warn` / `error`).                             | –                              |
-| `hooks.resolveConnectionConfig` | SSH-Verbindungsparameter erweitern/ueberschreiben.               | –                              |
-| `events.on`                     | Auf `ssh:event` / `sftp:event` / `vault:event` reagieren.        | –                              |
-| `tabs`                          | UI-/Text-Tabs registrieren + Fokus-Events.                       | –                              |
-| `ipc`                           | Request/Response, Fire-and-Forget, Push, Streaming.              | –                              |
-| `dialog`                        | Native Eingaben (`prompt`, `secret`, `confirm`, `select`, …).    | –                              |
-| `secrets`                       | Verschluesselt speichern (System-Keystore / Vault).              | –                              |
-| `storage`                       | Dauerhafte, isolierte Persistenz pro Plugin.                     | –                              |
-| `session`                       | In-Memory-Zustand (ueberlebt Neustarts nicht).                   | –                              |
-| `permissions`                   | Erteilte Faehigkeiten abfragen / auf Aenderung reagieren.        | –                              |
-| `services.hosts`                | Host-Metadaten lesen (nie Klartext-Secrets).                     | `hosts`                        |
-| `terminal`                      | Terminal-Sessions starten/schreiben/schliessen.                  | `terminal`                     |
-| `sftp`                          | Uploads/Downloads starten + abbrechen.                           | `sftp`                         |
-| `windows`                       | Fenster/Panels oeffnen, Session-Fenster (Terminal/SFTP) oeffnen. | `windows` (+`terminal`/`sftp`) |
+| Namespace                       | Zweck                                                                                                        | Berechtigung                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| `meta`                          | Stabile Plugin-ID (`id()`).                                                                                  | –                              |
+| `log`                           | Logging (`info` / `warn` / `error`).                                                                         | –                              |
+| `hooks.resolveConnectionConfig` | SSH-Verbindungsparameter erweitern/ueberschreiben.                                                           | –                              |
+| `events.on`                     | Auf Events reagieren: `on(listener)` oder typisiert `on('ssh:event', …)`.                                    | –                              |
+| `tabs`                          | UI-/Text-Tabs registrieren + Fokus-Events.                                                                   | –                              |
+| `ipc`                           | Request/Response, Fire-and-Forget, Push, Streaming.                                                          | –                              |
+| `dialog`                        | Native Eingaben (`prompt`, `secret`, `confirm`, `select`, …).                                                | –                              |
+| `secrets`                       | Verschluesselt speichern (System-Keystore / Vault).                                                          | –                              |
+| `storage`                       | Dauerhafte, isolierte Persistenz pro Plugin.                                                                 | –                              |
+| `session`                       | In-Memory-Zustand (ueberlebt Neustarts nicht).                                                               | –                              |
+| `permissions`                   | Erteilte Faehigkeiten abfragen / auf Aenderung reagieren.                                                    | –                              |
+| `services.hosts`                | Host-Metadaten lesen (`list()` / `get(id)`), nie Klartext-Secrets.                                           | `hosts`                        |
+| `ssh`                           | `exec` (optional `stdin`), persistente Shell-Sessions (`openSession`/`run`/`closeSession`), Sessions listen. | `exec` / `terminal`            |
+| `terminal`                      | Terminal-Sessions starten/schreiben/schliessen.                                                              | `terminal`                     |
+| `sftp`                          | Transfers, Verzeichnis- und Datei-Operationen.                                                               | `sftp`                         |
+| `windows`                       | Fenster/Panels oeffnen, Session-Fenster (Terminal/SFTP) oeffnen.                                             | `windows` (+`terminal`/`sftp`) |
 
-### Terminal
+### SSH (`exec`), persistente Shell-Sessions und Terminal
 
 ```ts
+// Permission 'exec' – teilt die Verbindung (Multiplexing) mit bestehenden Sessions.
+// Ausgabe wird auf ~256 KiB gekappt (`truncated: true`); optional `stdin`.
+api.ssh.exec(hostId, command, { timeoutMs?, stdin? }): Promise<{
+  hostId: string;
+  success: boolean;
+  exitCode?: number;
+  output: string;
+  error?: string;
+  truncated?: boolean;
+}>
+
+// Permission 'terminal' – offene Sessions auflisten.
+api.ssh.listSessions(): Promise<SessionInfo[]>
+
+// Permission 'terminal' – persistente Shell-Session: `cd`, exportierte Variablen und
+// Aliasse bleiben ueber mehrere `run()`-Aufrufe erhalten. Aufrufe laufen nacheinander;
+// Timeout sendet Ctrl+C.
+api.ssh.openSession(hostId): Promise<{ sessionId }>
+api.ssh.run(sessionId, command, { timeoutMs? }): Promise<{
+  success: boolean;
+  exitCode?: number;
+  output: string;
+  error?: string;
+  truncated?: boolean;
+}>
+api.ssh.closeSession(sessionId): Promise<void>
+
+// Permission 'terminal' – mit `command` nicht-interaktiv (exec), sonst interaktive Shell.
 api.terminal.open(hostId, { command? }): Promise<{ sessionId }>
 api.terminal.write(sessionId, data): Promise<void>
 api.terminal.resize(sessionId, cols, rows): Promise<void>
 api.terminal.close(sessionId): Promise<void>
 ```
 
+- `api.ssh.exec`: Standard-Timeout 30 s, Maximum 10 min (hoehere Werte werden gekappt).
+  Zustandslos pro Aufruf (nur die SSH-Verbindung wird geteilt); liefert Output + Exit-Code,
+  nie Credentials. Fuer Zustand ueber Kommandos hinweg `openSession`/`run` nutzen.
+- `api.ssh.openSession`/`run`: Shell-Session mit erhaltenem Zustand; offene Sessions werden
+  beim Deaktivieren/Entladen des Plugins automatisch geschlossen.
+- `api.terminal.open` mit `command` eignet sich fuer laenger laufende Kommandos mit
+  Live-Ausgabe: den Output liefert `api.events.on('ssh:event', …)` (`sessionData`).
+
 ### SFTP
 
 ```ts
+// Permission 'sftp'
 api.sftp.upload(hostId, localPath, remotePath): Promise<{ id }>
 api.sftp.download(hostId, localPath, remotePath): Promise<{ id }>
 api.sftp.cancel(id): Promise<void>
+api.sftp.list(hostId, path): Promise<SftpEntry[]>
+api.sftp.stat(hostId, path): Promise<SftpEntry>
+api.sftp.mkdir(hostId, path): Promise<void>
+api.sftp.rename(hostId, oldPath, newPath): Promise<void>
+api.sftp.remove(hostId, path, { recursive? }): Promise<void>     // Datei oder Verzeichnis
+api.sftp.readFile(hostId, path, { encoding? }): Promise<string>   // 'utf8' | 'base64', max. 10 MiB
+api.sftp.writeFile(hostId, path, data, { encoding? }): Promise<void> // max. 10 MiB
 ```
+
+- Einzelne Operationen (`list`, `stat`, `readFile`, …) oeffnen eine kurze SFTP-Session,
+  schliessen sie danach wieder und teilen sich die zugrunde liegende Verbindung.
+- `upload`/`download` bleiben asynchron: Fortschritt ueber `sftp:event`
+  (`transferProgress`, `transferDone`, `transferError`).
+- `readFile`/`writeFile` sind auf 10 MiB begrenzt und fuer Konfigurations- und Textdateien
+  gedacht; grosse Binaerdateien ueber `upload`/`download` streamen.
+- `remove` mit `{ recursive: true }` loescht Verzeichnisse rekursiv (Dateien zuerst,
+  Verzeichnisse von innen nach aussen).
 
 ### Fenster (`windows`)
 
@@ -204,12 +271,28 @@ muss erneut zustimmen. Unbekannte Berechtigungswerte werden abgewiesen.
 // Manifest: angeforderte Faehigkeiten
 {
   "sshCentral": {
-    "permissions": { "hosts": true, "terminal": false, "sftp": false, "windows": false, "settings": false },
+    "permissions": {
+      "hosts": true,
+      "exec": false,
+      "terminal": false,
+      "sftp": false,
+      "windows": false,
+      "settings": false,
+    },
   },
 }
 ```
 
-Typ: `PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows' | 'settings'`.
+Typ: `PluginPermission = 'hosts' | 'exec' | 'terminal' | 'sftp' | 'windows' | 'settings'`.
+
+| Berechtigung | Ermoeglicht                                                     |
+| ------------ | --------------------------------------------------------------- |
+| `hosts`      | `api.services.hosts.list()` / `get()`                           |
+| `exec`       | `api.ssh.exec()` (nicht-interaktive Kommandos)                  |
+| `terminal`   | `api.terminal.*`, `api.ssh.listSessions()`                      |
+| `sftp`       | `api.sftp.*` (Transfers + Verzeichnis-/Datei-Operationen)       |
+| `windows`    | `api.windows.*` (Session-Fenster zusaetzlich `terminal`/`sftp`) |
+| `settings`   | `api.settings.getAll()` (read-only)                             |
 
 > **Keine Sandbox:** Plugin-Logik laeuft als nativer Erweiterungscode im Main-Process mit den
 > Rechten der Anwendung. Die Berechtigungen begrenzen nur die Plugin-API, nicht die

@@ -60,13 +60,22 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   `approve(name)`/`deny(name)` + IPC `plugins:approval:approve`/`:deny`. Manifest-`permissions`
   sind nur eine Anfrage; wirksam sind ausschliesslich erteilte Rechte. Updates mit zusaetzlichen
   Berechtigungen verlangen erneute Zustimmung.
+- **Option „Berechtigungen automatisch erlauben“** (pro Plugin, `options.json`, Default aus,
+  IPC `plugins:options:set`, Schalter je Plugin im `PluginsDialog`): ueberspringt `askPermission`
+  und erteilt die angefragte Permission direkt — die Code-Freigabe (`consent.json`) bleibt
+  davon unberuehrt.
 - **Pfad-Haertung**: Plugin-IDs muessen `[a-z0-9][a-z0-9_-]{0,63}` entsprechen (kein Scope,
   keine reservierten Namen); `main`/`ui.entry` und alle Verwaltungsziele sind auf das
   Plugin-Verzeichnis begrenzt. Installation laeuft ueber Staging + atomaren Austausch mit
   Rollback. Regressionstests: `apps/desktop/tests/plugin-security.test.ts`.
-- API (`register(api)`): `hooks.resolveConnectionConfig`, `events.on`, `tabs.register`,
-  `services.hosts.list`, `settings.getAll` (Permission `'settings'`), `log`. Plugins sind
-  **CommonJS**-Module. Vollständige Referenz: `docs/plugin-development.md`.
+- API (`register(api)`): `hooks.resolveConnectionConfig`, `events.on` (global oder typisiert
+  pro Channel), `tabs.register`, `services.hosts.list/get` (`'hosts'`), `ssh.exec` (`'exec'`,
+  optional `stdin`, Output-Limit 256 KiB), `ssh.listSessions` + `ssh.openSession`/`ssh.run`/
+  `ssh.closeSession` (persistente Shell-Session) + `terminal.*` (`'terminal'`), `sftp.*` inkl.
+  `list`/`stat`/`mkdir`/`rename`/`remove` (rekursiv)/`readFile`/`writeFile` (max. 10 MiB,
+  `'sftp'`), `windows.*`, `settings.getAll` (`'settings'`), `log`.
+  Plugins sind **CommonJS**-Module und laufen mit Node-Rechten im Main (eigene Netzwerk-Server
+  moeglich). Referenz: `docs/plugin-development.md`.
 - Renderer: `store/plugins-store.ts`, `features/plugins/PluginsDialog.tsx` + `PluginPanel.tsx`,
   Tab-Erweiterung in `Workspace.tsx`. IPC-Kanaele: `plugins:*` in `ipc-contracts`.
 

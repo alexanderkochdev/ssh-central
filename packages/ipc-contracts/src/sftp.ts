@@ -12,6 +12,12 @@ export interface SftpEntry {
   modifiedAt?: number;
 }
 
+/** Kodierung fuer das Lesen/Schreiben von Remote-Dateien ueber die Plugin-API. */
+export type SftpFileEncoding = 'utf8' | 'base64';
+
+/** Maximale Groesse fuer `readFile`/`writeFile` (Schutz vor Speicher-Flut; grosse Dateien via Transfer). */
+export const MAX_SFTP_FILE_BYTES = 10 * 1024 * 1024;
+
 /** Ergebnis einer SFTP-Oeffnung: Verbindungs-Handle plus Startverzeichnis-Kontext. */
 export interface SftpOpenResult {
   handle: string;

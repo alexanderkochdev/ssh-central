@@ -1,6 +1,9 @@
 import type { ConnectionManager } from './connection-manager.js';
 import type { HostConnectionConfig } from './types.js';
 
+/** Maximale Groesse der gesammelten Kommando-Ausgabe (Schutz vor Speicher-/Kontext-Flut). */
+export const MAX_COMMAND_OUTPUT_BYTES = 256 * 1024;
+
 /** Ergebnis eines einzelnen Kommando-Laufs (ohne Secrets). */
 export interface CommandRunOutcome {
   success: boolean;
@@ -10,6 +13,8 @@ export interface CommandRunOutcome {
   output: string;
   /** Fehlermeldung (Verbindung, Timeout, Stream-Fehler). */
   error?: string;
+  /** true, wenn die Ausgabe das Limit (`MAX_COMMAND_OUTPUT_BYTES`) ueberschritt und gekappt wurde. */
+  truncated?: boolean;
 }
 
 /**
@@ -25,6 +30,7 @@ export class CommandRunner {
     config: HostConnectionConfig,
     command: string,
     timeoutMs = 30_000,
+    stdin?: string,
   ): Promise<CommandRunOutcome> {
     let client;
     try {
@@ -63,15 +69,45 @@ export class CommandRunner {
         return;
       }
       stream = execStream;
-      let output = '';
+      if (stdin !== undefined) {
+        execStream.write(stdin);
+        execStream.end();
+      }
+      const chunks: Buffer[] = [];
+      let collected = 0;
+      let truncated = false;
+      const output = (): string => Buffer.concat(chunks).toString('utf8');
       execStream.on('data', (chunk: Buffer) => {
-        output += chunk.toString('utf8');
+        if (truncated) {
+          return;
+        }
+        const remaining = MAX_COMMAND_OUTPUT_BYTES - collected;
+        if (chunk.length <= remaining) {
+          chunks.push(chunk);
+          collected += chunk.length;
+          return;
+        }
+        if (remaining > 0) {
+          chunks.push(chunk.subarray(0, remaining));
+          collected = MAX_COMMAND_OUTPUT_BYTES;
+        }
+        truncated = true;
       });
       execStream.on('close', (code: number | null) => {
-        settle({ success: code === 0, exitCode: code ?? undefined, output });
+        settle({
+          success: code === 0,
+          exitCode: code ?? undefined,
+          output: output(),
+          ...(truncated ? { truncated: true } : {}),
+        });
       });
       execStream.on('error', (streamErr: Error) => {
-        settle({ success: false, output, error: streamErr.message });
+        settle({
+          success: false,
+          output: output(),
+          error: streamErr.message,
+          ...(truncated ? { truncated: true } : {}),
+        });
       });
     });
 

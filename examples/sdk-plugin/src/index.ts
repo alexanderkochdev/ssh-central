@@ -18,7 +18,7 @@ export default definePlugin({
     api.ipc.handle('hello', async () => 'Hallo vom SDK-Plugin!');
 
     api.ipc.handle('state', async () => ({
-      hosts: api.services.hosts.list().length,
+      hosts: (await api.services.hosts.list()).length,
       count: api.session.get('count') ?? 0,
     }));
 

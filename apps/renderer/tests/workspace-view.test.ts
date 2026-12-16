@@ -12,6 +12,7 @@ function plugin(name: string, enabled: boolean): PluginInfo {
     permissions: [],
     requestedPermissions: [],
     approved: true,
+    options: { autoApprovePermissions: false },
   };
 }
 

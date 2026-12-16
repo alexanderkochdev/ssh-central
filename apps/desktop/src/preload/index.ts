@@ -156,6 +156,7 @@ const api: SshCentralApi = {
     permissionsList: () => ipcRenderer.invoke(IpcChannels.pluginsPermissionsList),
     grantPermission: (request) => ipcRenderer.invoke(IpcChannels.pluginsPermissionGrant, request),
     revokePermission: (request) => ipcRenderer.invoke(IpcChannels.pluginsPermissionRevoke, request),
+    setOptions: (request) => ipcRenderer.invoke(IpcChannels.pluginsOptionsSet, request),
     approve: (request) => ipcRenderer.invoke(IpcChannels.pluginsApprove, request),
     deny: (request) => ipcRenderer.invoke(IpcChannels.pluginsDeny, request),
     storageClear: (plugin) => ipcRenderer.invoke(IpcChannels.pluginsStorageClear, plugin),

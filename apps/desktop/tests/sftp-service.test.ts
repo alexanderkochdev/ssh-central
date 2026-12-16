@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => {
     fastGet: ReturnType<typeof vi.fn>;
     fastPut: ReturnType<typeof vi.fn>;
     createFile: ReturnType<typeof vi.fn>;
+    stat: ReturnType<typeof vi.fn>;
+    readFile: ReturnType<typeof vi.fn>;
+    writeFile: ReturnType<typeof vi.fn>;
   }> = [];
   const tmInstances: Array<{
     enqueue: ReturnType<typeof vi.fn>;
@@ -53,6 +56,9 @@ vi.mock('@ssh-central/sftp', () => {
     fastGet = vi.fn();
     fastPut = vi.fn();
     createFile = vi.fn();
+    stat = vi.fn();
+    readFile = vi.fn();
+    writeFile = vi.fn();
     constructor() {
       mocks.engineInstances.push(this);
     }
@@ -175,9 +181,7 @@ describe('SftpService', () => {
 
     expect(result.startMode).toBe('last');
     expect(result.lastSftpDir).toBe('/var/www');
-    expect(result.bookmarks).toEqual([
-      { slug: 'logs', label: 'Logs', description: 'App-Logs', path: '/var/log' },
-    ]);
+    expect(result.bookmarks).toEqual([{ slug: 'logs', label: 'Logs', description: 'App-Logs', path: '/var/log' }]);
   });
 
   it('persistiert keinen Fingerprint, wenn keiner vorliegt', async () => {
@@ -221,6 +225,75 @@ describe('SftpService', () => {
     expect(engine.removeFile).toHaveBeenCalledWith('/f');
     await service.remove(handle, '/d', true);
     expect(engine.removeDirectory).toHaveBeenCalledWith('/d');
+  });
+
+  it('remove mit recursive=true loescht Verzeichnisse rekursiv von innen nach aussen', async () => {
+    const { service } = makeService();
+    mocks.cmInstances[0]!.acquire.mockResolvedValue(makeClient(makeSftp()));
+    const { handle } = await service.open('h1');
+    const engine = mocks.engineInstances[0]!;
+
+    engine.list.mockImplementation(async (p: string) => {
+      if (p === '/d') {
+        return [
+          { name: '.', path: '/d/.', isDirectory: true },
+          { name: 'f.txt', path: '/d/f.txt', isDirectory: false },
+          { name: 'sub', path: '/d/sub', isDirectory: true },
+        ];
+      }
+      if (p === '/d/sub') {
+        return [{ name: 'inner.txt', path: '/d/sub/inner.txt', isDirectory: false }];
+      }
+      return [];
+    });
+
+    await service.remove(handle, '/d', true, true);
+
+    expect(engine.removeFile).toHaveBeenCalledWith('/d/f.txt');
+    expect(engine.removeFile).toHaveBeenCalledWith('/d/sub/inner.txt');
+    expect(engine.removeDirectory).toHaveBeenNthCalledWith(1, '/d/sub');
+    expect(engine.removeDirectory).toHaveBeenNthCalledWith(2, '/d');
+  });
+
+  it('stat/readFile/writeFile delegieren an die Engine', async () => {
+    const { service } = makeService();
+    mocks.cmInstances[0]!.acquire.mockResolvedValue(makeClient(makeSftp()));
+    const { handle } = await service.open('h1');
+    const engine = mocks.engineInstances[0]!;
+
+    engine.stat.mockResolvedValue({
+      isDirectory: () => false,
+      size: 3,
+      mode: 0o644,
+      mtime: 1_700_000_000,
+    });
+    await expect(service.stat(handle, '/etc/hosts')).resolves.toEqual({
+      name: 'hosts',
+      path: '/etc/hosts',
+      isDirectory: false,
+      size: 3,
+      mode: 0o644,
+      modifiedAt: 1_700_000_000_000,
+    });
+
+    engine.readFile.mockResolvedValue('abc');
+    await expect(service.readFile(handle, '/a.txt')).resolves.toBe('abc');
+    expect(engine.readFile).toHaveBeenCalledWith('/a.txt', 'utf8');
+
+    await service.writeFile(handle, '/a.bin', 'YWJj', 'base64');
+    expect(engine.writeFile).toHaveBeenCalledWith('/a.bin', 'YWJj', 'base64');
+  });
+
+  it('list mit trackLastPath=false aendert den letzten Standort nicht', async () => {
+    const { service, persistLast } = makeService();
+    mocks.cmInstances[0]!.acquire.mockResolvedValue(makeClient(makeSftp()));
+    const { handle } = await service.open('h1');
+    mocks.engineInstances[0]!.list.mockResolvedValue([]);
+
+    await service.list(handle, '/var/log', false);
+    service.close(handle);
+
+    expect(persistLast).not.toHaveBeenCalled();
   });
 
   it('upload/download reihen in die TransferQueue ein und emittieren Fortschritt', async () => {

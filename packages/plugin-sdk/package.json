@@ -1,6 +1,6 @@
 {
   "name": "@ssh-central/plugin-sdk",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "description": "SDK zum Entwickeln von SSH Central Plugins - Typen, definePlugin-Helper und Build/Pack-CLI",
   "license": "GPL-3.0-only",
   "author": "Alexander Koch <https://www.alexanderkoch.dev/>",
@@ -26,7 +26,12 @@
   "bin": {
     "ssh-central-plugin": "bin/ssh-central-plugin.mjs"
   },
-  "files": ["dist", "bin", "README.md", "CHANGELOG.md"],
+  "files": [
+    "dist",
+    "bin",
+    "README.md",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepublishOnly": "tsc -p tsconfig.json",

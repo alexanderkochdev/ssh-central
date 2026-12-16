@@ -30,7 +30,7 @@ beschädigt also nie eine vorhandene.
 - erstes und letztes Zeichen alphanumerisch
 - keine Punkte, Slashes, Backslashes, Leerzeichen, Doppelpunkte, Umlaute
 - keine Scope-Paketnamen (`@scope/name`) — bitte einen unscoped Namen im Manifest verwenden
-- reserviert (von der Verwaltung belegt): `.secrets`, `permissions.json`, `consent.json`
+- reserviert (von der Verwaltung belegt): `.secrets`, `permissions.json`, `consent.json`, `options.json`
 
 Gleiches gilt für relative Dateipfade im Manifest (`main`, `sshCentral.ui.entry`): sie dürfen das
 Plugin-Verzeichnis nicht verlassen (kein `..`, keine absoluten/UNC-Pfade).
@@ -84,10 +84,13 @@ module.exports = {
       body: 'Einfacher Text-Inhalt des Tabs',
     }));
 
-    // 4) Host-Metadaten lesen (schreibgeschützt)
-    const hosts = api.services.hosts.list();
+    // 4) Host-Metadaten lesen (schreibgeschützt, Permission 'hosts')
+    const hosts = await api.services.hosts.list();
 
-    // 5) App-Settings lesen (read-only, Permission 'settings')
+    // 5) Kommando auf einem Host ausführen (Permission 'exec')
+    const result = await api.ssh.exec(hosts[0].id, 'uptime'); // { success, exitCode, output, error }
+
+    // 6) App-Settings lesen (read-only, Permission 'settings')
     const settings = await api.settings.getAll(); // { user, vault }
   },
 };
@@ -95,27 +98,31 @@ module.exports = {
 
 ## Verträge
 
-| API                                               | Zweck                                                                               |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `api.log.*`                                       | Logging (mit Plugin-Namen gepräfixt)                                                |
-| `api.hooks.resolveConnectionConfig(handler)`      | Credential-Auflösung transformieren/überschreiben                                   |
-| `api.events.on(listener)`                         | Auf `sshEvent`/`sftpEvent`/`vaultEvent`/... reagieren                               |
-| `api.tabs.register(tab, provider)`                | Extra-Tab bei Hosts/Vault hinzufügen                                                |
-| `api.ipc.*`                                       | Bidirektionale IPC zwischen Plugin-UI und Plugin-Logik (`plugin:<name>:`-Namespace) |
-| `api.dialog.*`                                    | Eingabe-, Sicherheits-, Bestätigungs- und Auswahl-Dialoge (rate-limited)            |
-| `api.secrets.*`                                   | Verschlüsselte Secrets pro Plugin (nur Main, nie in Logs)                           |
-| `api.storage.*` / `api.session.*`                 | Persistenter bzw. Session-Speicher pro Plugin                                       |
-| `api.permissions.*`                               | Erteilte Rechte abfragen + auf Änderung reagieren                                   |
-| `api.services.hosts.list()`                       | Host-Metadaten lesen (keine Secrets)                                                |
-| `api.settings.getAll()`                           | App-Settings read-only (User geräteweit + Vault pro .kdbx, Permission `'settings'`) |
-| `api.terminal.*` / `api.sftp.*` / `api.windows.*` | Host-Fähigkeiten (nur mit erteilter Permission)                                     |
+| API                                                  | Zweck                                                                                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `api.log.*`                                          | Logging (mit Plugin-Namen gepräfixt)                                                                               |
+| `api.hooks.resolveConnectionConfig(handler)`         | Credential-Auflösung transformieren/überschreiben                                                                  |
+| `api.events.on(listener)` / `on(channel, fn)`        | Auf `ssh:event`/`sftp:event`/`vault:event` reagieren (global oder typisiert)                                       |
+| `api.tabs.register(tab, provider)`                   | Extra-Tab bei Hosts/Vault hinzufügen                                                                               |
+| `api.ipc.*`                                          | Bidirektionale IPC zwischen Plugin-UI und Plugin-Logik (`plugin:<name>:`-Namespace)                                |
+| `api.dialog.*`                                       | Eingabe-, Sicherheits-, Bestätigungs- und Auswahl-Dialoge (rate-limited)                                           |
+| `api.secrets.*`                                      | Verschlüsselte Secrets pro Plugin (nur Main, nie in Logs)                                                          |
+| `api.storage.*` / `api.session.*`                    | Persistenter bzw. Session-Speicher pro Plugin                                                                      |
+| `api.permissions.*`                                  | Erteilte Rechte abfragen + auf Änderung reagieren                                                                  |
+| `api.services.hosts.list()` / `get(id)`              | Host-Metadaten lesen (keine Secrets, Permission `'hosts'`)                                                         |
+| `api.settings.getAll()`                              | App-Settings read-only (User geräteweit + Vault pro .kdbx, Permission `'settings'`)                                |
+| `api.ssh.exec()`                                     | Nicht-interaktives Kommando inkl. Output + Exit-Code, optional `stdin`, Output-Limit 256 KiB (Permission `'exec'`) |
+| `api.ssh.openSession()` / `run()` / `closeSession()` | Persistente Shell-Session mit erhaltenem Shell-Zustand (Permission `'terminal'`)                                   |
+| `api.ssh.listSessions()` / `api.terminal.*`          | SSH-Sessions steuern (Permission `'terminal'`)                                                                     |
+| `api.sftp.*`                                         | Transfers + list/stat/mkdir/rename/remove(recursive)/readFile/writeFile (max. 10 MiB, Permission `'sftp'`)         |
+| `api.windows.*`                                      | Fenster/Panels öffnen (Permission `'windows'`, Session-Fenster zusätzlich `terminal`/`sftp`)                       |
 
 ## Sicherheit
 
 - Ein Plugin ist **nativer Erweiterungscode**: Es läuft im **Main-Process** mit den Rechten der
   Anwendung und hat damit vollen Zugriff auf den Rechner (Dateien, Netzwerk, ggf. den
   entschlüsselten Vault). **Nur vertrauenswürdige Plugins installieren.**
-- Die SDK-Berechtigungen (`hosts`, `terminal`, `sftp`, `windows`, `settings`) begrenzen
+- Die SDK-Berechtigungen (`hosts`, `exec`, `terminal`, `sftp`, `windows`, `settings`) begrenzen
   ausschließlich die **Plugin-API**, nicht die Node-Rechte. Sie sind **keine Sandbox** gegen
   bösartigen Plugin-Code.
 - **Freigabe vor Ausführung**: Der Plugin-Code wird erst geladen, nachdem der Benutzer im
@@ -123,6 +130,10 @@ module.exports = {
 - **Manifest ist keine Zustimmung**: deklarierte Berechtigungen erscheinen nur als „angefragt“.
   Wirksam sind ausschließlich vom Benutzer erteilte Rechte; beim ersten Zugriff fragt die App
   zusätzlich per Dialog. Unbekannte Berechtigungswerte werden abgewiesen.
+- **Option „Berechtigungen automatisch erlauben“** (pro Plugin, `options.json`): Ist sie im
+  Plugin-Dialog für ein Plugin aktiviert, wird der zusätzliche Berechtigungs-Dialog dieses
+  Plugins übersprungen und die angefragte Berechtigung direkt (dauerhaft in `permissions.json`)
+  erteilt. Die **Freigabe des Plugin-Codes** (`consent.json`) bleibt davon unberührt.
 - **Updates**: Ändert ein Update die angeforderte Berechtigungs-Menge (z. B. neu `sftp`), erlischt
   die Freigabe — das Plugin bleibt inaktiv, bis erneut zugestimmt wird. Zusätzliche Rechte werden
   nie automatisch gewährt.

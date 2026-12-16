@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { CommandRunner } from '../src/command-runner.js';
+import { CommandRunner, MAX_COMMAND_OUTPUT_BYTES } from '../src/command-runner.js';
 import type { ConnectionManager } from '../src/connection-manager.js';
 import type { HostConnectionConfig } from '../src/types.js';
 
 /** Event-basierter Stream-Fake (ClientChannel). */
 interface MockStream {
   emit(name: string, ...args: unknown[]): void;
+  write: ReturnType<typeof vi.fn>;
   end: ReturnType<typeof vi.fn>;
 }
 
@@ -18,6 +19,7 @@ function makeStream(): MockStream {
       listeners.set(name, list);
       return stream;
     },
+    write: vi.fn(),
     end: vi.fn(),
     emit(name: string, ...args: unknown[]) {
       for (const fn of listeners.get(name) ?? []) {
@@ -140,6 +142,38 @@ describe('CommandRunner', () => {
     expect(result.success).toBe(false);
     expect(result.error).toBe('connection refused');
     expect(connections.release).toHaveBeenCalledWith('h1');
+  });
+
+  it('kappt riesige Ausgaben am Limit und markiert sie als truncated', async () => {
+    const connections = makeConnections(client);
+    const runner = new CommandRunner(connections);
+
+    const promise = runner.run('h1', makeConfig(), 'yes', 1000);
+    await flushUntil(() => client.exec.mock.calls.length > 0);
+    stream.emit('data', Buffer.alloc(MAX_COMMAND_OUTPUT_BYTES + 100, 0x61));
+    stream.emit('data', Buffer.from('mehr'));
+    stream.emit('close', 0);
+
+    const result = await promise;
+    expect(result.success).toBe(true);
+    expect(result.truncated).toBe(true);
+    expect(Buffer.byteLength(result.output, 'utf8')).toBe(MAX_COMMAND_OUTPUT_BYTES);
+    expect(result.output.endsWith('mehr')).toBe(false);
+  });
+
+  it('schreibt optionales stdin in den Stream und beendet ihn', async () => {
+    const connections = makeConnections(client);
+    const runner = new CommandRunner(connections);
+
+    const promise = runner.run('h1', makeConfig(), 'cat', 1000, 'hallo\n');
+    await flushUntil(() => client.exec.mock.calls.length > 0);
+
+    expect(stream.write).toHaveBeenCalledWith('hallo\n');
+    expect(stream.end).toHaveBeenCalled();
+    stream.emit('data', Buffer.from('hallo\n'));
+    stream.emit('close', 0);
+    const result = await promise;
+    expect(result.output).toBe('hallo\n');
   });
 
   it('Timeout bricht das Kommando ab und beendet den Stream', async () => {

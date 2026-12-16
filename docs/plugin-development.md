@@ -93,6 +93,7 @@ my-plugin/
       "sftp": false, //   (Manifest = Anfrage, niemals Zustimmung).
       "windows": false, //   Eigene Fenster/Panels öffnen (US-6.4)
       "hosts": true, //   Host-Metadaten lesen (US-6.1)
+      "exec": false, //   Nicht-interaktive Kommandos ausführen (US-6.7)
       "settings": false, //   🟢 App-Settings read-only abfragen (US-6.6)
     },
   },
@@ -157,7 +158,10 @@ Drei strikt getrennte Begriffe:
   Node-Rechten im Main-Process (siehe 14).
 - **US-8.1** Beim ersten Verwenden einer Fähigkeit erscheint zusätzlich ein Berechtigungs-Prompt
   (Was? Wofür?); bei Zustimmung wird dauerhaft erteilt, sonst wird der Aufruf abgelehnt.
-  Parallele Anfragen für dieselbe Berechtigung teilen sich einen Dialog.
+  Parallele Anfragen für dieselbe Berechtigung teilen sich einen Dialog. Pro Plugin lässt sich
+  im Plugin-Dialog „Berechtigungen automatisch erlauben“ aktivieren (`options.json`,
+  `plugins:options:set`), um diesen Prompt zu überspringen; die Freigabe des Plugin-Codes bleibt
+  davon unberührt.
 - **US-8.2** Zentrale Übersicht pro Plugin: erteilen/widerrufen (Plugin-Dialog).
 - **US-8.3** Audit-Log sensitiver Aktionen ist konzeptionell vorgesehen, aber **noch nicht
   umgesetzt** (offener Punkt; aktuell existiert nur das allgemeine Plugin-Log über `api.log`).
@@ -182,7 +186,7 @@ api.permissions: {
   // 🟢 Auf Fähigkeits-Änderung reagieren (z.B. Rechte entzogen).
   onChanged(listener: (perms: PluginPermission[]) => void): void;
 }
-type PluginPermission = 'hosts' | 'terminal' | 'sftp' | 'windows' | 'settings';
+type PluginPermission = 'hosts' | 'exec' | 'terminal' | 'sftp' | 'windows' | 'settings';
 ```
 
 ---
@@ -230,7 +234,8 @@ Die Plugin-Seite ist ein normales HTML-Dokument. Sie kommuniziert mit dem Plugin
   window.sshCentral.onMessage((msg) => {
     /* Nachricht vom Main-Plugin */
   });
-  window.sshCentral.post({ type: 'userAction', value: 'x' }); // an Main-Plugin
+  window.sshCentral.send('userAction', { value: 'x' }); // Fire-and-Forget an das Main-Plugin
+  const result = await window.sshCentral.invoke('my:action', { a: 1 }); // Request/Response
 </script>
 ```
 
@@ -377,14 +382,53 @@ api.meta: {
 
 ## 9. Gruppe 6 — Host-Fähigkeiten (US-6) 🟢 (mit Einwilligung)
 
-- **US-6.1** 🟢 Host-Metadaten lesen (`api.services.hosts.list()`).
+- **US-6.1** 🟢 Host-Metadaten lesen (`api.services.hosts.list()` / `get(hostId)`; Permission `'hosts'`).
 - **US-6.2** 🟢 Terminal-Sessions starten/senden/beenden (mit `terminal`-Permission).
-- **US-6.3** 🟢 SFTP-Transfers auslösen + Fortschritt (mit `sftp`-Permission).
+- **US-6.3** 🟢 SFTP: Transfers + Verzeichnis-/Datei-Operationen (mit `sftp`-Permission).
 - **US-6.4** 🟢 Eigene Fenster/Panels öffnen/schließen (mit `windows`-Permission).
 - **US-6.5** Jede Fähigkeit einzeln erfragen + pro Plugin deaktivierbar.
+- **US-6.7** 🟢 Nicht-interaktive Kommandos ausführen (`api.ssh.exec`, Permission `'exec'`).
 
 ```ts
+api.services.hosts: {   // (Permission 'hosts') – Metadaten, nie Klartext-Secrets
+  list(): Promise<Host[]>;
+  get(hostId: string): Promise<Host | undefined>;
+}
+
+api.ssh: {              // (Permission 'exec' / 'terminal')
+  // Permission 'exec'. Teilt die Verbindung (Multiplexing) mit bestehenden Sessions.
+  // Timeout: Default 30 s, Maximum 10 min (hoehere Werte werden gekappt).
+  // Output wird auf ~256 KiB gekappt (`truncated: true`); `stdin` wird optional in den
+  // Kommando-Stream geschrieben und dieser danach geschlossen.
+  exec(
+    hostId: string,
+    command: string,
+    opts?: { timeoutMs?: number; stdin?: string },
+  ): Promise<{
+    hostId: string;
+    success: boolean;
+    exitCode?: number;
+    output: string;
+    error?: string;
+    truncated?: boolean;
+  }>;
+  // Permission 'terminal'
+  listSessions(): Promise<SessionInfo[]>;
+
+  // Permission 'terminal' – persistente Shell-Session: `cd`/exportierte Variablen/Aliasse
+  // bleiben ueber mehrere `run()`-Aufrufe erhalten. Aufrufe auf derselben Session laufen
+  // nacheinander; Timeout sendet Ctrl+C. Output max. ~256 KiB (`truncated`).
+  openSession(hostId: string): Promise<{ sessionId: string }>;
+  run(
+    sessionId: string,
+    command: string,
+    opts?: { timeoutMs?: number },
+  ): Promise<{ success: boolean; exitCode?: number; output: string; error?: string; truncated?: boolean }>;
+  closeSession(sessionId: string): Promise<void>;
+}
+
 api.terminal: {   // 🟢 (Permission 'terminal')
+  // Mit `command`: nicht-interaktiv via exec; sonst interaktive Shell.
   open(hostId: string, opts?: { command?: string }): Promise<{ sessionId: string }>;
   write(sessionId: string, data: string): Promise<void>;
   resize(sessionId: string, cols: number, rows: number): Promise<void>;
@@ -395,6 +439,18 @@ api.sftp: {       // 🟢 (Permission 'sftp')
   upload(hostId: string, localPath: string, remotePath: string): Promise<{ id: string }>;
   download(hostId: string, localPath: string, remotePath: string): Promise<{ id: string }>;
   cancel(id: string): Promise<void>;
+  list(hostId: string, path: string): Promise<SftpEntry[]>;
+  stat(hostId: string, path: string): Promise<SftpEntry>;
+  mkdir(hostId: string, path: string): Promise<void>;
+  rename(hostId: string, oldPath: string, newPath: string): Promise<void>;
+  remove(hostId: string, path: string, opts?: { recursive?: boolean }): Promise<void>;
+  readFile(hostId: string, path: string, opts?: { encoding?: 'utf8' | 'base64' }): Promise<string>;
+  writeFile(
+    hostId: string,
+    path: string,
+    data: string,
+    opts?: { encoding?: 'utf8' | 'base64' },
+  ): Promise<void>;
 }
 
 api.windows: {    // 🟢 (Permission 'windows' + spezifische Permission für Session-Fenster)
@@ -411,6 +467,17 @@ api.windows: {    // 🟢 (Permission 'windows' + spezifische Permission für Se
   closeWindow(id: string): Promise<void>;
 }
 ```
+
+**Limits & Verhalten der Host-Fähigkeiten:**
+
+- `api.ssh.exec` und `api.ssh.run`: Ausgabe max. ~256 KiB (`truncated: true`), Default-Timeout
+  30 s, Maximum 10 min. `exec` ist zustandslos pro Aufruf (teilt nur die SSH-Verbindung);
+  für Zustand über mehrere Kommandos `openSession`/`run` nutzen.
+- `api.sftp.readFile`/`writeFile`: max. 10 MiB (`MAX_SFTP_FILE_BYTES`), sonst klarer Fehler –
+  große Dateien über `upload`/`download` streamen.
+- `api.sftp.remove`: `{ recursive: true }` löscht Verzeichnisse rekursiv (Dateien zuerst,
+  Verzeichnisse von innen nach außen).
+- Offene Shell-Sessions eines Plugins werden beim Deaktivieren/Entladen automatisch geschlossen.
 
 ### 6.6 App-Settings lesen (Permission `'settings'`) 🟢
 
@@ -499,7 +566,10 @@ interface PluginApi {
   meta: { id(): string };
   log: { info(m: string): void; warn(m: string): void; error(m: string): void };
   hooks: { resolveConnectionConfig(handler: ConnectionConfigMiddleware): void };
-  events: { on(listener: (channel: string, payload: unknown) => void): void };
+  events: {
+    on(listener: (channel: string, payload: unknown) => void): void;
+    on<C extends 'ssh:event' | 'sftp:event' | 'vault:event'>(channel: C, listener: (payload: unknown) => void): void;
+  };
   tabs: {
     register(tab: PluginTabDef, provider: TabDataProvider): void;
     onFocus(listener: TabFocusListener): void;
@@ -532,10 +602,28 @@ interface PluginApi {
   };
   session: { get(k): unknown; set(k, v): void; delete(k): void };
   permissions: { list(): Promise<PluginPermission[]>; onChanged(l): void };
-  services: { hosts: { list(): Host[] } };
+  services: { hosts: { list(): Promise<Host[]>; get(hostId): Promise<Host | undefined> } };
   settings: { getAll(): Promise<{ user: UserSettingsValues; vault: VaultSettingsValues }> };
+  ssh: {
+    exec(hostId, command, opts?): Promise<{ hostId; success; exitCode?; output; error?; truncated? }>;
+    listSessions(): Promise<SessionInfo[]>;
+    openSession(hostId): Promise<{ sessionId }>;
+    run(sessionId, command, opts?): Promise<{ success; exitCode?; output; error?; truncated? }>;
+    closeSession(sessionId): Promise<void>;
+  };
   terminal: { open(hostId, o?): Promise<{ sessionId }>; write; resize; close };
-  sftp: { upload; download; cancel };
+  sftp: {
+    upload;
+    download;
+    cancel;
+    list;
+    stat;
+    mkdir;
+    rename;
+    remove;
+    readFile;
+    writeFile;
+  };
   windows: {
     openPanel(url, o?): Promise<{ id }>;
     closePanel(id);
@@ -546,9 +634,12 @@ interface PluginApi {
 }
 ```
 
-**Events:** `ssh:event` (`sessionCreated | sessionStatus | sessionData | sessionClosed`),
-`sftp:event` (`transferQueued | transferProgress | transferDone | transferError | directoryChanged`),
-`vault:event` (`unlocked | locked | autoLocked`).
+**Events:** `api.events.on(listener)` (channel + payload) oder typisiert pro Channel:
+`api.events.on('ssh:event', (event) => …)`.
+
+- `ssh:event`: `sessionCreated | sessionStatus | sessionData | sessionClosed`
+- `sftp:event`: `transferQueued | transferProgress | transferDone | transferError | transferBatchTotal | directoryChanged | connectionClosed`
+- `vault:event`: `unlocked | locked | autoLocked`
 
 ---
 
@@ -626,6 +717,7 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
 | `apps/desktop/src/main/plugin/types.ts`                   | PluginApi, PluginManifest, Typen                                                               |
 | `apps/desktop/src/main/plugin/plugin-manager.ts`          | Laden, Hooks, Events, Tabs, IPC, Secrets, Storage, Berechtigungen, Freigaben, Host-Fähigkeiten |
 | `apps/desktop/src/main/plugin/plugin-id.ts`               | Plugin-ID-Format + Pfad-Containment (Traversal-Schutz)                                         |
+| `apps/desktop/src/main/plugin/shell-session.ts`           | Persistente Shell-Sessions (Marker-basiertes `run`, Output-Limit, Ctrl+C bei Timeout)          |
 | `apps/desktop/src/main/plugin/plugin-protocol.ts`         | `plugin://`-Protocol (serviert Plugin-UI, injiziert Bridge)                                    |
 | `apps/desktop/src/main/plugin/unzip.ts`                   | Sichere ZIP-Extraktion                                                                         |
 | `apps/desktop/src/main/ipc/plugins.ipc.ts`                | IPC-Handler + Dialog-Broker                                                                    |
@@ -633,5 +725,6 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
 | `apps/renderer/src/features/plugins/PluginDialogHost.tsx` | Plugin-Dialoge anzeigen                                                                        |
 | `apps/desktop/tests/plugin-manager.test.ts`               | Manager-Tests                                                                                  |
 | `apps/desktop/tests/plugin-security.test.ts`              | Pfad-Härtung, Freigabe-/Berechtigungs-Modell, Secret-Storage                                   |
+| `apps/desktop/tests/plugin-shell.test.ts`                 | Shell-Session-Helfer (Marker-Parsing, Truncation, Timeout, Session-Ende)                       |
 | `examples/sample-plugin/`                                 | Lauffähiges Beispiel-Plugin (UI + IPC + Dialoge + Secrets)                                     |
 | `docs/plugins.md`                                         | Kurzfassung                                                                                    |

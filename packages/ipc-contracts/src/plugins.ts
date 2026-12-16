@@ -1,7 +1,7 @@
 /** Plugin-Plattform: Metadaten, UI, IPC-Bridge, Dialoge, Secrets, Persistenz, Berechtigungen, Host-Faehigkeiten. */
 
 /** Alle bekannten SDK-Berechtigungen (Laufzeit-Liste fuer die Validierung externer Daten). */
-export const PLUGIN_PERMISSIONS = ['hosts', 'terminal', 'sftp', 'windows', 'settings'] as const;
+export const PLUGIN_PERMISSIONS = ['hosts', 'exec', 'terminal', 'sftp', 'windows', 'settings'] as const;
 
 export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
 
@@ -36,6 +36,8 @@ export interface PluginInfo {
    * freigegeben hat. Nicht freigegebene Plugins werden NICHT geladen (kein Code-Run).
    */
   approved: boolean;
+  /** Pro-Plugin-Optionen (z.B. Berechtigungen automatisch erlauben). */
+  options: PluginOptions;
 }
 
 // ------------------------------------------------------------ Tabs / UI
@@ -122,6 +124,28 @@ export interface PluginStorageSetRequest {
 export interface PluginPermissionRequest {
   plugin: string;
   permission: PluginPermission;
+}
+
+// ------------------------------------------------------------ Optionen (pro Plugin)
+
+/** Optionen eines Plugins (gespeichert in `plugins/options.json`). */
+export interface PluginOptions {
+  /**
+   * Berechtigungsabfragen (`askPermission`) dieses Plugins automatisch erlauben und den Dialog
+   * ueberspringen. Die Freigabe des Plugin-Codes (`consent.json`) bleibt davon unberuehrt.
+   */
+  autoApprovePermissions: boolean;
+}
+
+export const PLUGIN_OPTIONS_DEFAULTS: PluginOptions = {
+  autoApprovePermissions: false,
+};
+
+export type PluginOptionsPatch = Partial<PluginOptions>;
+
+export interface PluginSetOptionsRequest {
+  plugin: string;
+  options: PluginOptionsPatch;
 }
 
 // ------------------------------------------------------------ Host-Faehigkeiten (P3)

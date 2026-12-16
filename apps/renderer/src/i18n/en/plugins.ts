@@ -7,6 +7,7 @@ export const plugins: Record<string, string> = {
   'plugins.enabled': 'Enabled',
   'plugins.disabled': 'Disabled',
   'plugins.permissions': 'Permissions',
+  'plugins.autoApprovePermissions': 'Automatically allow permissions',
   'plugins.requested': 'requested',
   'plugins.approved': 'Approved',
   'plugins.approve': 'Approve',

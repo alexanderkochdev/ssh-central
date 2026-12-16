@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MAX_SFTP_FILE_BYTES } from '@ssh-central/ipc-contracts';
 import { SftpEngine } from '../src/sftp-engine.js';
 
 /** Fake-`Stats`-Objekt, wie ssh2 sie liefert (isDirectory/size/mode/mtime). */
@@ -22,6 +23,8 @@ interface MockSftp {
   fastPut: ReturnType<typeof vi.fn>;
   open: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
+  readFile: ReturnType<typeof vi.fn>;
+  writeFile: ReturnType<typeof vi.fn>;
 }
 
 function makeSftp(overrides: Partial<MockSftp> = {}): MockSftp {
@@ -36,6 +39,8 @@ function makeSftp(overrides: Partial<MockSftp> = {}): MockSftp {
     fastPut: vi.fn(),
     open: vi.fn(),
     close: vi.fn(),
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
     ...overrides,
   };
 }
@@ -46,6 +51,10 @@ describe('SftpEngine', () => {
 
   beforeEach(() => {
     sftp = makeSftp();
+    // readFile prueft vorab die Groesse per stat; Standard: kleine Datei.
+    sftp.stat.mockImplementation((_p: string, cb: (err: Error | undefined, s?: unknown) => void) =>
+      cb(undefined, makeAttrs({ size: 5 })),
+    );
     engine = new SftpEngine(sftp as never);
   });
 
@@ -61,7 +70,14 @@ describe('SftpEngine', () => {
       const entries = await engine.list('/home/user');
 
       expect(entries).toEqual([
-        { name: 'file.txt', path: '/home/user/file.txt', isDirectory: false, size: 12, mode: 0o644, modifiedAt: 1_700_000_000_000 },
+        {
+          name: 'file.txt',
+          path: '/home/user/file.txt',
+          isDirectory: false,
+          size: 12,
+          mode: 0o644,
+          modifiedAt: 1_700_000_000_000,
+        },
         { name: 'sub', path: '/home/user/sub', isDirectory: true, size: 0, mode: 0o644, modifiedAt: 1_700_000_000_000 },
       ]);
     });
@@ -116,7 +132,9 @@ describe('SftpEngine', () => {
   describe('stat / fastGet / fastPut', () => {
     it('stat liefert die Stats', async () => {
       const stats = makeAttrs({ isDirectory: true, size: 5 });
-      sftp.stat.mockImplementation((_p: string, cb: (err: Error | undefined, s?: unknown) => void) => cb(undefined, stats));
+      sftp.stat.mockImplementation((_p: string, cb: (err: Error | undefined, s?: unknown) => void) =>
+        cb(undefined, stats),
+      );
       await expect(engine.stat('/a')).resolves.toBe(stats);
     });
 
@@ -156,6 +174,58 @@ describe('SftpEngine', () => {
       );
       sftp.close.mockImplementation((_h: unknown, cb: (err: Error) => void) => cb(new Error('close failed')));
       await expect(engine.createFile('/new.txt')).rejects.toThrow('close failed');
+    });
+  });
+
+  describe('readFile / writeFile', () => {
+    it('readFile liefert utf8-Inhalt als Standard', async () => {
+      sftp.readFile.mockImplementation((_p: string, cb: (err: Error | undefined, data?: Buffer) => void) =>
+        cb(undefined, Buffer.from('hallo')),
+      );
+      await expect(engine.readFile('/a.txt')).resolves.toBe('hallo');
+      expect(sftp.readFile).toHaveBeenCalledWith('/a.txt', expect.any(Function));
+    });
+
+    it('readFile kodiert base64', async () => {
+      sftp.readFile.mockImplementation((_p: string, cb: (err: Error | undefined, data?: Buffer) => void) =>
+        cb(undefined, Buffer.from('hallo')),
+      );
+      await expect(engine.readFile('/a.bin', 'base64')).resolves.toBe(Buffer.from('hallo').toString('base64'));
+    });
+
+    it('readFile propagiert Fehler', async () => {
+      sftp.readFile.mockImplementation((_p: string, cb: (err: Error) => void) => cb(new Error('no such file')));
+      await expect(engine.readFile('/fehlt')).rejects.toThrow('no such file');
+    });
+
+    it('writeFile schreibt utf8-Buffer', async () => {
+      sftp.writeFile.mockImplementation((_p: string, _d: Buffer, cb: (err?: Error) => void) => cb());
+      await expect(engine.writeFile('/a.txt', 'hallo')).resolves.toBeUndefined();
+      expect(sftp.writeFile).toHaveBeenCalledWith('/a.txt', Buffer.from('hallo', 'utf8'), expect.any(Function));
+    });
+
+    it('writeFile dekodiert base64 und propagiert Fehler', async () => {
+      sftp.writeFile.mockImplementation((_p: string, _d: Buffer, cb: (err?: Error) => void) =>
+        cb(new Error('read-only')),
+      );
+      await expect(engine.writeFile('/a.bin', Buffer.from('hallo').toString('base64'), 'base64')).rejects.toThrow(
+        'read-only',
+      );
+      expect(sftp.writeFile).toHaveBeenCalledWith('/a.bin', Buffer.from('hallo'), expect.any(Function));
+    });
+
+    it('readFile lehnt Dateien ueber MAX_SFTP_FILE_BYTES ab', async () => {
+      sftp.stat.mockImplementation((_p: string, cb: (err: Error | undefined, s?: unknown) => void) =>
+        cb(undefined, makeAttrs({ size: MAX_SFTP_FILE_BYTES + 1 })),
+      );
+      await expect(engine.readFile('/gross.bin')).rejects.toThrow(/zu gross/);
+      expect(sftp.readFile).not.toHaveBeenCalled();
+    });
+
+    it('writeFile lehnt Inhalte ueber MAX_SFTP_FILE_BYTES ab', async () => {
+      const data = 'a'.repeat(MAX_SFTP_FILE_BYTES + 1);
+      await expect(engine.writeFile('/gross.txt', data)).rejects.toThrow(/zu gross/);
+      expect(sftp.writeFile).not.toHaveBeenCalled();
     });
   });
 });

@@ -17,7 +17,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
-import type { PluginPermission } from '@ssh-central/ipc-contracts';
+import { PLUGIN_PERMISSIONS, type PluginPermission } from '@ssh-central/ipc-contracts';
 import { usePluginsStore } from '../../store/plugins-store.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { PluginLogsDialog } from './PluginLogsDialog.js';
@@ -27,7 +27,7 @@ interface PluginsDialogProps {
   onClose: () => void;
 }
 
-const ALL_PERMISSIONS: PluginPermission[] = ['hosts', 'terminal', 'sftp', 'windows', 'settings'];
+const ALL_PERMISSIONS: readonly PluginPermission[] = PLUGIN_PERMISSIONS;
 
 /** Verwaltet lokal installierte Plugins: Liste, ZIP-Installation, Freigabe, Berechtigungen, Daten. */
 export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
@@ -41,10 +41,14 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
     setNotice(null);
   }
   useEffect(() => {
-    if (open) {
-      void load();
-    }
+    if (!open) return;
+    void load();
   }, [open, load]);
+
+  async function toggleAutoApprove(name: string, enabled: boolean) {
+    await window.api.plugins.setOptions({ plugin: name, options: { autoApprovePermissions: enabled } });
+    await reload();
+  }
 
   async function toggleEnabled(name: string, enabled: boolean) {
     await window.api.plugins.setEnabled({ name, enabled });
@@ -123,6 +127,16 @@ export function PluginsDialog({ open, onClose }: PluginsDialogProps) {
                   </Alert>
                 )}
                 <Box sx={{ pl: 2, pt: 0.5 }}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        size="small"
+                        checked={plugin.options.autoApprovePermissions}
+                        onChange={(e) => void toggleAutoApprove(plugin.name, e.target.checked)}
+                      />
+                    }
+                    label={t('plugins.autoApprovePermissions')}
+                  />
                   <Typography variant="caption" color="text.secondary">
                     {t('plugins.permissions')}
                   </Typography>

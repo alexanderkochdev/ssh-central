@@ -106,6 +106,18 @@ export class SshService {
     this.sessions.resize(sessionId, cols, rows);
   }
 
+  /** Registriert einen Listener fuer eingehende Terminal-Daten einer Session (gibt Unsubscribe zurueck). */
+  onData(sessionId: string, listener: (chunk: Buffer) => void): () => void {
+    const terminal = this.terminals.get(sessionId);
+    return terminal ? terminal.onData(listener) : () => {};
+  }
+
+  /** Registriert einen Listener fuer das Ende einer Session (gibt Unsubscribe zurueck). */
+  onClose(sessionId: string, listener: (err?: Error) => void): () => void {
+    const terminal = this.terminals.get(sessionId);
+    return terminal ? terminal.onClose(listener) : () => {};
+  }
+
   listSessions(): SessionInfo[] {
     return [...this.infos.values()];
   }
@@ -113,11 +125,12 @@ export class SshService {
   /**
    * Fuehrt ein einzelnes Kommando auf einem Host aus (nicht-interaktiv) und liefert
    * Output + Exit-Code zurueck. Laeuft ausschliesslich im Main-Process (Config wird
-   * lokal aufgeloest, nie an den Renderer gesendet).
+   * lokal aufgeloest, nie an den Renderer gesendet). Optional wird `stdin` in den
+   * Kommando-Stream geschrieben und dieser danach geschlossen.
    */
-  async exec(hostId: string, command: string, timeoutMs?: number): Promise<CommandRunResult> {
+  async exec(hostId: string, command: string, timeoutMs?: number, stdin?: string): Promise<CommandRunResult> {
     const config = await this.getConfig(hostId);
-    const outcome = await this.runner.run(hostId, config, command, timeoutMs);
+    const outcome = await this.runner.run(hostId, config, command, timeoutMs, stdin);
     return { hostId, ...outcome };
   }
 

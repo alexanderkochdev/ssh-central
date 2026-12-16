@@ -53,8 +53,19 @@ function makeManager(overrides: Partial<PluginServices> = {}): PluginManager {
     writeTerminal: async () => {},
     resizeTerminal: async () => {},
     closeTerminal: async () => {},
+    onTerminalData: () => () => {},
+    onTerminalClose: () => () => {},
+    listSessions: () => [],
+    exec: async (hostId) => ({ hostId, success: true, exitCode: 0, output: '' }),
     sftpTransfer: async () => ({ id: 't' }),
     sftpCancel: async () => {},
+    sftpList: async () => [],
+    sftpStat: async (_hostId, path) => ({ name: path, path, isDirectory: false }),
+    sftpMkdir: async () => {},
+    sftpRename: async () => {},
+    sftpRemove: async () => {},
+    sftpReadFile: async () => '',
+    sftpWriteFile: async () => {},
     openWindow: async () => ({ id: 'w' }),
     closeWindow: async () => {},
     openTerminalWindow: async () => ({ id: 'tw', sessionId: 's' }),
@@ -115,6 +126,7 @@ describe('Plugin-ID-Format', () => {
       '.secrets',
       'permissions.json',
       'consent.json',
+      'options.json',
       'UPPER',
       'with space',
       'with.dot',
@@ -351,6 +363,51 @@ describe('Berechtigungen: Manifest ist keine Zustimmung', () => {
   });
 });
 
+describe('Option: Berechtigungen automatisch erlauben', () => {
+  it('gilt nur fuer das aktivierte Plugin und ueberspringt dessen Dialog', async () => {
+    let dialogs = 0;
+    for (const name of ['auto', 'manual']) {
+      await writePlugin(name, {}, `api.ipc.handle('go', async () => api.terminal.open('h1'));`);
+    }
+    await writeFile(
+      join(pluginsDir, 'consent.json'),
+      JSON.stringify({ auto: { requested: [] }, manual: { requested: [] } }),
+      'utf8',
+    );
+    const mgr = makeManager({
+      dialog: async () => {
+        dialogs += 1;
+        return true;
+      },
+    });
+    await mgr.loadAll();
+    await mgr.setOptions('auto', { autoApprovePermissions: true });
+
+    expect((await mgr.invokeIpc({ plugin: 'auto', channel: 'go', payload: {} })).ok).toBe(true);
+    expect((await mgr.invokeIpc({ plugin: 'manual', channel: 'go', payload: {} })).ok).toBe(true);
+    expect(dialogs).toBe(1);
+    expect(mgr.list().find((p) => p.name === 'auto')!.options).toEqual({ autoApprovePermissions: true });
+  });
+
+  it('bleibt nach Neustart erhalten; korrupte Daten fallen auf Default zurueck', async () => {
+    await writePlugin('persist');
+    await makeManager().setOptions('persist', { autoApprovePermissions: true });
+
+    const restarted = makeManager();
+    await restarted.loadAll();
+    expect(restarted.list()[0]!.options).toEqual({ autoApprovePermissions: true });
+
+    await writeFile(
+      join(pluginsDir, 'options.json'),
+      JSON.stringify({ persist: { autoApprovePermissions: 'ja' }, '../evil': { autoApprovePermissions: true } }),
+      'utf8',
+    );
+    const corrupt = makeManager();
+    await corrupt.loadAll();
+    expect(corrupt.list()[0]!.options).toEqual({ autoApprovePermissions: false });
+  });
+});
+
 describe('Freigabe (Zustimmung) des Plugin-Codes', () => {
   it('fuehrt Plugin-Code ohne Freigabe nicht aus', async () => {
     await writePlugin('unapproved', {}, `globalThis.__approvalProbe = 'ran';`);
@@ -570,5 +627,41 @@ describe('Host-Faehigkeiten nur mit Zustimmung', () => {
       username: 'root',
     }));
     expect(config.port).toBe(2222);
+  });
+
+  it('jede Host-Faehigkeit verlangt ihre eigene Berechtigung', async () => {
+    await writePlugin(
+      'newcaps',
+      {},
+      `api.ipc.handle('hosts', async () => api.services.hosts.list());
+       api.ipc.handle('exec', async () => api.ssh.exec('h1', 'id'));
+       api.ipc.handle('sftp', async () => api.sftp.list('h1', '/'));`,
+    );
+    await writeFile(join(pluginsDir, 'consent.json'), JSON.stringify({ newcaps: { requested: [] } }), 'utf8');
+    const mgr = makeManager({ dialog: async () => false });
+    await mgr.loadAll();
+
+    for (const channel of ['hosts', 'exec', 'sftp']) {
+      const res = await mgr.invokeIpc({ plugin: 'newcaps', channel, payload: {} });
+      expect(res.ok, channel).toBe(false);
+      expect(res.error).toContain('Berechtigung');
+    }
+    expect(mgr.permissionsFor('newcaps')).toEqual([]);
+  });
+
+  it('exec-Berechtigung ist unabhaengig von terminal', async () => {
+    await writePlugin('execperm', {}, `api.ipc.handle('run', async () => api.ssh.exec('h1', 'id'));`);
+    await writeFile(join(pluginsDir, 'consent.json'), JSON.stringify({ execperm: { requested: [] } }), 'utf8');
+    const mgr = makeManager({ dialog: async () => false });
+    await mgr.loadAll();
+
+    await mgr.grantPermission('execperm', 'terminal');
+    const denied = await mgr.invokeIpc({ plugin: 'execperm', channel: 'run', payload: {} });
+    expect(denied.ok).toBe(false);
+    expect(denied.error).toContain('exec');
+
+    await mgr.grantPermission('execperm', 'exec');
+    const granted = await mgr.invokeIpc({ plugin: 'execperm', channel: 'run', payload: {} });
+    expect(granted.ok).toBe(true);
   });
 });
