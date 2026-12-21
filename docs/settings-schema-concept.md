@@ -208,8 +208,9 @@ Die konkrete Umsetzung in SSH Central (dieses Muster, angewendet):
 - Dialoge: `apps/renderer/src/features/settings/`
 - Sanitizer/Vertrag im Main: `apps/desktop/src/main/services/settings-provider.ts`
 - Reaktiver Mirror: `apps/renderer/src/store/settings-store.ts`
-- Allgemeines Einstellungsfenster: `apps/renderer/src/components/settings/AppSettingsDialog.tsx`
-  (installierte Version + Update-Kanal), reine Logik in `app-settings.ts`.
+- Bereich "Updates" der Benutzer-Einstellungen:
+  `apps/renderer/src/components/settings/UpdatesSection.tsx` (installierte Version + Update-Kanal),
+  reine Kanal-Logik in `app-settings.ts`.
 
 ### Anwendungsfall: `updateChannel` (Update-Kanal Stable/Develop)
 

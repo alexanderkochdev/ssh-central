@@ -195,12 +195,12 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
     atomar + validiert). Der Renderer haelt nur einen reaktiven IPC-Mirror
     (`store/settings-store.ts`, Namespaces `user`/`vault`, kein localStorage mehr).
   - UI: atomare `SettingComponent`/`SettingSectionComponent`/`SettingsRenderer`
-    (`apps/renderer/src/components/settings/`), Dialoge `UserSettingsDialog`/`VaultSettingsDialog`
-    sowie das allgemeine Fenster `AppSettingsDialog` (`AppSettingsDialog.tsx`, reine Logik in
-    `app-settings.ts`: installierte Version + Update-Kanal, erreichbar im Hauptfenster
-    `Workspace.tsx` und auf dem Login-Screen `VaultGate.tsx`). Der ausklappbare Bereich "Updates"
-    (`UpdatesSection.tsx`, gemeinsame Logik `useUpdateChannelSettings.ts`/`useInstalledVersion.ts`)
-    ist Teil der geraeteweiten User-Settings und damit auch bei gesperrtem Vault erreichbar.
+    (`apps/renderer/src/components/settings/`), Dialoge `UserSettingsDialog`/`VaultSettingsDialog`.
+    Es gibt kein separates allgemeines Einstellungsfenster mehr: der ausklappbare Bereich "Updates"
+    (`UpdatesSection.tsx`, gemeinsame Logik `useUpdateChannelSettings.ts`/`useInstalledVersion.ts`,
+    reine Kanal-Logik in `app-settings.ts`: installierte Version + Update-Kanal) ist Teil der
+    geraeteweiten User-Settings und damit im Hauptfenster `Workspace.tsx` und auf dem
+    Login-Screen `VaultGate.tsx` auch bei gesperrtem Vault erreichbar.
     Der Button "Nach Updates suchen" prueft manuell im aktuellen Kanal (Button waehrend der
     Pruefung gesperrt, keine parallelen Checks) und zeigt Update verfuegbar (`UpdateDialog`),
     "Du bist auf dem neuesten Stand" oder eine Fehlermeldung.

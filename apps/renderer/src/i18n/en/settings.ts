@@ -1,6 +1,5 @@
 /** Settings (English). */
 export const settings: Record<string, string> = {
-  'settings.title': 'Settings',
   'settings.language': 'Language',
   'settings.theme': 'Theme',
   'settings.dark': 'Dark',
@@ -20,7 +19,6 @@ export const settings: Record<string, string> = {
   'settings.showDebug': 'Show debug log while loading',
   'settings.user.title': 'User Settings',
   'settings.vault.title': 'Vault Settings',
-  'settings.section.version': 'Version',
   'settings.version.installed': 'Installed version',
   'settings.version.unknown': 'Unknown',
   'settings.section.updates': 'Updates',
