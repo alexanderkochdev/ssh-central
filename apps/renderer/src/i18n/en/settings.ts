@@ -24,6 +24,7 @@ export const settings: Record<string, string> = {
   'settings.version.installed': 'Installed version',
   'settings.version.unknown': 'Unknown',
   'settings.section.updates': 'Updates',
+  'settings.section.updates.description': 'Installed version and update channel.',
   'settings.updateChannel': 'Update channel',
   'settings.updateChannel.description': 'Channel updates are fetched from.',
   'settings.updateChannel.stable': 'Stable',

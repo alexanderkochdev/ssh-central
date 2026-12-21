@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Collapse from '@mui/material/Collapse';
@@ -17,6 +17,8 @@ interface SettingSectionComponentProps {
   /** i18n-Uebersetzer. */
   t: (key: string) => string;
   defaultExpanded?: boolean;
+  /** Zusaetzlicher Inhalt unter den Settings (z.B. Version/Warnung/Aktionen eines Spezialbereichs). */
+  children?: ReactNode;
 }
 
 /**
@@ -35,6 +37,7 @@ export function SettingSectionComponent({
   onChange,
   t,
   defaultExpanded = false,
+  children,
 }: SettingSectionComponentProps) {
   const [open, setOpen] = useState(defaultExpanded);
 
@@ -106,6 +109,7 @@ export function SettingSectionComponent({
               defaultExpanded={defaultExpanded}
             />
           ))}
+          {children}
         </Box>
       </Collapse>
     </Box>

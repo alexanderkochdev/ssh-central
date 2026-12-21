@@ -198,7 +198,9 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
     (`apps/renderer/src/components/settings/`), Dialoge `UserSettingsDialog`/`VaultSettingsDialog`
     sowie das allgemeine Fenster `AppSettingsDialog` (`AppSettingsDialog.tsx`, reine Logik in
     `app-settings.ts`: installierte Version + Update-Kanal, erreichbar im Hauptfenster
-    `Workspace.tsx` und auf dem Login-Screen `VaultGate.tsx`).
+    `Workspace.tsx` und auf dem Login-Screen `VaultGate.tsx`). Der ausklappbare Bereich "Updates"
+    (`UpdatesSection.tsx`, gemeinsame Logik `useUpdateChannelSettings.ts`/`useInstalledVersion.ts`)
+    ist Teil der geraeteweiten User-Settings und damit auch bei gesperrtem Vault erreichbar.
   - Wirkung im Main (Auto-Lock, SFTP-Parallelitaet) wird beim Setzen/Unlock angewandt.
   - Das generische Muster dahinter (Definition, UI-Contract, Sanitizer, Type-Mapping) ist
     framework-agnostisch beschrieben in `docs/settings-schema-concept.md`.

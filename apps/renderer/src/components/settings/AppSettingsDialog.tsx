@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
@@ -7,17 +6,13 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Typography from '@mui/material/Typography';
-import {
-  SETTING_DEFINITIONS_BY_KEY,
-  type SettingDefinition,
-  type UpdateChannel,
-  type UpdateCheckResult,
-} from '@ssh-central/ipc-contracts';
+import { SETTING_DEFINITIONS_BY_KEY, type SettingDefinition } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
-import { useSettingsStore } from '../../store/settings-store.js';
 import { UpdateDialog } from '../../features/update/UpdateDialog.js';
 import { SettingComponent } from './SettingComponent.js';
-import { isDevelopChannel, parseUpdateChannel, shouldCheckForUpdate } from './app-settings.js';
+import { isDevelopChannel } from './app-settings.js';
+import { useInstalledVersion } from './useInstalledVersion.js';
+import { useUpdateChannelSettings } from './useUpdateChannelSettings.js';
 
 /** Die Update-Kanal-Definition kommt aus dem gemeinsamen Schema (ipc-contracts). */
 function resolveUpdateChannelDefinition(): SettingDefinition {
@@ -29,9 +24,6 @@ function resolveUpdateChannelDefinition(): SettingDefinition {
 }
 
 const updateChannelDefinition = resolveUpdateChannelDefinition();
-
-/** Obergrenze fuer den Versions-Abruf, damit ein haengender IPC-Aufruf den Platzhalter nicht ewig stehen laesst. */
-const VERSION_FETCH_TIMEOUT_MS = 5000;
 
 interface AppSettingsDialogProps {
   open: boolean;
@@ -46,75 +38,17 @@ interface AppSettingsDialogProps {
  */
 export function AppSettingsDialog({ open, onClose }: AppSettingsDialogProps) {
   const { t } = useTranslation();
-  const storedChannel = useSettingsStore((state) => state.user.updateChannel);
-  const setUser = useSettingsStore((state) => state.setUser);
-  const [draftChannel, setDraftChannel] = useState<UpdateChannel>(parseUpdateChannel(storedChannel));
-  const [version, setVersion] = useState<string | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
-  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const { draftChannel, setDraftChannel, isChecking, updateResult, clearUpdateResult, save } =
+    useUpdateChannelSettings(open);
+  const version = useInstalledVersion(open);
 
-  // Beim Oeffnen den gespeicherten Stand als Entwurf uebernehmen (Abbrechen verwirft ihn).
-  useEffect(() => {
-    if (open) {
-      setDraftChannel(parseUpdateChannel(storedChannel));
+  function handleSave() {
+    const pendingCheck = save();
+    if (pendingCheck) {
+      void pendingCheck.then(onClose);
+    } else {
+      onClose();
     }
-  }, [open, storedChannel]);
-
-  // Installierte Version kommt aus dem Main-Process (`app.getVersion()`), nicht aus dem Build.
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    let cancelled = false;
-    let timedOut = false;
-    const timeout = setTimeout(() => {
-      timedOut = true;
-      if (!cancelled) {
-        setVersion(null);
-      }
-    }, VERSION_FETCH_TIMEOUT_MS);
-    window.api.app
-      .getVersion()
-      .then((value) => {
-        clearTimeout(timeout);
-        if (!cancelled && !timedOut) {
-          setVersion(value);
-        }
-      })
-      .catch(() => {
-        // Version ist nur eine Anzeige - bei einem IPC-Fehler bleibt der Platzhalter stehen.
-        clearTimeout(timeout);
-        if (!cancelled) {
-          setVersion(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-      clearTimeout(timeout);
-    };
-  }, [open]);
-
-  async function handleSave() {
-    const previousChannel = parseUpdateChannel(storedChannel);
-    const nextChannel = parseUpdateChannel(draftChannel);
-
-    // Entwurf immer persistieren; der Update-Check laeuft nur bei tatsaechlicher Aenderung.
-    setUser({ updateChannel: nextChannel });
-
-    if (shouldCheckForUpdate(previousChannel, nextChannel)) {
-      setIsChecking(true);
-      try {
-        const result = await window.api.update.checkNow();
-        if (result.available && result.latest) {
-          setUpdateResult(result);
-        }
-      } catch {
-        // Offline/API-Fehler -> still bleiben (wie beim Update-Check beim App-Start).
-      } finally {
-        setIsChecking(false);
-      }
-    }
-    onClose();
   }
 
   return (
@@ -143,7 +77,7 @@ export function AppSettingsDialog({ open, onClose }: AppSettingsDialogProps) {
             <SettingComponent
               definition={updateChannelDefinition}
               value={draftChannel}
-              onChange={(value) => setDraftChannel(parseUpdateChannel(value))}
+              onChange={(value) => setDraftChannel(value)}
               t={t}
             />
             {isDevelopChannel(draftChannel) && (
@@ -157,12 +91,12 @@ export function AppSettingsDialog({ open, onClose }: AppSettingsDialogProps) {
           <Button onClick={onClose} disabled={isChecking}>
             {t('action.cancel')}
           </Button>
-          <Button variant="contained" onClick={() => void handleSave()} disabled={isChecking}>
+          <Button variant="contained" onClick={handleSave} disabled={isChecking}>
             {t('action.save')}
           </Button>
         </DialogActions>
       </Dialog>
-      {updateResult ? <UpdateDialog result={updateResult} onClose={() => setUpdateResult(null)} /> : null}
+      {updateResult ? <UpdateDialog result={updateResult} onClose={clearUpdateResult} /> : null}
     </>
   );
 }
