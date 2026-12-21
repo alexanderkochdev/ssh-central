@@ -17,20 +17,29 @@ describe('buildKeyUpdateRequest', () => {
   it('behaelt Key und Passphrase, wenn die Felder leer bleiben', () => {
     const request = buildKeyUpdateRequest(keyEntry, {
       title: '  Neuer Name  ',
-      notes: 'Neue Notiz',
       privateKey: '   ',
       newPassphrase: '',
       isPassphraseRemoved: false,
     });
-    expect(request).toEqual({ id: 'key-1', title: 'Neuer Name', notes: 'Neue Notiz' });
+    expect(request).toEqual({ id: 'key-1', title: 'Neuer Name' });
     expect('privateKey' in request).toBe(false);
     expect('passphrase' in request).toBe(false);
+  });
+
+  it('setzt notes nicht und erhaelt damit einen vorhandenen Kommentar', () => {
+    const request = buildKeyUpdateRequest(keyEntry, {
+      title: 'Deploy Key',
+      privateKey: '',
+      newPassphrase: '',
+      isPassphraseRemoved: false,
+    });
+    expect('notes' in request).toBe(false);
+    expect(request.notes).toBeUndefined();
   });
 
   it('ersetzt den privaten Key und setzt eine neue Passphrase', () => {
     const request = buildKeyUpdateRequest(keyEntry, {
       title: 'Deploy Key',
-      notes: 'alt',
       privateKey: '  -----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----  ',
       newPassphrase: 'geheim',
       isPassphraseRemoved: false,
@@ -42,7 +51,6 @@ describe('buildKeyUpdateRequest', () => {
   it('entfernt die Passphrase, auch wenn parallel eine neue eingegeben wurde', () => {
     const request = buildKeyUpdateRequest(keyEntry, {
       title: 'Deploy Key',
-      notes: '',
       privateKey: '',
       newPassphrase: 'wird ignoriert',
       isPassphraseRemoved: true,

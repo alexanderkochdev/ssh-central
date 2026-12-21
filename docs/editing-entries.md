@@ -29,6 +29,8 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
   Secrets.
 - Jede Zeile zeigt Titel (Fallback `vault.untitled`) und eine kurze Sekundärinfo
   (z. B. Benutzername, Key-Typ, Fingerprint). Secrets stehen nie in der Liste.
+- Die Key-Ansicht zeigt kein separates Key-Typ-Badge; der Typ ist höchstens Fallback der
+  Sekundärinfo, wenn kein Fingerprint vorliegt. Die Aktionen stehen rechts in der Zeile.
 - Aktionen je Zeile sind reine Icon-Buttons mit `title`/Tooltip (`action.edit`,
   `action.delete` bzw. typspezifische Kopier-Aktionen).
 - Leerer Zustand über `EmptyState` mit eigenem Titel und Erklärtext.
@@ -120,20 +122,20 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 
 ## Aktionen je Eintragstyp
 
-| Aktion                            | Host                      | Passwort-Eintrag                  | SSH-Key                                                                                  |
-| --------------------------------- | ------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| Anlegen                           | `HostFormDialog`          | `PasswordEntryDialog` (Neu)       | Generieren / Importieren (`KeyGenerateDialog`, `KeyImportDialog`)                        |
-| Liste mit Suche/Filter/Sortierung | Ja                        | Ja                                | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                                           |
-| Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)        | Ja (`KeyEditDialog`: Titel, Notizen, Passphrase, privater Key per Einfügen/Datei-Import) |
-| Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)                  | Ja (mit Bestätigungsdialog)                                                              |
-| Kopieren ohne Bestätigung         | -                         | -                                 | Öffentlicher Key                                                                         |
-| Kopieren mit Bestätigung          | -                         | Passwort                          | Privater Key                                                                             |
-| Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`)      | Ja (`clipboardClearSeconds`)                                                             |
-| Secret-Kopieren im Main           | -                         | `vault:entryGet` + Renderer-Guard | `vault:keyCopyPrivate` (Main-Guard, Secret bleibt im Main)                               |
-| Validierung im Main               | Host-Felder               | Pflichtfelder                     | `validateSshKey` (OpenSSH/PEM, Passphrase)                                               |
-| Command-Palette-Aktion            | Verbinden / SFTP öffnen   | Passwort kopieren                 | Öffentlichen Key kopieren                                                                |
-| Abgeleitete Felder                | -                         | -                                 | Public Key, Fingerprint (nach Speichern neu, für Listen gecacht)                         |
-| Stabile Referenz                  | `Host.id` (`Host.keyRef`) | `VaultEntrySummary.id`            | `VaultEntrySummary.id` (Host-`keyRef` bleibt)                                            |
+| Aktion                            | Host                      | Passwort-Eintrag                  | SSH-Key                                                                                                   |
+| --------------------------------- | ------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Anlegen                           | `HostFormDialog`          | `PasswordEntryDialog` (Neu)       | Generieren / Importieren (`KeyGenerateDialog`, `KeyImportDialog`)                                         |
+| Liste mit Suche/Filter/Sortierung | Ja                        | Ja                                | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                                                            |
+| Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)        | Ja (`KeyEditDialog`: Titel, Passphrase, privater Key per Einfügen/Datei-Import; Notizen bleiben erhalten) |
+| Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)                  | Ja (mit Bestätigungsdialog)                                                                               |
+| Kopieren ohne Bestätigung         | -                         | -                                 | Öffentlicher Key                                                                                          |
+| Kopieren mit Bestätigung          | -                         | Passwort                          | Privater Key                                                                                              |
+| Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`)      | Ja (`clipboardClearSeconds`)                                                                              |
+| Secret-Kopieren im Main           | -                         | `vault:entryGet` + Renderer-Guard | `vault:keyCopyPrivate` (Main-Guard, Secret bleibt im Main)                                                |
+| Validierung im Main               | Host-Felder               | Pflichtfelder                     | `validateSshKey` (OpenSSH/PEM, Passphrase)                                                                |
+| Command-Palette-Aktion            | Verbinden / SFTP öffnen   | Passwort kopieren                 | Öffentlichen Key kopieren                                                                                 |
+| Abgeleitete Felder                | -                         | -                                 | Public Key, Fingerprint (nach Speichern neu, für Listen gecacht)                                          |
+| Stabile Referenz                  | `Host.id` (`Host.keyRef`) | `VaultEntrySummary.id`            | `VaultEntrySummary.id` (Host-`keyRef` bleibt)                                                             |
 
 ## Vorgabe für künftige Eintragstypen
 
