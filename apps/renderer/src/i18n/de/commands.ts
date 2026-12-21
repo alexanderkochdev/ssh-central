@@ -29,6 +29,7 @@ export const commands: Record<string, string> = {
   'palette.connect': 'Terminal öffnen',
   'palette.openSftp': 'SFTP öffnen',
   'palette.copyPassword': 'Passwort kopieren',
+  'palette.copyPublicKey': 'Öffentlichen Key kopieren',
   'palette.goHosts': 'Zu Hosts',
   'palette.goVault': 'Zum Tresor',
   'palette.runCommand': 'Befehl auf mehreren Hosts…',
@@ -50,4 +51,10 @@ export const commands: Record<string, string> = {
   'clipboard.confirmBodyNever':
     'Das Passwort wird als Klartext in die Zwischenablage gelegt und NICHT automatisch wieder gelöscht. Das ist unsicher – kopiere es nur, wenn du es wirklich brauchst.',
   'clipboard.confirmEntry': 'Eintrag',
+  'clipboard.confirmPrivateKeyTitle': 'Privaten Key in die Zwischenablage kopieren?',
+  'clipboard.confirmPrivateKeyBody':
+    'Der private Key wird als Klartext in die Zwischenablage gelegt und nach {seconds} Sekunden automatisch wieder gelöscht. Das ist unsicher – kopiere ihn nur, wenn du ihn wirklich brauchst.',
+  'clipboard.confirmPrivateKeyBodyNever':
+    'Der private Key wird als Klartext in die Zwischenablage gelegt und NICHT automatisch wieder gelöscht. Das ist unsicher – kopiere ihn nur, wenn du ihn wirklich brauchst.',
+  'clipboard.publicKeyCopied': 'Öffentlicher Key in die Zwischenablage kopiert.',
 };

@@ -16,6 +16,11 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CircularProgress from '@mui/material/CircularProgress';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
 import { EmptyState } from '@ssh-central/ui';
 import { Virtuoso } from 'react-virtuoso';
 import type { VaultEntrySummary } from '@ssh-central/ipc-contracts';
@@ -31,7 +36,9 @@ import { useFilteredList } from '../../components/filtering/useFilteredList.js';
 import { PasswordEntryDialog } from './PasswordEntryDialog.js';
 import { KeyGenerateDialog } from './KeyGenerateDialog.js';
 import { KeyImportDialog } from './KeyImportDialog.js';
+import { KeyEditDialog } from './KeyEditDialog.js';
 import { CopyPasswordConfirmDialog } from './CopyPasswordConfirmDialog.js';
+import { formatKeySummary } from './key-edit.js';
 
 type TresorTab = 'passwords' | 'keys';
 
@@ -68,6 +75,10 @@ export function VaultView() {
   const [copyTarget, setCopyTarget] = useState<VaultEntrySummary | null>(null);
   const [genOpen, setGenOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [keyEditOpen, setKeyEditOpen] = useState(false);
+  const [editingKey, setEditingKey] = useState<VaultEntrySummary | null>(null);
+  const [copyKeyTarget, setCopyKeyTarget] = useState<VaultEntrySummary | null>(null);
+  const [deleteKeyTarget, setDeleteKeyTarget] = useState<VaultEntrySummary | null>(null);
   const [passwordSort, setPasswordSort] = useState<SortState<PasswordSortKey> | null>(null);
   const [keySort, setKeySort] = useState<SortState<KeySortKey> | null>(null);
   const [passwordFilter, setPasswordFilter] = useState<FilterState<PasswordSortKey> | null>(null);
@@ -99,9 +110,7 @@ export function VaultView() {
     try {
       const password = await window.api.vault.entries.get({ id: entry.id });
       if (!password) {
-        dispatch(
-          pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Passwort.' }),
-        );
+        dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Passwort.' }));
         return;
       }
       await clipboardGuard.copy(password, clipboardClearSeconds * 1000);
@@ -118,6 +127,68 @@ export function VaultView() {
           message: (err as Error).message,
         }),
       );
+    }
+  }
+
+  /** Oeffentlicher Key ist kein Secret: Kopieren ohne Bestaetigung und ohne Auto-Clear. */
+  async function performPublicKeyCopy(entry: VaultEntrySummary) {
+    try {
+      if (!entry.publicKey) {
+        dispatch(
+          pushNotification({
+            type: 'error',
+            title: t('clipboard.copyFailed'),
+            message: t('vault.noPublicKey'),
+          }),
+        );
+        return;
+      }
+      await window.api.clipboard.write(entry.publicKey);
+      dispatch(pushNotification({ type: 'success', title: t('clipboard.publicKeyCopied') }));
+    } catch (err) {
+      dispatch(
+        pushNotification({
+          type: 'error',
+          title: t('clipboard.copyFailed'),
+          message: (err as Error).message,
+        }),
+      );
+    }
+  }
+
+  /**
+   * Kopiert den privaten Key eines Eintrags mit Clipboard-Guard.
+   * Wird erst nach der Sicherheits-Bestaetigung im CopyPasswordConfirmDialog aufgerufen.
+   */
+  async function performPrivateKeyCopy(entry: VaultEntrySummary) {
+    try {
+      const privateKey = await window.api.vault.keys.get({ id: entry.id });
+      if (!privateKey) {
+        dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Key.' }));
+        return;
+      }
+      await clipboardGuard.copy(privateKey, clipboardClearSeconds * 1000);
+      const title =
+        clipboardClearSeconds > 0
+          ? t('clipboard.copied').replace('{seconds}', String(clipboardClearSeconds))
+          : t('clipboard.copiedNever');
+      dispatch(pushNotification({ type: 'success', title }));
+    } catch (err) {
+      dispatch(
+        pushNotification({
+          type: 'error',
+          title: t('clipboard.copyFailed'),
+          message: (err as Error).message,
+        }),
+      );
+    }
+  }
+
+  async function confirmDeleteKey() {
+    const entry = deleteKeyTarget;
+    setDeleteKeyTarget(null);
+    if (entry) {
+      await removeEntry(entry.id);
     }
   }
 
@@ -156,7 +227,15 @@ export function VaultView() {
           </>
         )}
         {tab === 'passwords' ? (
-          <Button startIcon={<AddIcon />} variant="contained" size="small" onClick={() => { setEditingEntry(null); setPwOpen(true); }}>
+          <Button
+            startIcon={<AddIcon />}
+            variant="contained"
+            size="small"
+            onClick={() => {
+              setEditingEntry(null);
+              setPwOpen(true);
+            }}
+          >
             {t('vault.addPassword')}
           </Button>
         ) : (
@@ -171,7 +250,11 @@ export function VaultView() {
         )}
       </Toolbar>
 
-      <Tabs value={tab} onChange={(_, next) => setTab(next as TresorTab)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+      <Tabs
+        value={tab}
+        onChange={(_, next) => setTab(next as TresorTab)}
+        sx={{ borderBottom: 1, borderColor: 'divider' }}
+      >
         <Tab label={`${t('vault.passwords')} (${passwords.length})`} value="passwords" />
         <Tab label={`${t('vault.keys')} (${keys.length})`} value="keys" />
       </Tabs>
@@ -196,7 +279,14 @@ export function VaultView() {
                         <IconButton size="small" title={t('action.copy')} onClick={() => setCopyTarget(entry)}>
                           <ContentCopyIcon fontSize="small" />
                         </IconButton>
-                        <IconButton size="small" title={t('action.edit')} onClick={() => { setEditingEntry(entry); setPwOpen(true); }}>
+                        <IconButton
+                          size="small"
+                          title={t('action.edit')}
+                          onClick={() => {
+                            setEditingEntry(entry);
+                            setPwOpen(true);
+                          }}
+                        >
                           <EditIcon fontSize="small" />
                         </IconButton>
                         <IconButton size="small" title={t('action.delete')} onClick={() => void removeEntry(entry.id)}>
@@ -205,7 +295,12 @@ export function VaultView() {
                       </Box>
                     }
                   >
-                    <ListItemButton onClick={() => { setEditingEntry(entry); setPwOpen(true); }}>
+                    <ListItemButton
+                      onClick={() => {
+                        setEditingEntry(entry);
+                        setPwOpen(true);
+                      }}
+                    >
                       <ListItemText primary={entry.title || t('vault.untitled')} secondary={entry.userName || ''} />
                     </ListItemButton>
                   </ListItem>
@@ -225,15 +320,46 @@ export function VaultView() {
                 <ListItem
                   disablePadding
                   secondaryAction={
-                    <IconButton size="small" title={t('action.delete')} onClick={() => void removeEntry(entry.id)}>
-                      <DeleteIcon fontSize="small" />
-                    </IconButton>
+                    <Box sx={{ display: 'flex', gap: 0.5 }}>
+                      <IconButton
+                        size="small"
+                        title={t('vault.copyPublicKey')}
+                        onClick={() => void performPublicKeyCopy(entry)}
+                      >
+                        <ContentCopyIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        title={t('vault.copyPrivateKey')}
+                        onClick={() => setCopyKeyTarget(entry)}
+                      >
+                        <KeyIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        title={t('action.edit')}
+                        onClick={() => {
+                          setEditingKey(entry);
+                          setKeyEditOpen(true);
+                        }}
+                      >
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                      <IconButton size="small" title={t('action.delete')} onClick={() => setDeleteKeyTarget(entry)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Box>
                   }
                 >
-                  <ListItemButton>
+                  <ListItemButton
+                    onClick={() => {
+                      setEditingKey(entry);
+                      setKeyEditOpen(true);
+                    }}
+                  >
                     <ListItemText
                       primary={entry.title || 'SSH Key'}
-                      secondary={entry.fingerprint || entry.keyType || ''}
+                      secondary={formatKeySummary(entry)}
                       sx={{ '& .MuiListItemText-secondary': { fontFamily: 'monospace' } }}
                     />
                     <Chip size="small" label={entry.keyType ?? 'key'} color="secondary" />
@@ -249,10 +375,74 @@ export function VaultView() {
         open={pwOpen}
         entry={editingEntry}
         onClose={() => setPwOpen(false)}
-        onSaved={() => { setPwOpen(false); setEditingEntry(null); void refresh(); }}
+        onSaved={() => {
+          setPwOpen(false);
+          setEditingEntry(null);
+          void refresh();
+        }}
       />
-      <KeyGenerateDialog open={genOpen} onClose={() => setGenOpen(false)} onSaved={() => { setGenOpen(false); void refresh(); }} />
-      <KeyImportDialog open={importOpen} onClose={() => setImportOpen(false)} onSaved={() => { setImportOpen(false); void refresh(); }} />
+      <KeyGenerateDialog
+        open={genOpen}
+        onClose={() => setGenOpen(false)}
+        onSaved={() => {
+          setGenOpen(false);
+          void refresh();
+        }}
+      />
+      <KeyImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSaved={() => {
+          setImportOpen(false);
+          void refresh();
+        }}
+      />
+      <KeyEditDialog
+        open={keyEditOpen}
+        entry={editingKey}
+        onClose={() => {
+          setKeyEditOpen(false);
+          setEditingKey(null);
+        }}
+        onSaved={() => {
+          setKeyEditOpen(false);
+          setEditingKey(null);
+          void refresh();
+        }}
+      />
+
+      <CopyPasswordConfirmDialog
+        open={Boolean(copyKeyTarget)}
+        entryName={copyKeyTarget?.title || copyKeyTarget?.fingerprint || undefined}
+        seconds={clipboardClearSeconds}
+        kind="privateKey"
+        onClose={() => setCopyKeyTarget(null)}
+        onConfirm={() => {
+          const entry = copyKeyTarget;
+          setCopyKeyTarget(null);
+          if (entry) {
+            void performPrivateKeyCopy(entry);
+          }
+        }}
+      />
+
+      <Dialog open={Boolean(deleteKeyTarget)} onClose={() => setDeleteKeyTarget(null)} fullWidth maxWidth="xs">
+        <DialogTitle>{t('vault.keyDeleteTitle')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {t('vault.keyDeleteBody').replace(
+              '{title}',
+              deleteKeyTarget?.title || deleteKeyTarget?.fingerprint || t('vault.untitled'),
+            )}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteKeyTarget(null)}>{t('action.cancel')}</Button>
+          <Button color="error" variant="contained" onClick={() => void confirmDeleteKey()}>
+            {t('action.delete')}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <CopyPasswordConfirmDialog
         open={Boolean(copyTarget)}

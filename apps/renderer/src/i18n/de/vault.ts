@@ -31,4 +31,17 @@ export const vault: Record<string, string> = {
   'vault.passwordMismatch': 'Passwörter stimmen nicht überein',
   'vault.keyType': 'Schlüsseltyp',
   'vault.fingerprint': 'Fingerprint',
+  'vault.keyEditTitle': 'SSH-Key bearbeiten',
+  'vault.keyNotes': 'Kommentar/Notizen',
+  'vault.privateKeyKeep': 'Privater Key (leer = beibehalten)',
+  'vault.privateKeyPlaceholder': 'Privaten Key einfügen (OpenSSH/PEM)',
+  'vault.publicKey': 'Öffentlicher Key',
+  'vault.newPassphraseKeep': 'Neue Passphrase (leer = beibehalten)',
+  'vault.passphraseRemove': 'Passphrase entfernen',
+  'vault.copyPublicKey': 'Öffentlichen Key kopieren',
+  'vault.copyPrivateKey': 'Privaten Key kopieren',
+  'vault.keyDeleteTitle': 'SSH-Key löschen?',
+  'vault.keyDeleteBody':
+    'Der Key "{title}" wird dauerhaft aus dem Tresor entfernt. Hosts, die ihn referenzieren, können sich danach nicht mehr verbinden.',
+  'vault.noPublicKey': 'Kein öffentlicher Key vorhanden.',
 };

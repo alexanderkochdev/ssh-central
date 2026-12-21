@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import TextField from '@mui/material/TextField';
@@ -25,6 +25,7 @@ import { useAppDispatch } from '../../store/index.js';
 import { pushNotification } from '../../store/notificationsSlice.js';
 import { clipboardGuard } from '../../lib/clipboard-guard.js';
 import {
+  buildVaultPaletteItems,
   filterPaletteItems,
   orderedPaletteSections,
   type PaletteItem,
@@ -70,6 +71,35 @@ export function CommandPalette() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  /** Oeffentlicher Key ist kein Secret: direkt in die Zwischenablage, ohne Bestaetigung. */
+  const copyPublicKey = useCallback(
+    async (entry: VaultEntrySummary) => {
+      try {
+        if (!entry.publicKey) {
+          dispatch(
+            pushNotification({
+              type: 'error',
+              title: t('clipboard.copyFailed'),
+              message: t('vault.noPublicKey'),
+            }),
+          );
+          return;
+        }
+        await window.api.clipboard.write(entry.publicKey);
+        dispatch(pushNotification({ type: 'success', title: t('clipboard.publicKeyCopied') }));
+      } catch (err) {
+        dispatch(
+          pushNotification({
+            type: 'error',
+            title: t('clipboard.copyFailed'),
+            message: (err as Error).message,
+          }),
+        );
+      }
+    },
+    [dispatch, t],
+  );
+
   const items = useMemo<PaletteItem[]>(() => {
     const list: PaletteItem[] = [
       {
@@ -109,19 +139,21 @@ export function CommandPalette() {
         icon: <FolderSharedIcon fontSize="small" />,
         action: () => window.api.windows.openSftp(host.id),
       })),
-      ...entries
-        .filter((entry) => !entry.hasKeyData)
-        .map((entry): PaletteItem => ({
-          id: `vault:copy:${entry.id}`,
-          section: 'vault',
-          label: entry.title || t('vault.untitled'),
-          hint: `${entry.userName ?? ''} · ${t('palette.copyPassword')}`,
-          icon: <ContentCopyIcon fontSize="small" />,
-          action: () => setCopyTarget({ id: entry.id, title: entry.title || t('vault.untitled') }),
-        })),
+      ...buildVaultPaletteItems(
+        entries,
+        {
+          untitled: t('vault.untitled'),
+          copyPassword: t('palette.copyPassword'),
+          copyPublicKey: t('palette.copyPublicKey'),
+        },
+        {
+          copyPassword: (entry) => setCopyTarget({ id: entry.id, title: entry.title || t('vault.untitled') }),
+          copyPublicKey: (entry) => void copyPublicKey(entry),
+        },
+      ).map((item) => ({ ...item, icon: <ContentCopyIcon fontSize="small" /> })),
     ];
     return list;
-  }, [hosts, entries, t, setView, openRunner]);
+  }, [hosts, entries, t, setView, openRunner, copyPublicKey]);
 
   const filtered = filterPaletteItems(items, query);
 
@@ -142,9 +174,7 @@ export function CommandPalette() {
       try {
         const password = await window.api.vault.entries.get({ id });
         if (!password) {
-          dispatch(
-            pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Passwort.' }),
-          );
+          dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Passwort.' }));
           return;
         }
         await clipboardGuard.copy(password, clipboardClearSeconds * 1000);

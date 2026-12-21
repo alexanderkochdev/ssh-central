@@ -29,6 +29,7 @@ export const commands: Record<string, string> = {
   'palette.connect': 'Open terminal',
   'palette.openSftp': 'Open SFTP',
   'palette.copyPassword': 'Copy password',
+  'palette.copyPublicKey': 'Copy public key',
   'palette.goHosts': 'Go to Hosts',
   'palette.goVault': 'Go to Vault',
   'palette.runCommand': 'Run command on hosts…',
@@ -50,4 +51,10 @@ export const commands: Record<string, string> = {
   'clipboard.confirmBodyNever':
     'The password will be placed in the clipboard as plain text and will NOT be cleared automatically. This is unsafe - only copy it if you really need it.',
   'clipboard.confirmEntry': 'Entry',
+  'clipboard.confirmPrivateKeyTitle': 'Copy private key to clipboard?',
+  'clipboard.confirmPrivateKeyBody':
+    'The private key will be placed in the clipboard as plain text and automatically cleared after {seconds} seconds. This is unsafe - only copy it if you really need it.',
+  'clipboard.confirmPrivateKeyBodyNever':
+    'The private key will be placed in the clipboard as plain text and will NOT be cleared automatically. This is unsafe - only copy it if you really need it.',
+  'clipboard.publicKeyCopied': 'Public key copied to clipboard.',
 };
