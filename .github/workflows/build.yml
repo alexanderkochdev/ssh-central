@@ -130,8 +130,8 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # `--publish never` (siehe package-Skript): Hochladen macht ausschliesslich der
-      # release-Job, damit Pushes auf develop keine Release-Assets veraendern.
+      # `--publish never` (siehe package-Skript): Veroeffentlichen uebernehmen nur die
+      # Release-Jobs (`release` fuer Stable-Tags, `develop-release` fuer den dev-Kanal).
       - name: Package
         run: pnpm package
 
@@ -151,6 +151,84 @@ jobs:
             apps/desktop/release/*/*.blockmap
             apps/desktop/release/*/latest*.yml
           if-no-files-found: error
+
+  # Bei einem Push auf `develop`: Pre-Release im Update-Kanal "dev" veroeffentlichen.
+  # Die Version wird nur im CI-Build gesetzt (<version>-dev.<GITHUB_RUN_NUMBER>) und NICHT
+  # in package.json committet. Kanal `dev` erzeugt `dev.yml` (Windows) und `dev-linux.yml`
+  # (Linux); die Stable-Dateien (`latest.yml` / `latest-linux.yml`) bleiben unberuehrt.
+  # `contents: write` steht bewusst nur in den Release-Jobs, Token ist GITHUB_TOKEN.
+  develop-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: build
+    strategy:
+      fail-fast: false
+      # Nacheinander veroeffentlichen, damit beide Plattformen dieselbe Pre-Release
+      # fortschreiben statt sie parallel anzulegen.
+      max-parallel: 1
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # pnpm-Version kommt aus package.json ("packageManager": "pnpm@11.17.0") -
+      # keine explizite "version" angeben, sonst "Multiple versions of pnpm specified".
+      - name: Enable pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # SemVer-Pre-Release <version aus package.json>-dev.<GITHUB_RUN_NUMBER>: eindeutig und
+      # steigend, aber kleiner als die naechste stabile Version. Nur im Runner, kein Commit.
+      - name: Set develop pre-release version
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            if (!process.env.GITHUB_RUN_NUMBER) {
+              throw new Error("GITHUB_RUN_NUMBER fehlt");
+            }
+            const root = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const version = `${root.version.replace(/-.*$/, "")}-dev.${process.env.GITHUB_RUN_NUMBER}`;
+            for (const file of ["package.json", "apps/desktop/package.json"]) {
+              const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+              pkg.version = version;
+              fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
+            }
+            fs.appendFileSync(process.env.GITHUB_ENV, `DEVELOP_VERSION=${version}\n`);
+            console.log(`Develop version: ${version}`);
+          '
+
+      - name: Build
+        run: pnpm build
+
+      # `-c.publish.channel=dev` erzeugt dev.yml / dev-linux.yml, `releaseType=prerelease`
+      # legt die GitHub-Release als Pre-Release an (fuer Stable-Nutzer unsichtbar).
+      # Tag/Version kommen aus der CI-Version, Titel und Notes werden direkt danach gesetzt.
+      - name: Publish develop pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pnpm --filter @ssh-central/desktop exec electron-builder \
+            --config electron-builder.yml \
+            --publish always \
+            -c.publish.channel=dev \
+            -c.publish.releaseType=prerelease
+          NOTES="Develop build from commit ${GITHUB_SHA} (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})."
+          gh release edit "v${DEVELOP_VERSION}" \
+            --title "Develop ${DEVELOP_VERSION}" \
+            --notes "${NOTES}" \
+            --prerelease
 
   # Bei einem Tag-Push (vX.Y.Z): sammelt die Installer aus den package-Jobs und legt
   # die GitHub-Release mit den Artifacts an. Läuft nach `package` (buildet die Installer).
