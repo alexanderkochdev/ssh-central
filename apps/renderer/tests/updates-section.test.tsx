@@ -104,7 +104,7 @@ describe('UserSettingsDialog - Bereich Updates', () => {
     expect(await screen.findByText(/Eine neue Version 1.4.0-dev.4/)).toBeTruthy();
   });
 
-  it('zeigt den effektiven Kanal eines Dev-Builds (ohne gespeicherte Wahl) inkl. Warnung', async () => {
+  it('zeigt den vom Main gespiegelten effektiven Kanal eines Dev-Builds inkl. Warnung', async () => {
     mockApi({ version: '1.6.1-dev.80' });
     useSettingsStore.setState({ user: { ...initialUser, language: 'de', updateChannel: 'dev' } }, false);
     render(<UserSettingsDialog open onClose={vi.fn()} />);
@@ -217,5 +217,6 @@ describe('UserSettingsDialog - Bereich Updates', () => {
     openUpdatesSection();
     expect(await screen.findByText('1.3.9')).toBeTruthy();
     expect(screen.getByRole('combobox').textContent).toContain('Stable');
+    expect(screen.getByRole('button', { name: 'Nach Updates suchen' })).toBeTruthy();
   });
 });
