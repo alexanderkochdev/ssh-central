@@ -94,8 +94,10 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Develop-Pre-Releases (Kanal `dev`)**: jeder Push auf `develop` veroeffentlicht nach den
   Checks ein GitHub-**Pre-Release** (`prerelease: true`, Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`,
   Titel `Develop <version>`, Notes mit Commit-SHA + Link) mit den Kanal-Dateien `dev.yml` /
-  `dev-linux.yml` (+ `*.blockmap`). Version wird nur im CI-Runner gesetzt, nie in
-  `package.json` committet; Stable-Dateien (`latest*.yml`) bleiben unberuehrt. Ein Schritt im
+  `dev-linux.yml` (+ `*.blockmap`). Version ist die **naechste Patch-Version** der Basis aus
+  `package.json` + `-dev.<run>` (z. B. `1.6.0` -> `1.6.1-dev.80`, per `scripts/develop-version.mjs`
+  berechnet) und damit immer neuer als das aktuelle Stable; sie wird nur im CI-Runner gesetzt,
+  nie in `package.json` committet. Stable-Dateien (`latest*.yml`) bleiben unberuehrt. Ein Schritt im
   Linux-Job loescht alte Develop-Pre-Releases bis auf die neuesten 5 inklusive Tag - nur Tags
   nach Muster `v<x.y.z>-dev.<run>` **und** `prerelease == true`, Stable wird nie angefasst.
   Die Kanal-Umschaltung in der App ist ein separates Issue. Details: `docs/releases.md`
@@ -172,13 +174,18 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   - Packaging-Voraussetzung: `publish: github` in `electron-builder.yml` (erzeugt `app-update.yml`
     in der Installation und `latest*.yml` + `*.blockmap` als Release-Assets). Artifact-Namen sind
     bewusst leerzeichenfrei, sonst weicht der GitHub-Asset-Name von `latest.yml` ab (404).
-  - **Update-Kanal** (`updateChannel: 'stable' | 'dev'`, UserSetting, Default `'stable'`):
+  - **Update-Kanal** (`updateChannel: 'stable' | 'dev'`, UserSetting):
     `updaterChannelConfig`/`applyUpdateChannel` setzen `channel` (`latest`/`dev`),
     `allowPrerelease` (`false`/`true`) und `allowDowngrade = false`; der `ReleaseChecker` filtert
     Pre-Releases bei `'stable'` und beruecksichtigt `-dev.<n>`-Pre-Releases bei `'dev'`.
     `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt. IPC `update:checkNow` loest nach
     einem Kanalwechsel einmalig einen Check im neuen Kanal aus; `app:version` liefert
     `app.getVersion()` an den Renderer.
+    **Standardkanal ohne gespeicherte Einstellung**: Dev-Build (`app.getVersion()` mit
+    `-dev.<n>`) -> `dev`, sonst `stable` (`resolveUpdateChannel`/`defaultUpdateChannel` in
+    `services/update-channel.ts`); ein explizit gespeicherter Kanal gewinnt immer. Der Standard
+    wird nicht persistiert (`UserSettings` spart `updateChannel` in `user-settings.json` aus,
+    solange der User ihn nicht waehlt).
   - Release-/CI-Ablauf vollstaendig dokumentiert in `docs/releases.md`.
 - **Einstellungen** sind schema-getrieben (`packages/ipc-contracts/src/setting-definitions.ts`):
   - `UserSettings` -> `%APPDATA%/@ssh-local/user-settings.json` (geräteweit; Theme/Sprache sind schon

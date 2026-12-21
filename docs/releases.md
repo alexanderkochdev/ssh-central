@@ -154,8 +154,9 @@ sondern für electron-updater sichtbar sind.
 1. `if: push` auf `refs/heads/develop`, `needs: build`.
 2. Matrix `windows-latest` + `ubuntu-latest` mit `max-parallel: 1`: beide Plattformen schreiben
    nacheinander **dasselbe** Pre-Release fort (statt es parallel anzulegen).
-3. Version setzen (nur im Runner, **kein** Commit): `<version aus package.json>-dev.<GITHUB_RUN_NUMBER>`
-   in `package.json` und `apps/desktop/package.json`.
+3. Version setzen (nur im Runner, **kein** Commit) ueber `scripts/develop-version.mjs`:
+   naechste Patch-Version der Basis aus `package.json` plus `-dev.<GITHUB_RUN_NUMBER>` in
+   `package.json` und `apps/desktop/package.json`.
 4. Die Version erhält den expliziten Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`. Der Workflow legt
    diesen Tag auf `GITHUB_SHA` gezielt als Pre-Release an; wenn er durch den ersten
    Matrix-Job bereits existiert, werden Titel und Notes aktualisiert.
@@ -166,11 +167,14 @@ sondern für electron-updater sichtbar sind.
 
 ### Versionsschema
 
-`<major>.<minor>.<patch>-dev.<GITHUB_RUN_NUMBER>` — ein SemVer-Pre-Release: eindeutig, streng
-steigend (die Run-Nummer wächst monoton) und **kleiner** als die nächste stabile Version
-(`2.0.0-dev.42` < `2.0.0`). Basis ist die Version aus `package.json` (ein vorhandenes
-Pre-Release-Suffix wird abgeschnitten). Ein Develop-Build kann daher nie ein Stable-Update
-überschreiben; die `package.json` im Repo bleibt unverändert.
+`<major>.<minor>.<patch+1>-dev.<GITHUB_RUN_NUMBER>` — ein SemVer-Pre-Release, das immer
+**neuer** ist als das aktuelle Stable (`1.6.0` → `1.6.1-dev.80` > `1.6.0`). Die Run-Nummer
+wächst monoton, innerhalb derselben Basis ist damit jeder neue Build neuer als der vorherige.
+Basis ist die Version aus `package.json`; ein vorhandenes Pre-Release-Suffix wird verworfen und
+die Patch-Stelle um 1 erhöht (`1.6.0-beta.1` → `1.6.1-dev.80`, `1.9.9` → `1.9.10-dev.80`). Die
+Berechnung steckt testbar in `scripts/develop-version.mjs` (`nextDevVersion`, CLI-Ausgabe in
+`DEVELOP_VERSION`); eine ungültige Basisversion bricht den Job mit Exit-Code ≠ 0 ab. Die
+`package.json` im Repo bleibt unverändert.
 
 ### Kanal-Dateien
 
@@ -257,7 +261,10 @@ Ablauf im Hauptfenster:
 Im Einstellungsfenster "Einstellungen" (`AppSettingsDialog`, erreichbar aus dem Hauptfenster und
 vom Login-Screen) zeigt die App die installierte Version (aus `app.getVersion()` via IPC-Kanal
 `app:version`) und erlaubt die Wahl des Update-Kanals. Die Einstellung `updateChannel` liegt
-geräteweit in `UserSettings` (Default `'stable'`).
+geräteweit in `UserSettings`. Ist kein Kanal gespeichert, folgt der effektive Kanal der
+installierten Version: Ein Dev-Build (`-dev.<n>`) nutzt `dev`, sonst `stable`. Ein explizit
+gespeicherter Kanal hat immer Vorrang; der Standard wird nicht in `user-settings.json`
+persistiert (siehe `services/update-channel.ts`).
 
 | Kanal | electron-updater | Release-Checker | Update-Metadaten |
 |-------|------------------|-----------------|------------------|

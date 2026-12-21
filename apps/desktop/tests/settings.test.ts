@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KdbxVault } from '@ssh-central/vault';
@@ -83,6 +83,54 @@ describe('UserSettings (geräteweit, %APPDATA%/@ssh-local)', () => {
     await settings.update({ updateChannel: 'dev' });
     await settings.update({ updateChannel: 'nightly' as never });
     expect(settings.get().updateChannel).toBe('stable');
+  });
+
+  it('updateChannel: Dev-Build ohne gespeicherte Einstellung nutzt dev und persistiert den Standard nicht', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-user-'));
+    const settings = new UserSettings(dir, '1.6.1-dev.80');
+    await settings.load();
+    expect(settings.get().updateChannel).toBe('dev');
+
+    // Andere Einstellung speichern -> updateChannel bleibt aus der Datei heraus.
+    await settings.update({ theme: 'light' });
+    const raw = JSON.parse(await readFile(join(dir, 'user-settings.json'), 'utf8')) as Record<string, unknown>;
+    expect(raw.theme).toBe('light');
+    expect('updateChannel' in raw).toBe(false);
+
+    // Neu laden: Dev-Build bleibt dev, ein Stable-Build desselben Stands wird stable.
+    const devReload = new UserSettings(dir, '1.6.1-dev.80');
+    await devReload.load();
+    expect(devReload.get().updateChannel).toBe('dev');
+    const stableReload = new UserSettings(dir, '1.6.0');
+    await stableReload.load();
+    expect(stableReload.get().updateChannel).toBe('stable');
+  });
+
+  it('updateChannel: Stable-Build ohne gespeicherte Einstellung nutzt stable', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-user-'));
+    const settings = new UserSettings(dir, '1.6.0');
+    await settings.load();
+    expect(settings.get().updateChannel).toBe('stable');
+  });
+
+  it('updateChannel: explizit gespeicherter Kanal gewinnt auf beiden Build-Typen', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-user-'));
+    const devBuild = new UserSettings(dir, '1.6.1-dev.80');
+    await devBuild.load();
+    await devBuild.update({ updateChannel: 'stable' });
+
+    const devReload = new UserSettings(dir, '1.6.1-dev.80');
+    await devReload.load();
+    expect(devReload.get().updateChannel).toBe('stable');
+
+    await rm(join(dir, 'user-settings.json'));
+    const stableBuild = new UserSettings(dir, '1.6.0');
+    await stableBuild.load();
+    await stableBuild.update({ updateChannel: 'dev' });
+
+    const stableReload = new UserSettings(dir, '1.6.0');
+    await stableReload.load();
+    expect(stableReload.get().updateChannel).toBe('dev');
   });
 
   it('Sanitizer: updateChannel gueltig, ungueltig und fehlend', () => {

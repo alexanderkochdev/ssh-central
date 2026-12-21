@@ -129,7 +129,7 @@ describe('CI-Upload passt zum electron-builder-Output', () => {
 describe('Develop-Pre-Release', () => {
   const devJob = workflow.jobs['develop-release']!;
   const publishStep = devJob.steps.find((step) => step.run?.includes('electron-builder'))!;
-  const versionStep = devJob.steps.find((step) => step.run?.includes('GITHUB_RUN_NUMBER'))!;
+  const versionStep = devJob.steps.find((step) => step.run?.includes('scripts/develop-version.mjs'))!;
 
   it('laeuft nur bei einem Push auf develop und erst nach den Checks', () => {
     expect(devJob.if).toContain("github.event_name == 'push'");
@@ -137,9 +137,9 @@ describe('Develop-Pre-Release', () => {
     expect(devJob.needs).toBe('build');
   });
 
-  it('setzt eine SemVer-Pre-Release-Version aus package.json und GITHUB_RUN_NUMBER', () => {
-    expect(versionStep.run).toContain('-dev.');
-    expect(versionStep.run).toContain('apps/desktop/package.json');
+  it('berechnet die Develop-Version ueber das testbare Skript', () => {
+    expect(versionStep).toBeDefined();
+    expect(versionStep.run?.trim()).toBe('node scripts/develop-version.mjs');
   });
 
   it('baut und veroeffentlicht im Kanal dev als Pre-Release', () => {

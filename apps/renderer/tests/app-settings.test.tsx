@@ -100,6 +100,17 @@ describe('AppSettingsDialog', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('zeigt den effektiven Kanal eines Dev-Builds (ohne gespeicherte Wahl) inkl. Develop-Warnung', async () => {
+    // Der Main-Process spiegelt den effektiven Kanal: Dev-Build ohne gespeicherte Einstellung -> dev.
+    mockApi({ version: '1.6.1-dev.80' });
+    useSettingsStore.setState({ user: { ...initialUser, language: 'de', updateChannel: 'dev' } }, false);
+    render(<AppSettingsDialog open onClose={vi.fn()} />);
+
+    await screen.findByText('1.6.1-dev.80');
+    expect(screen.getByRole('combobox').textContent).toContain('Develop');
+    expect(screen.getByRole('alert').textContent).toContain('Develop-Versionen sind Vorabversionen');
+  });
+
   it('loest beim Speichern mit geaendertem Kanal genau einen Update-Check aus', async () => {
     const { api, checkNow } = mockApi();
     const onClose = vi.fn();
