@@ -94,8 +94,10 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Develop-Pre-Releases (Kanal `dev`)**: jeder Push auf `develop` veroeffentlicht nach den
   Checks ein GitHub-**Pre-Release** (`prerelease: true`, Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`,
   Titel `Develop <version>`, Notes mit Commit-SHA + Link) mit den Kanal-Dateien `dev.yml` /
-  `dev-linux.yml` (+ `*.blockmap`). Version wird nur im CI-Runner gesetzt, nie in
-  `package.json` committet; Stable-Dateien (`latest*.yml`) bleiben unberuehrt. Ein Schritt im
+  `dev-linux.yml` (+ `*.blockmap`). Version ist die **naechste Patch-Version** der Basis aus
+  `package.json` + `-dev.<run>` (z. B. `1.6.0` -> `1.6.1-dev.80`, per `scripts/develop-version.mjs`
+  berechnet) und damit immer neuer als das aktuelle Stable; sie wird nur im CI-Runner gesetzt,
+  nie in `package.json` committet. Stable-Dateien (`latest*.yml`) bleiben unberuehrt. Ein Schritt im
   Linux-Job loescht alte Develop-Pre-Releases bis auf die neuesten 5 inklusive Tag - nur Tags
   nach Muster `v<x.y.z>-dev.<run>` **und** `prerelease == true`, Stable wird nie angefasst.
   Die Kanal-Umschaltung in der App ist ein separates Issue. Details: `docs/releases.md`

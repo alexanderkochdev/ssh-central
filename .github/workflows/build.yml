@@ -187,26 +187,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # SemVer-Pre-Release <version aus package.json>-dev.<GITHUB_RUN_NUMBER>: eindeutig und
-      # steigend, aber kleiner als die naechste stabile Version. Nur im Runner, kein Commit.
+      # Develop-Version = naechste Patch-Version der Basis + -dev.<GITHUB_RUN_NUMBER>
+      # (z.B. Basis 1.6.0 -> 1.6.1-dev.80). So ist ein Develop-Build immer neuer als das
+      # aktuelle Stable. Berechnung/Validierung in scripts/develop-version.mjs; nur im
+      # Runner, kein Commit.
       - name: Set develop pre-release version
         shell: bash
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            if (!process.env.GITHUB_RUN_NUMBER) {
-              throw new Error("GITHUB_RUN_NUMBER fehlt");
-            }
-            const root = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            const version = `${root.version.replace(/-.*$/, "")}-dev.${process.env.GITHUB_RUN_NUMBER}`;
-            for (const file of ["package.json", "apps/desktop/package.json"]) {
-              const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
-              pkg.version = version;
-              fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
-            }
-            fs.appendFileSync(process.env.GITHUB_ENV, `DEVELOP_VERSION=${version}\n`);
-            console.log(`Develop version: ${version}`);
-          '
+        run: node scripts/develop-version.mjs
 
       - name: Build
         run: pnpm build
