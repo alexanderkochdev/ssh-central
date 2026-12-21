@@ -26,6 +26,7 @@ import {
   isAutoUpdateSupported,
   type UpdaterPort,
 } from './services/auto-updater.js';
+import { defaultUpdateChannel } from './services/update-channel.js';
 import { resolveConnectionConfig } from './services/credential-resolver.js';
 import { collectSystemStats, setPingTarget } from './services/system-stats.js';
 import { registerIpc } from './ipc/router.js';
@@ -168,7 +169,7 @@ app.whenReady().then(async () => {
 
   // Settings-Provider (Schema-getrieben, ipc-contracts).
   const appDataBase = app.getPath('appData'); // %APPDATA% (Roaming)
-  userSettings = new UserSettings(join(appDataBase, '@ssh-local'));
+  userSettings = new UserSettings(join(appDataBase, '@ssh-local'), app.getVersion());
   await userSettings.load();
   // Latenz-Messung: Ping-Ziel aus den UserSettings übernehmen.
   setPingTarget(userSettings.get().pingTarget);
@@ -480,7 +481,11 @@ app.whenReady().then(async () => {
   // `canAutoUpdate` sagt der UI, ob sie das Update selbst laden darf oder auf die
   // Release-Seite verweisen muss (.deb / Dev-Modus).
   const checkForUpdate = (): ReturnType<ReleaseChecker['check']> =>
-    releaseChecker.check(app.getVersion(), autoUpdates.isSupported(), userSettings?.get().updateChannel ?? 'stable');
+    releaseChecker.check(
+      app.getVersion(),
+      autoUpdates.isSupported(),
+      userSettings?.get().updateChannel ?? defaultUpdateChannel(app.getVersion()),
+    );
   ipcMain.handle(IpcChannels.updateCheck, () => checkForUpdate());
   // Einmaliger Check nach einer Kanal-Aenderung (gleiches Ergebnis wie update:check).
   ipcMain.handle(IpcChannels.updateCheckNow, () => checkForUpdate());

@@ -213,8 +213,10 @@ Die konkrete Umsetzung in SSH Central (dieses Muster, angewendet):
 
 ### Anwendungsfall: `updateChannel` (Update-Kanal Stable/Develop)
 
-- Setting `updateChannel: 'stable' | 'dev'` (Default `'stable'`) in `UserSettings`
-  (geräteweit), nicht in `VaultSettings`.
+- Setting `updateChannel: 'stable' | 'dev'` in `UserSettings` (geräteweit), nicht in
+  `VaultSettings`. Schema-Default ist `'stable'`; ohne gespeicherten Wert leitet der Main-Process
+  den effektiven Kanal aus `app.getVersion()` ab (Dev-Build mit `-dev.<n>` -> `'dev'`, sonst
+  `'stable'`) und persistiert diesen Standard nicht.
 - Definition: `type: 'select'` mit den Optionen `stable`/`dev`; `validate` akzeptiert nur diese
   beiden Werte. Über `fallbackToDefault: true` fällt der Sanitizer bei ungültigen Werten auf den
   Schema-Default (`'stable'`) zurück; fehlende Werte behalten den bisherigen Stand (alle übrigen

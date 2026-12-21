@@ -261,7 +261,10 @@ Ablauf im Hauptfenster:
 Im Einstellungsfenster "Einstellungen" (`AppSettingsDialog`, erreichbar aus dem Hauptfenster und
 vom Login-Screen) zeigt die App die installierte Version (aus `app.getVersion()` via IPC-Kanal
 `app:version`) und erlaubt die Wahl des Update-Kanals. Die Einstellung `updateChannel` liegt
-geräteweit in `UserSettings` (Default `'stable'`).
+geräteweit in `UserSettings`. Ist kein Kanal gespeichert, folgt der effektive Kanal der
+installierten Version: Ein Dev-Build (`-dev.<n>`) nutzt `dev`, sonst `stable`. Ein explizit
+gespeicherter Kanal hat immer Vorrang; der Standard wird nicht in `user-settings.json`
+persistiert (siehe `services/update-channel.ts`).
 
 | Kanal | electron-updater | Release-Checker | Update-Metadaten |
 |-------|------------------|-----------------|------------------|
