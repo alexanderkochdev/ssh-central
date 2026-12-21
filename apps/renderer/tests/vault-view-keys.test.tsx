@@ -64,4 +64,20 @@ describe('VaultView (SSH-Key-Ansicht)', () => {
     expect(screen.queryByText('ssh-ed25519')).toBeNull();
     expect(screen.queryByText('ed25519')).toBeNull();
   });
+
+  it('behaelt trotz fehlendem Typ-Label alle Aktionen der Key-Zeile', async () => {
+    render(
+      <Provider store={createStore()}>
+        <VaultView />
+      </Provider>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: /SSH-Keys/ }));
+
+    await waitFor(() => expect(screen.getByText('Deploy Key')).toBeTruthy());
+    expect(screen.getByTitle('Öffentlichen Key kopieren')).toBeTruthy();
+    expect(screen.getByTitle('Privaten Key kopieren')).toBeTruthy();
+    expect(screen.getByTitle('Bearbeiten')).toBeTruthy();
+    expect(screen.getByTitle('Löschen')).toBeTruthy();
+  });
 });

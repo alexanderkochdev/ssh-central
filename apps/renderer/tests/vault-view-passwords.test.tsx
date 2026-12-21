@@ -92,7 +92,10 @@ describe('VaultView (Passwort-Copy-Button)', () => {
   afterEach(() => {
     clipboardGuard.dispose();
     vi.useRealTimers();
-    useSettingsStore.setState({ vault: initialVaultSettings });
+    // In act, weil die noch gemountete VaultView auf die Settings-Aenderung reagiert.
+    act(() => {
+      useSettingsStore.setState({ vault: initialVaultSettings });
+    });
   });
 
   it('kopiert das Passwort ueber den Clipboard-Guard, zeigt Feedback und leert automatisch', async () => {
@@ -132,5 +135,67 @@ describe('VaultView (Passwort-Copy-Button)', () => {
     expect(api.clipboard.read).toHaveBeenCalled();
     expect(api.clipboard.write).toHaveBeenLastCalledWith('');
     expect(clipboardText).toBe('');
+  });
+
+  it('meldet einen Fehler und kopiert nichts, wenn kein Passwort vorhanden ist', async () => {
+    api.vault.entries.get = vi.fn().mockResolvedValue(undefined);
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <VaultView />
+      </Provider>,
+    );
+
+    await screen.findByText('GitHub');
+    fireEvent.click(screen.getByTitle('Passwort kopieren'));
+    const dialog = await screen.findByRole('dialog');
+
+    // Fake-Timer, damit der Auto-Dismiss-Timer der Notification keinen echten Timer hinterlaesst.
+    vi.useFakeTimers();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kopieren' }));
+    await flushPromises();
+
+    expect(api.vault.entries.get).toHaveBeenCalledWith({ id: 'pw-1' });
+    expect(api.clipboard.write).not.toHaveBeenCalled();
+    const [notification] = store.getState().notifications.items;
+    expect(notification?.type).toBe('error');
+    expect(notification?.title).toBe('Kopieren fehlgeschlagen');
+    expect(notification?.message).toBe('Kein Passwort vorhanden.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(document.body.textContent).not.toContain(PASSWORD);
+  });
+
+  it('leert die Zwischenablage nicht, wenn die Frist in den Settings auf 0 steht', async () => {
+    useSettingsStore.setState({ vault: { ...initialVaultSettings, clipboardClearSeconds: 0 } });
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <VaultView />
+      </Provider>,
+    );
+
+    await screen.findByText('GitHub');
+    fireEvent.click(screen.getByTitle('Passwort kopieren'));
+    const dialog = await screen.findByRole('dialog');
+
+    vi.useFakeTimers();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kopieren' }));
+    await flushPromises();
+
+    expect(clipboardText).toBe(PASSWORD);
+    const [notification] = store.getState().notifications.items;
+    expect(notification?.title).toBe('In die Zwischenablage kopiert – wird NICHT automatisch geleert.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    await flushPromises();
+
+    expect(api.clipboard.read).not.toHaveBeenCalled();
+    expect(clipboardText).toBe(PASSWORD);
+    expect(document.body.textContent).not.toContain(PASSWORD);
   });
 });
