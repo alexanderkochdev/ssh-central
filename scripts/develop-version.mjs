@@ -22,8 +22,11 @@ export function nextDevVersion(baseVersion, runNumber) {
       `Ungueltige Basisversion "${baseVersion}" - erwartet wird SemVer wie "1.6.0" (optional mit Pre-Release-Suffix).`,
     );
   }
-  const run = Number.parseInt(String(runNumber ?? ''), 10);
-  if (!Number.isInteger(run) || run <= 0 || String(run) !== String(runNumber ?? '').trim()) {
+  const rawRun = String(runNumber ?? '').trim();
+  // Nur Ziffernfolgen sind gueltige Run-Nummern (keine Dezimalstellen, kein Vorzeichen); fuehrende
+  // Nullen werden normalisiert, weil die Nummer als Zahl weiterverwendet wird.
+  const run = /^\d+$/.test(rawRun) ? Number(rawRun) : Number.NaN;
+  if (!Number.isSafeInteger(run) || run <= 0) {
     throw new Error(`Ungueltige Run-Nummer "${runNumber}" - erwartet wird eine positive Ganzzahl.`);
   }
   const major = Number(match[1]);

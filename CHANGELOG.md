@@ -10,11 +10,12 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 - **CI: Develop-Builds als GitHub-Pre-Release im Update-Kanal `dev`** (#9):
   - Neuer CI-Job `develop-release` in `.github/workflows/build.yml`: jeder Push auf `develop`
-    setzt im Runner die Version `<version aus package.json>-dev.<GITHUB_RUN_NUMBER>` (kein Commit,
-    SemVer-Pre-Release, kleiner als die nächste stabile Version), baut mit electron-builder für
-    Windows und Linux und veröffentlicht per `--publish always -c.publish.channel=dev
--c.publish.releaseType=prerelease` ein Pre-Release (`prerelease: true`, Tag `v<version>`,
-    Titel `Develop <version>`, Notes mit Commit-SHA und Link zum Commit). Kanal-Dateien:
+    setzt im Runner die Version `<major>.<minor>.<patch+1>-dev.<GITHUB_RUN_NUMBER>` (kein Commit,
+    SemVer-Pre-Release, immer größer als das aktuelle Stable), baut mit electron-builder für
+    Windows und Linux und veröffentlicht per electron-builder
+    (`--publish always`, `-c.publish.channel=dev`, `-c.publish.releaseType=prerelease`) ein
+    Pre-Release (`prerelease: true`, Tag `v<version>`, Titel `Develop <version>`, Notes mit
+    Commit-SHA und Link zum Commit). Kanal-Dateien:
     `dev.yml` / `dev-linux.yml` + `*.blockmap`; `latest*.yml` (Stable) bleiben unberührt,
     Artifact-Namen bleiben leerzeichenfrei. `contents: write` nur im Release-Job, Token ist
     `GITHUB_TOKEN`.
@@ -28,9 +29,10 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   - Neues, drittes Einstellungsfenster `AppSettingsDialog` (neben `UserSettingsDialog` und
     `VaultSettingsDialog`), erreichbar im Hauptfenster und auf dem Login-Screen. Zeigt die
     installierte Version aus dem Main-Process (`app:version`, `app.getVersion()`,
-    schreibgeschützt) und erlaubt die Wahl des Update-Kanals **Stable** (Standard) oder
-    **Develop**. Bei "Develop" erscheint eine gelbe Warnung (Vorabversionen, kein automatisches
-    Downgrade beim Rückwechsel zu Stable). Texte in DE und EN.
+    schreibgeschützt) und erlaubt die Wahl des Update-Kanals **Stable** oder **Develop**
+    (Standard: Stable, auf Dev-Builds ohne gespeicherte Wahl Develop). Bei "Develop" erscheint
+    eine gelbe Warnung (Vorabversionen, kein automatisches Downgrade beim Rückwechsel zu
+    Stable). Texte in DE und EN.
   - Neues geräteweites Setting `updateChannel: 'stable' | 'dev'` (Default `'stable'`) im
     schema-getriebenen `UserSettings`-System inkl. Validierung und Sanitizer-Fallback auf
     `'stable'` bei ungültigen Werten.

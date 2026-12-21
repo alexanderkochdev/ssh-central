@@ -7,7 +7,7 @@ import {
   type UserSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import { SettingsProvider } from './settings-provider.js';
-import { defaultUpdateChannel } from './update-channel.js';
+import { resolveUpdateChannel } from './update-channel.js';
 
 /**
  * Geräteweite UserSettings (Theme, Sprache, Terminal, Debug).
@@ -37,21 +37,22 @@ export class UserSettings extends SettingsProvider<UserSettingsValues> {
   }
 
   override async load(): Promise<void> {
+    let storedChannel: UserSettingsValues['updateChannel'] | undefined;
     try {
       const raw = JSON.parse(await fs.readFile(this.filePath, 'utf8')) as Partial<UserSettingsValues> | null;
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
         throw new Error('user-settings.json enthaelt kein Objekt.');
       }
-      this.hasStoredUpdateChannel = raw.updateChannel === 'stable' || raw.updateChannel === 'dev';
+      storedChannel = raw.updateChannel === 'stable' || raw.updateChannel === 'dev' ? raw.updateChannel : undefined;
       this.value = this.sanitize(raw, this.value);
     } catch {
       // Datei fehlt oder ist beschädigt -> Defaults (beschädigte Settings nie rendern/ausliefern).
-      this.hasStoredUpdateChannel = false;
+      storedChannel = undefined;
       this.value = { ...USER_SETTINGS_DEFAULTS };
     }
-    if (!this.hasStoredUpdateChannel) {
-      this.value = { ...this.value, updateChannel: defaultUpdateChannel(this.appVersion) };
-    }
+    this.hasStoredUpdateChannel = storedChannel !== undefined;
+    // Ohne gespeicherten Kanal entscheidet die installierte Version (Dev-Build -> dev).
+    this.value = { ...this.value, updateChannel: resolveUpdateChannel(storedChannel, this.appVersion) };
   }
 
   override async update(patch: Partial<UserSettingsValues>): Promise<UserSettingsValues> {

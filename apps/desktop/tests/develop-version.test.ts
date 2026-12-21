@@ -24,6 +24,11 @@ describe('nextDevVersion', () => {
     expect(nextDevVersion('1.6.0', '80')).toBe('1.6.1-dev.80');
   });
 
+  it('normalisiert fuehrende Nullen der Run-Nummer', () => {
+    expect(nextDevVersion('1.6.0', '080')).toBe('1.6.1-dev.80');
+    expect(nextDevVersion('1.6.0', ' 80 ')).toBe('1.6.1-dev.80');
+  });
+
   it('erhoeht nur die Patch-Stelle (1.9.9 -> 1.9.10)', () => {
     expect(nextDevVersion('1.9.9', 7)).toBe('1.9.10-dev.7');
   });
