@@ -38,6 +38,8 @@ function makeServices() {
     deleteEntry: vi.fn(),
     generateKey: vi.fn(),
     importKey: vi.fn(),
+    updateKey: vi.fn(),
+    getEntryPrivateKey: vi.fn(),
   };
   return {
     vault,
@@ -120,5 +122,16 @@ describe('registerVaultIpc', () => {
       id: 'k1',
       keyType: 'ssh-ed25519',
     });
+  });
+
+  it('vaultKeyUpdate/vaultKeyGet delegieren an den Service', async () => {
+    const request = { id: 'k1', title: 'Neu', notes: 'Notiz' };
+    services.vault.updateKey.mockResolvedValue({ id: 'k1', title: 'Neu' });
+    await expect(invoke(IpcChannels.vaultKeyUpdate, {}, request)).resolves.toEqual({ id: 'k1', title: 'Neu' });
+    expect(services.vault.updateKey).toHaveBeenCalledWith(request);
+
+    services.vault.getEntryPrivateKey.mockReturnValue('PRIVATE-KEY');
+    expect(invoke(IpcChannels.vaultKeyGet, {}, { id: 'k1' })).toBe('PRIVATE-KEY');
+    expect(services.vault.getEntryPrivateKey).toHaveBeenCalledWith('k1');
   });
 });

@@ -33,6 +33,8 @@ const api: SshCentralApi = {
     keys: {
       generate: (request) => ipcRenderer.invoke(IpcChannels.vaultKeyGenerate, request),
       import: (request) => ipcRenderer.invoke(IpcChannels.vaultKeyImport, request),
+      update: (request) => ipcRenderer.invoke(IpcChannels.vaultKeyUpdate, request),
+      get: (request) => ipcRenderer.invoke(IpcChannels.vaultKeyGet, request),
     },
   },
   hosts: {

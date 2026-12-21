@@ -5,9 +5,10 @@ export type VaultState = 'no-vault' | 'locked' | 'unlocked';
 /** Felder eines gespeicherten Geheimnisses (entspricht KeePass-Standardfeldern). */
 export interface SecretFields {
   userName?: string;
-  password?: string;
-  /** Private-Key-Inhalt (PEM). */
-  keyData?: string;
+  /** Passwort bzw. Key-Passphrase. `null` entfernt das Feld beim Speichern. */
+  password?: string | null;
+  /** Private-Key-Inhalt (PEM). `null` entfernt das Feld beim Speichern. */
+  keyData?: string | null;
   /** Optionaler Titel/Anzeigename des Eintrags. */
   title?: string;
   /** Optionaler Kommentar. */

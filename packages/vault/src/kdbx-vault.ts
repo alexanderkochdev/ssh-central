@@ -281,15 +281,23 @@ export class KdbxVault {
     if (fields.userName !== undefined) {
       entry.fields.set('UserName', kdbxweb.ProtectedValue.fromString(fields.userName));
     }
-    if (fields.password !== undefined) {
-      entry.fields.set('Password', kdbxweb.ProtectedValue.fromString(fields.password));
-    }
-    if (fields.keyData !== undefined) {
-      entry.fields.set('KeyData', kdbxweb.ProtectedValue.fromString(fields.keyData));
-    }
+    this.applyOptionalField(entry, 'Password', fields.password);
+    this.applyOptionalField(entry, 'KeyData', fields.keyData);
     if (fields.notes !== undefined) {
       entry.fields.set('Notes', kdbxweb.ProtectedValue.fromString(fields.notes));
     }
+  }
+
+  /** Setzt ein optionales Feld; `null` loescht es (z.B. Key-Passphrase entfernen). */
+  private applyOptionalField(entry: kdbxweb.KdbxEntry, name: string, value: string | null | undefined): void {
+    if (value === undefined) {
+      return;
+    }
+    if (value === null) {
+      entry.fields.delete(name);
+      return;
+    }
+    entry.fields.set(name, kdbxweb.ProtectedValue.fromString(value));
   }
 
   private toEntry(entry: kdbxweb.KdbxEntry): VaultEntry {

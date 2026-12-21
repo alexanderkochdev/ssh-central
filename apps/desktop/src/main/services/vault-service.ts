@@ -1,12 +1,13 @@
 import path from 'node:path';
 import { promises as fs, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { app } from 'electron';
-import { KdbxVault, generateSshKey, importSshKey } from '@ssh-central/vault';
+import { KdbxVault, VaultError, generateSshKey, importSshKey, validateSshKey } from '@ssh-central/vault';
 import type { SshKeyInfo } from '@ssh-central/vault';
 import type {
   GenerateSshKeyRequest,
   ImportSshKeyRequest,
   SshKeyResult,
+  SshKeyUpdateRequest,
   VaultEntryFields,
   VaultEntrySummary,
   VaultInfo,
@@ -103,15 +104,18 @@ export class VaultService {
         id: entry.id,
         title: entry.fields.title,
         userName: entry.fields.userName,
+        notes: entry.fields.notes,
         hasKeyData: Boolean(entry.fields.keyData),
       };
       if (entry.fields.keyData) {
-        try {
-          const info = importSshKey(entry.fields.keyData);
-          summary.fingerprint = info.fingerprint;
-          summary.keyType = info.keyType;
-        } catch {
-          // ungueltiger Key
+        // Passphrase (falls hinterlegt) wird nur zum Analyse-Zeitpunkt im Main verwendet.
+        const passphrase = entry.fields.password || undefined;
+        summary.hasPassphrase = Boolean(passphrase);
+        const validation = validateSshKey(entry.fields.keyData, passphrase);
+        if (validation.isValid) {
+          summary.publicKey = validation.info.publicSsh;
+          summary.fingerprint = validation.info.fingerprint;
+          summary.keyType = validation.info.keyType;
         }
       }
       return summary;
@@ -147,15 +151,60 @@ export class VaultService {
 
   async importKey(request: ImportSshKeyRequest): Promise<SshKeyResult> {
     const info = importSshKey(request.privateKey, request.passphrase, request.title);
-    return this.storeKey(info, request.title ?? 'SSH Key');
+    return this.storeKey(info, request.title ?? 'SSH Key', request.passphrase, request.notes);
   }
 
-  private async storeKey(info: SshKeyInfo, title: string): Promise<SshKeyResult> {
+  /**
+   * Aktualisiert einen Key-Eintrag: Name, Kommentar/Notizen, Passphrase (setzen/entfernen)
+   * und optional den privaten Key. Der Key-Text wird im Main-Process validiert; oeffentlicher
+   * Key und Fingerprint werden daraus neu berechnet. Die Eintrags-ID bleibt unveraendert,
+   * damit Hosts mit `keyRef` weiterhin auf denselben Eintrag zeigen.
+   */
+  async updateKey(request: SshKeyUpdateRequest): Promise<SshKeyResult> {
+    const entry = this.vault.listEntries().find((candidate) => candidate.id === request.id);
+    const existingKey = entry?.fields.keyData;
+    if (!entry || !existingKey) {
+      throw new VaultError('Key-Eintrag nicht gefunden.');
+    }
+
+    const keyData = request.privateKey !== undefined ? request.privateKey : existingKey;
+    const existingPassphrase = entry.fields.password || undefined;
+    const passphrase = resolvePassphrase(request.passphrase, existingPassphrase);
+
+    const validation = validateSshKey(keyData, passphrase);
+    if (!validation.isValid) {
+      throw new VaultError(validation.error);
+    }
+    const info = validation.info;
+    const title = request.title !== undefined ? request.title : (entry.fields.title ?? 'SSH Key');
+
+    await this.vault.updateEntry(request.id, {
+      title,
+      notes: request.notes !== undefined ? request.notes : entry.fields.notes,
+      keyData: info.privateKey,
+      // null entfernt die Passphrase aus dem Eintrag, undefined laesst sie unveraendert.
+      password: request.passphrase === undefined ? undefined : (passphrase ?? null),
+    });
+
+    return this.toKeyResult(request.id, title, info);
+  }
+
+  /** Liefert den privaten Key eines Eintrags - NUR fuer einen bestaetigten Copy-Vorgang. */
+  getEntryPrivateKey(id: string): string | undefined {
+    return this.vault.getSecret(id, 'keyData') || undefined;
+  }
+
+  private async storeKey(info: SshKeyInfo, title: string, passphrase?: string, notes?: string): Promise<SshKeyResult> {
     const id = await this.vault.createEntry({
       title,
       keyData: info.privateKey,
-      notes: info.publicSsh,
+      ...(passphrase ? { password: passphrase } : {}),
+      ...(notes !== undefined ? { notes } : {}),
     });
+    return this.toKeyResult(id, title, info);
+  }
+
+  private toKeyResult(id: string, title: string, info: SshKeyInfo): SshKeyResult {
     return {
       id,
       title,
@@ -166,4 +215,15 @@ export class VaultService {
       comment: info.comment,
     };
   }
+}
+
+/** Leitet die effektive Passphrase aus dem Request ab (undefined = unveraendert). */
+function resolvePassphrase(requested: string | null | undefined, existing: string | undefined): string | undefined {
+  if (requested === undefined) {
+    return existing;
+  }
+  if (requested === null || requested === '') {
+    return undefined;
+  }
+  return requested;
 }

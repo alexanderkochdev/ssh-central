@@ -6,8 +6,11 @@ import { join } from 'node:path';
 vi.mock('electron', () => ({ app: { getPath: vi.fn() } }));
 
 import { app } from 'electron';
-import { generateSshKey } from '@ssh-central/vault';
+import { generateSshKey, importSshKey } from '@ssh-central/vault';
+import type { Host } from '@ssh-central/ipc-contracts';
 import { VaultService } from '../src/main/services/vault-service.js';
+import { resolveConnectionConfig } from '../src/main/services/credential-resolver.js';
+import { utils } from 'ssh2';
 
 const PW = 'pw-1234567890';
 
@@ -128,5 +131,134 @@ describe('VaultService', () => {
     expect(imported.keyType).toBe('ssh-rsa');
     expect(imported.publicPem).toBe(info.publicPem);
     expect(imported.fingerprint).toBe(info.fingerprint);
+  });
+
+  it('updateKey aendert Name/Notizen und berechnet Public Key + Fingerprint neu', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+
+    const first = generateSshKey('ed25519', 'first');
+    const second = generateSshKey('ed25519', 'second');
+    const created = await service.importKey({ privateKey: first.privateKey, title: 'Alt' });
+
+    const updated = await service.updateKey({
+      id: created.id,
+      title: 'Neu',
+      notes: 'Kommentar',
+      privateKey: second.privateKey,
+    });
+
+    expect(updated.id).toBe(created.id);
+    expect(updated.fingerprint).toBe(second.fingerprint);
+    expect(updated.fingerprint).not.toBe(created.fingerprint);
+    expect(updated.publicSsh).toContain(second.publicSsh.split(' ')[1]!);
+
+    const summary = service.listEntries()[0]!;
+    expect(summary.id).toBe(created.id);
+    expect(summary.title).toBe('Neu');
+    expect(summary.notes).toBe('Kommentar');
+    expect(summary.fingerprint).toBe(second.fingerprint);
+    expect(summary.publicKey).toBe(updated.publicSsh);
+  });
+
+  it('updateKey: Host-Referenz ueber die Eintrags-ID bleibt gueltig', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+
+    const first = generateSshKey('ed25519', 'first');
+    const second = generateSshKey('ed25519', 'second');
+    const created = await service.importKey({ privateKey: first.privateKey, title: 'Deploy-Key' });
+
+    await service.updateKey({ id: created.id, title: 'Deploy-Key (neu)', privateKey: second.privateKey });
+
+    const host: Host = {
+      id: 'host-1',
+      name: 'Prod',
+      host: 'example.test',
+      port: 22,
+      username: 'deploy',
+      authMethod: 'key',
+      secrets: { keyRef: created.id },
+      tags: [],
+      createdAt: 0,
+      updatedAt: 0,
+    };
+
+    const rawVault = service.underlying;
+    const config = resolveConnectionConfig(host, rawVault);
+    expect(config.privateKey).toBe(second.privateKey);
+  });
+
+  it('updateKey setzt und entfernt die Passphrase (Validierung mit neuer Passphrase)', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+
+    const encryptedKey = utils.generateKeyPairSync('ed25519', {
+      format: 'new',
+      passphrase: 'alt',
+      cipher: 'aes256-gcm@openssh.com',
+      comment: 'enc',
+    }).private;
+    const created = await service.importKey({
+      privateKey: encryptedKey,
+      passphrase: 'alt',
+      title: 'Encrypted',
+    });
+    expect(service.listEntries()[0]!.hasPassphrase).toBe(true);
+
+    const rawVault = service.underlying;
+
+    // Passphrase allein aendern passt nicht mehr zum verschluesselten Key -> Fehler.
+    await expect(service.updateKey({ id: created.id, passphrase: 'neu' })).rejects.toThrow(/Passphrase/);
+    expect(rawVault.getSecret(created.id, 'password')).toBe('alt');
+
+    // Passphrase entfernen bei weiterhin verschluesseltem Key -> Validierungsfehler.
+    await expect(service.updateKey({ id: created.id, passphrase: null })).rejects.toThrow(/Passphrase/);
+    expect(rawVault.getSecret(created.id, 'password')).toBe('alt');
+
+    // Neu verschluesselter Key mit neuer Passphrase -> beides wird uebernommen.
+    const reencrypted = utils.generateKeyPairSync('ed25519', {
+      format: 'new',
+      passphrase: 'neu',
+      cipher: 'aes256-gcm@openssh.com',
+      comment: 'enc2',
+    }).private;
+    const updated = await service.updateKey({ id: created.id, privateKey: reencrypted, passphrase: 'neu' });
+    expect(updated.fingerprint).not.toBe(created.fingerprint);
+    expect(rawVault.getSecret(created.id, 'password')).toBe('neu');
+    expect(rawVault.getSecret(created.id, 'keyData')).toBe(reencrypted);
+
+    // Unverschluesselten Key einsetzen und Passphrase entfernen -> Feld ist weg.
+    const plain = importSshKey(generateSshKey('ed25519').privateKey);
+    await service.updateKey({ id: created.id, privateKey: plain.privateKey, passphrase: null });
+    expect(rawVault.getSecret(created.id, 'password')).toBeUndefined();
+    expect(service.listEntries()[0]!.hasPassphrase).toBe(false);
+    expect(service.listEntries()[0]!.fingerprint).toBe(plain.fingerprint);
+  }, 30_000);
+
+  it('updateKey lehnt Muell-Key ab und laesst den Eintrag unveraendert', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+    const info = generateSshKey('ed25519', 'keep');
+    const created = await service.importKey({ privateKey: info.privateKey, title: 'Keep' });
+
+    await expect(
+      service.updateKey({ id: created.id, title: 'Kaputt', privateKey: 'kein gueltiger key' }),
+    ).rejects.toThrow(/OpenSSH/);
+
+    const summary = service.listEntries()[0]!;
+    expect(summary.title).toBe('Keep');
+    expect(summary.fingerprint).toBe(info.fingerprint);
+    expect(service.getEntryPrivateKey(created.id)).toBe(info.privateKey);
+  });
+
+  it('getEntryPrivateKey liefert den privaten Key eines Eintrags', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+    const info = generateSshKey('ed25519');
+    const created = await service.importKey({ privateKey: info.privateKey, title: 'Copy' });
+
+    expect(service.getEntryPrivateKey(created.id)).toBe(info.privateKey);
+    expect(service.getEntryPrivateKey('does-not-exist')).toBeUndefined();
   });
 });

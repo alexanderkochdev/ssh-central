@@ -18,6 +18,13 @@ export interface SshKeyInfo {
   comment?: string;
 }
 
+/** Ergebnis der Validierung eines privaten SSH-Key-Texts. */
+export type SshKeyValidationResult = { isValid: true; info: SshKeyInfo } | { isValid: false; error: string };
+
+const INVALID_KEY_MESSAGE = 'Ungueltiger SSH-Private-Key. Erwartet wird ein OpenSSH- oder PEM-Format.';
+const PASSPHRASE_MISSING_MESSAGE = 'Der private Key ist mit einer Passphrase geschuetzt. Bitte die Passphrase angeben.';
+const PASSPHRASE_WRONG_MESSAGE = 'Der private Key konnte nicht entschluesselt werden. Passphrase und Format pruefen.';
+
 /**
  * SSH-Keychain: erzeugt, importiert und analysiert SSH-Schluesselpaare.
  * Laeuft ausschliesslich im Main-Process; der Private Key wird hier NICHT geloggt
@@ -33,31 +40,47 @@ export function generateSshKey(type: SshKeyType, comment = 'ssh-central'): SshKe
   // parseKey scheitert. Darum erzeugen wir mit Retry, bis ein gueltiger Key da ist.
   for (let attempt = 0; attempt < 8; attempt++) {
     const pair = utils.generateKeyPairSync(algo as never, opts as never);
-    try {
-      return describeKey(pair.private, undefined, comment);
-    } catch {
-      // ssh2-Fehlerfall: naechster Versuch (bei 8 Versuchen < 1e-19 Ausfallwahrscheinlichkeit).
+    const result = validateSshKey(pair.private, undefined, comment);
+    if (result.isValid) {
+      return result.info;
     }
+    // ssh2-Fehlerfall: naechster Versuch (bei 8 Versuchen < 1e-19 Ausfallwahrscheinlichkeit).
   }
   throw new VaultError('SSH-Schluessel konnte nicht erzeugt werden.');
 }
 
 /** Importiert einen vorhandenen Private Key (OpenSSH/PEM) und validiert ihn. */
 export function importSshKey(privateKey: string, passphrase?: string, comment?: string): SshKeyInfo {
-  return describeKey(privateKey, passphrase, comment);
+  const result = validateSshKey(privateKey, passphrase, comment);
+  if (!result.isValid) {
+    throw new VaultError(result.error);
+  }
+  return result.info;
 }
 
-function describeKey(privateKey: string, passphrase?: string, comment?: string): SshKeyInfo {
-  const parsed = utils.parseKey(privateKey, passphrase);
+/**
+ * Validiert einen privaten SSH-Key-Text (OpenSSH- oder PEM-Format) reine Funktion:
+ * kein Zustand, keine Seiteneffekte. Ist eine Passphrase angegeben, muss der Key damit
+ * entschluesselbar sein. Fehlermeldungen enthalten niemals Teile des Keys.
+ */
+export function validateSshKey(privateKey: string, passphrase?: string, comment?: string): SshKeyValidationResult {
+  if (privateKey.trim().length === 0) {
+    return { isValid: false, error: 'Es wurde kein privater SSH-Key angegeben.' };
+  }
+  const effectivePassphrase = passphrase && passphrase.length > 0 ? passphrase : undefined;
+
+  let parsed: ReturnType<typeof utils.parseKey>;
+  try {
+    parsed = utils.parseKey(privateKey, effectivePassphrase);
+  } catch {
+    return { isValid: false, error: INVALID_KEY_MESSAGE };
+  }
   if (parsed instanceof Error) {
-    throw new VaultError(
-      'Ungueltiger SSH-Private-Key. Pruefe das Format und - falls verschluesselt - die Passphrase.',
-    );
+    return { isValid: false, error: describeParseError(parsed, effectivePassphrase) };
   }
 
   const publicSshBuffer = parsed.getPublicSSH();
-  const fingerprint =
-    'SHA256:' + createHash('sha256').update(publicSshBuffer).digest('base64');
+  const fingerprint = 'SHA256:' + createHash('sha256').update(publicSshBuffer).digest('base64');
 
   // Lesbares authorized_keys-Format: "<typ> <base64(blob)> <kommentar>".
   const effectiveComment = comment ?? parsed.comment;
@@ -65,11 +88,25 @@ function describeKey(privateKey: string, passphrase?: string, comment?: string):
   const publicSsh = effectiveComment ? `${base} ${effectiveComment}` : base;
 
   return {
-    privateKey,
-    publicSsh,
-    publicPem: parsed.getPublicPEM(),
-    fingerprint,
-    keyType: parsed.type,
-    comment: effectiveComment || undefined,
+    isValid: true,
+    info: {
+      privateKey,
+      publicSsh,
+      publicPem: parsed.getPublicPEM(),
+      fingerprint,
+      keyType: parsed.type,
+      comment: effectiveComment || undefined,
+    },
   };
+}
+
+/** Uebersetzt einen ssh2-Parse-Fehler in eine verstaendliche Meldung (ohne Key-Inhalt). */
+function describeParseError(error: Error, passphrase: string | undefined): string {
+  if (/no passphrase given/i.test(error.message)) {
+    return PASSPHRASE_MISSING_MESSAGE;
+  }
+  if (passphrase !== undefined) {
+    return PASSPHRASE_WRONG_MESSAGE;
+  }
+  return INVALID_KEY_MESSAGE;
 }

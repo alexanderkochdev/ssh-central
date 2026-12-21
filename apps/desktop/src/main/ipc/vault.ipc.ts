@@ -3,6 +3,8 @@ import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type {
   GenerateSshKeyRequest,
   ImportSshKeyRequest,
+  SshKeyGetRequest,
+  SshKeyUpdateRequest,
   VaultChangeMasterPasswordRequest,
   VaultCreateOptions,
   VaultEntryCreateRequest,
@@ -102,5 +104,14 @@ export function registerVaultIpc(
 
   ipcMain.handle(IpcChannels.vaultKeyImport, (_event, request: ImportSshKeyRequest) =>
     services.vault.importKey(request),
+  );
+
+  ipcMain.handle(IpcChannels.vaultKeyUpdate, (_event, request: SshKeyUpdateRequest) =>
+    services.vault.updateKey(request),
+  );
+
+  // Privaten Key fuer einen expliziten Copy-Vorgang (Clipboard-Guard) abrufen.
+  ipcMain.handle(IpcChannels.vaultKeyGet, (_event, request: SshKeyGetRequest) =>
+    services.vault.getEntryPrivateKey(request.id),
   );
 }
