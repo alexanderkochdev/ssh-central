@@ -52,8 +52,14 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
 - **Multi-Host Command Runner** — ein Kommando **parallel auf mehreren Hosts** ausführen,
   Exit-Code + Output nebeneinander vergleichen, alle Ausgaben kopieren.
 - **Command Palette (Strg+P)** — durchsuche Hosts, Tresor-Einträge und Aktionen per fuzzy-Suche.
-- **Clipboard-Guard** — kopierte Vault-Passwörter werden nach konfigurierbarer Zeit (Standard 10 s)
-  automatisch aus der Zwischenablage entfernt — mit expliziter Bestätigung vor dem Kopieren.
+- **Clipboard-Guard** — kopierte Vault-Passwörter und private Keys werden nach konfigurierbarer
+  Zeit (Standard 10 s) automatisch aus der Zwischenablage entfernt — mit expliziter Bestätigung
+  vor dem Kopieren.
+- **Einträge bearbeiten** — Hosts, Passwörter und SSH-Keys folgen einem gemeinsamen Muster
+  (Liste, Bearbeiten-Dialog, Speichern/Abbrechen, Kopier-Aktionen, Validierung im Main-Prozess,
+  DE/EN i18n). Öffentliche Keys lassen sich ohne Bestätigung kopieren, private Keys nur mit
+  Bestätigung. Muster und Aktionsmatrix je Eintragstyp:
+  [docs/editing-entries.md](docs/editing-entries.md).
 - **Automatische Updates** — die App prüft beim Start nicht-blockierend auf neue GitHub-Releases,
   lädt das Update auf Wunsch direkt in der App herunter (Windows-Installation & Linux-AppImage)
   und installiert es mit einem Neustart. Bei `.deb`-Installationen führt der Weg bewusst zum

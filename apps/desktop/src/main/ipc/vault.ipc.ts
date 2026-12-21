@@ -1,8 +1,11 @@
-import { ipcMain } from 'electron';
-import { IpcChannels } from '@ssh-central/ipc-contracts';
+import { clipboard, ipcMain } from 'electron';
+import { IpcChannels, VAULT_SETTINGS_DEFAULTS } from '@ssh-central/ipc-contracts';
+import { VaultError } from '@ssh-central/vault';
 import type {
   GenerateSshKeyRequest,
   ImportSshKeyRequest,
+  SshKeyCopyPrivateRequest,
+  SshKeyUpdateRequest,
   VaultChangeMasterPasswordRequest,
   VaultCreateOptions,
   VaultEntryCreateRequest,
@@ -11,7 +14,13 @@ import type {
   VaultEntryUpdateRequest,
   VaultUnlockRequest,
 } from '@ssh-central/ipc-contracts';
+import { ClipboardGuard } from '../services/clipboard-guard.js';
 import type { AppServices } from './types.js';
+
+export interface VaultIpcOptions {
+  /** Liefert die Clipboard-Clear-Frist aus den Vault-Settings (Sekunden, 0 = nie). */
+  getClipboardClearSeconds?: () => number;
+}
 
 // Brute-Force-Schutz beim Entsperren: nach N Fehlversuchen greift eine (exponentiell wachsende)
 // Sperrzeit. Argon2 verlangsamt Offline-Brute-Force, dieser Throttle stoppt Online-Rateing über die UI.
@@ -25,7 +34,12 @@ export function registerVaultIpc(
   services: AppServices,
   onLock: () => void,
   onUnlock: () => void,
+  options: VaultIpcOptions = {},
 ): void {
+  const privateKeyClipboardGuard = new ClipboardGuard({
+    readText: () => clipboard.readText(),
+    writeText: (text) => clipboard.writeText(text),
+  });
   ipcMain.handle(IpcChannels.vaultStatus, () => services.vault.status());
 
   ipcMain.handle(IpcChannels.vaultList, () => services.vault.listVaults());
@@ -60,6 +74,8 @@ export function registerVaultIpc(
     // Beim Sperren alle SSH-/SFTP-Verbindungen kappen (Credential-Speicher wird geleert).
     void services.ssh.dispose();
     void services.sftp.dispose();
+    // Einen noch bewachten privaten Key sofort aus der Zwischenablage entfernen.
+    privateKeyClipboardGuard.clear();
     services.vault.lock();
     // Explizites Sperren hebt einen laufenden Throttle auf.
     failedAttempts = 0;
@@ -67,10 +83,8 @@ export function registerVaultIpc(
     onLock();
   });
 
-  ipcMain.handle(
-    IpcChannels.vaultChangeMasterPassword,
-    (_event, request: VaultChangeMasterPasswordRequest) =>
-      services.vault.changeMasterPassword(request.currentPassword, request.newPassword),
+  ipcMain.handle(IpcChannels.vaultChangeMasterPassword, (_event, request: VaultChangeMasterPasswordRequest) =>
+    services.vault.changeMasterPassword(request.currentPassword, request.newPassword),
   );
 
   // ----------------------------------------------------------------- Eintraege
@@ -103,4 +117,24 @@ export function registerVaultIpc(
   ipcMain.handle(IpcChannels.vaultKeyImport, (_event, request: ImportSshKeyRequest) =>
     services.vault.importKey(request),
   );
+
+  ipcMain.handle(IpcChannels.vaultKeyUpdate, (_event, request: SshKeyUpdateRequest) =>
+    services.vault.updateKey(request),
+  );
+
+  // Privaten Key nach Bestaetigung im Main-Process in die Zwischenablage kopieren.
+  // Der Key-Text verlaesst den Main-Process nie; der Clipboard-Guard leert die
+  // Zwischenablage nach der konfigurierten Frist (Vault-Setting clipboardClearSeconds).
+  ipcMain.handle(IpcChannels.vaultKeyCopyPrivate, (_event, request: SshKeyCopyPrivateRequest) => {
+    if (!services.vault.underlying.isUnlocked) {
+      throw new VaultError('Der Tresor muss entsperrt sein.');
+    }
+    // Die ID-Validierung liegt allein im VaultService (assertEntryId).
+    const privateKey = services.vault.getEntryPrivateKey(request?.id);
+    if (!privateKey) {
+      throw new VaultError('Kein privater Schluessel vorhanden.');
+    }
+    const seconds = options.getClipboardClearSeconds?.() ?? VAULT_SETTINGS_DEFAULTS.clipboardClearSeconds;
+    privateKeyClipboardGuard.copy(privateKey, seconds * 1000);
+  });
 }

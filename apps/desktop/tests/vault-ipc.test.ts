@@ -3,7 +3,10 @@ import { IpcChannels } from '@ssh-central/ipc-contracts';
 
 type IpcHandler = (...args: unknown[]) => unknown;
 
-const ipcMock = vi.hoisted(() => ({ handlers: new Map<string, IpcHandler>() }));
+const ipcMock = vi.hoisted(() => ({
+  handlers: new Map<string, IpcHandler>(),
+  clipboard: { readText: vi.fn(() => ''), writeText: vi.fn() },
+}));
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -11,6 +14,7 @@ vi.mock('electron', () => ({
       ipcMock.handlers.set(channel, fn);
     },
   },
+  clipboard: ipcMock.clipboard,
 }));
 
 import { registerVaultIpc } from '../src/main/ipc/vault.ipc.js';
@@ -25,6 +29,7 @@ function invoke(channel: string, ...args: unknown[]): unknown {
 
 function makeServices() {
   const vault = {
+    underlying: { isUnlocked: true },
     status: vi.fn(),
     listVaults: vi.fn(),
     switchVault: vi.fn(),
@@ -38,6 +43,8 @@ function makeServices() {
     deleteEntry: vi.fn(),
     generateKey: vi.fn(),
     importKey: vi.fn(),
+    updateKey: vi.fn(),
+    getEntryPrivateKey: vi.fn(),
   };
   return {
     vault,
@@ -53,6 +60,8 @@ describe('registerVaultIpc', () => {
 
   beforeEach(() => {
     ipcMock.handlers.clear();
+    ipcMock.clipboard.readText.mockReset().mockReturnValue('');
+    ipcMock.clipboard.writeText.mockReset();
     services = makeServices();
     onLock = vi.fn();
     onUnlock = vi.fn();
@@ -85,7 +94,9 @@ describe('registerVaultIpc', () => {
     for (let i = 0; i < 5; i += 1) {
       await expect(invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw' })).rejects.toThrow();
     }
-    await expect(invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw' })).rejects.toThrow('Zu viele Fehlversuche');
+    await expect(invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw' })).rejects.toThrow(
+      'Zu viele Fehlversuche',
+    );
 
     invoke(IpcChannels.vaultLock);
     expect(services.ssh.dispose).toHaveBeenCalled();
@@ -120,5 +131,46 @@ describe('registerVaultIpc', () => {
       id: 'k1',
       keyType: 'ssh-ed25519',
     });
+  });
+
+  it('vaultKeyUpdate/vaultKeyCopyPrivate delegieren an den Service', async () => {
+    const request = { id: 'k1', title: 'Neu', notes: 'Notiz' };
+    services.vault.updateKey.mockResolvedValue({ id: 'k1', title: 'Neu' });
+    await expect(invoke(IpcChannels.vaultKeyUpdate, {}, request)).resolves.toEqual({ id: 'k1', title: 'Neu' });
+    expect(services.vault.updateKey).toHaveBeenCalledWith(request);
+
+    services.vault.getEntryPrivateKey.mockReturnValue('PRIVATE-KEY');
+    expect(invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 'k1' })).toBeUndefined();
+    expect(services.vault.getEntryPrivateKey).toHaveBeenCalledWith('k1');
+    expect(ipcMock.clipboard.writeText).toHaveBeenCalledWith('PRIVATE-KEY');
+  });
+
+  it('vaultKeyCopyPrivate verweigert Kopieren bei gesperrtem Tresor', () => {
+    services.vault.underlying.isUnlocked = false;
+    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 'k1' })).toThrow(/entsperrt/);
+    expect(services.vault.getEntryPrivateKey).not.toHaveBeenCalled();
+    expect(ipcMock.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it('vaultKeyCopyPrivate reicht die ID an den Service (Validierung dort)', () => {
+    services.vault.getEntryPrivateKey.mockImplementation((id: unknown) => {
+      if (typeof id !== 'string' || id.length === 0) {
+        throw new Error('Ungueltige Eintrags-ID.');
+      }
+      return 'PRIVATE-KEY';
+    });
+    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 42 })).toThrow(/Eintrags-ID/);
+    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, null)).toThrow(/Eintrags-ID/);
+    expect(services.vault.getEntryPrivateKey).toHaveBeenCalledWith(42);
+  });
+
+  it('vaultLock entfernt einen bewachten privaten Key aus der Zwischenablage', () => {
+    services.vault.getEntryPrivateKey.mockReturnValue('PRIVATE-KEY');
+    invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 'k1' });
+    expect(ipcMock.clipboard.writeText).toHaveBeenLastCalledWith('PRIVATE-KEY');
+
+    ipcMock.clipboard.readText.mockReturnValue('PRIVATE-KEY');
+    invoke(IpcChannels.vaultLock);
+    expect(ipcMock.clipboard.writeText).toHaveBeenLastCalledWith('');
   });
 });

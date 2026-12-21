@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import log from 'electron-log/main';
 import { rendererUrl } from './protocol.js';
+import { attachEditContextMenu } from './context-menu.js';
 
 /** Erstellt das Hauptfenster mit haertenden WebPreferences (sandboxed Renderer). */
 export function createMainWindow(): BrowserWindow {
@@ -25,6 +26,8 @@ export function createMainWindow(): BrowserWindow {
   });
 
   win.once('ready-to-show', () => win.show());
+  const detachEditContextMenu = attachEditContextMenu(win);
+  win.once('closed', detachEditContextMenu);
 
   // Diagnose: Ladefehler und Renderer-Console in electron-log festhalten.
   win.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {

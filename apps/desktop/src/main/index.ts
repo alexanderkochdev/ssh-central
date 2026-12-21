@@ -327,6 +327,10 @@ app.whenReady().then(async () => {
     },
     plugins,
     pluginBroker,
+    {
+      getClipboardClearSeconds: () =>
+        vaultSettings?.get().clipboardClearSeconds ?? VAULT_SETTINGS_DEFAULTS.clipboardClearSeconds,
+    },
   );
 
   // Neue Terminal-/SFTP-Fenster öffnen (unbegrenzt parallel).
