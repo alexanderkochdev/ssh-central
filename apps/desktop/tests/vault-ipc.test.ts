@@ -145,14 +145,32 @@ describe('registerVaultIpc', () => {
     expect(ipcMock.clipboard.writeText).toHaveBeenCalledWith('PRIVATE-KEY');
   });
 
-  it('vaultKeyCopyPrivate verweigert Kopieren bei gesperrtem Tresor und ungueltiger ID', () => {
+  it('vaultKeyCopyPrivate verweigert Kopieren bei gesperrtem Tresor', () => {
     services.vault.underlying.isUnlocked = false;
     expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 'k1' })).toThrow(/entsperrt/);
     expect(services.vault.getEntryPrivateKey).not.toHaveBeenCalled();
     expect(ipcMock.clipboard.writeText).not.toHaveBeenCalled();
+  });
 
-    services.vault.underlying.isUnlocked = true;
-    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 42 })).toThrow(/Key-ID/);
-    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, null)).toThrow(/Key-ID/);
+  it('vaultKeyCopyPrivate reicht die ID an den Service (Validierung dort)', () => {
+    services.vault.getEntryPrivateKey.mockImplementation((id: unknown) => {
+      if (typeof id !== 'string' || id.length === 0) {
+        throw new Error('Ungueltige Eintrags-ID.');
+      }
+      return 'PRIVATE-KEY';
+    });
+    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 42 })).toThrow(/Eintrags-ID/);
+    expect(() => invoke(IpcChannels.vaultKeyCopyPrivate, {}, null)).toThrow(/Eintrags-ID/);
+    expect(services.vault.getEntryPrivateKey).toHaveBeenCalledWith(42);
+  });
+
+  it('vaultLock entfernt einen bewachten privaten Key aus der Zwischenablage', () => {
+    services.vault.getEntryPrivateKey.mockReturnValue('PRIVATE-KEY');
+    invoke(IpcChannels.vaultKeyCopyPrivate, {}, { id: 'k1' });
+    expect(ipcMock.clipboard.writeText).toHaveBeenLastCalledWith('PRIVATE-KEY');
+
+    ipcMock.clipboard.readText.mockReturnValue('PRIVATE-KEY');
+    invoke(IpcChannels.vaultLock);
+    expect(ipcMock.clipboard.writeText).toHaveBeenLastCalledWith('');
   });
 });

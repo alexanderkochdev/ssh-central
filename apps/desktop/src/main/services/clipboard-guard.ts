@@ -56,4 +56,24 @@ export class ClipboardGuard {
       this.timer = undefined;
     }
   }
+
+  /**
+   * Stoppt die Bewachung und entfernt den bewachten Wert sofort aus der Zwischenablage,
+   * sofern dort noch derselbe Wert liegt (z.B. beim Sperren des Tresors).
+   */
+  clear(): void {
+    this.dispose();
+    const value = this.guardedValue;
+    this.guardedValue = '';
+    if (!value) {
+      return;
+    }
+    try {
+      if (this.clipboard.readText() === value) {
+        this.clipboard.writeText('');
+      }
+    } catch {
+      // Zwischenablage nicht verfuegbar: kein Absturz, Timer ist bereits gestoppt.
+    }
+  }
 }

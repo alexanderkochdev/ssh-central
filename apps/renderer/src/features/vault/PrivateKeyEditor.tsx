@@ -37,6 +37,7 @@ export function PrivateKeyEditor({ value, isDisabled, onChange, onError }: Priva
         placeholder={t('vault.privateKeyPlaceholder')}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        disabled={isDisabled}
         multiline
         minRows={4}
         fullWidth

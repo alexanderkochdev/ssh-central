@@ -74,6 +74,8 @@ export function registerVaultIpc(
     // Beim Sperren alle SSH-/SFTP-Verbindungen kappen (Credential-Speicher wird geleert).
     void services.ssh.dispose();
     void services.sftp.dispose();
+    // Einen noch bewachten privaten Key sofort aus der Zwischenablage entfernen.
+    privateKeyClipboardGuard.clear();
     services.vault.lock();
     // Explizites Sperren hebt einen laufenden Throttle auf.
     failedAttempts = 0;
@@ -124,14 +126,11 @@ export function registerVaultIpc(
   // Der Key-Text verlaesst den Main-Process nie; der Clipboard-Guard leert die
   // Zwischenablage nach der konfigurierten Frist (Vault-Setting clipboardClearSeconds).
   ipcMain.handle(IpcChannels.vaultKeyCopyPrivate, (_event, request: SshKeyCopyPrivateRequest) => {
-    const id = (request as { id?: unknown } | undefined)?.id;
-    if (typeof id !== 'string' || id.length === 0 || id.length > 200) {
-      throw new VaultError('Ungueltige Key-ID.');
-    }
     if (!services.vault.underlying.isUnlocked) {
       throw new VaultError('Der Tresor muss entsperrt sein.');
     }
-    const privateKey = services.vault.getEntryPrivateKey(id);
+    // Die ID-Validierung liegt allein im VaultService (assertEntryId).
+    const privateKey = services.vault.getEntryPrivateKey(request?.id);
     if (!privateKey) {
       throw new VaultError('Kein privater Schluessel vorhanden.');
     }

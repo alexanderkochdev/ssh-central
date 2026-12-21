@@ -61,6 +61,17 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 - Die Eintrags-ID bleibt über ein Update stabil. Referenzen anderer Einträge (z. B.
   `Host.keyRef`) zeigen weiter auf dieselbe ID und bleiben gültig.
 
+### Löschen
+
+- Destruktives Löschen wird durch einen Bestätigungsdialog abgesichert (Titel, betroffener
+  Eintrag, Abbrechen/Löschen). SSH-Keys nutzen diesen Dialog, weil ein Key von Hosts
+  referenziert sein kann und das Entfernen Verbindungen bricht.
+- **Bewusste Abweichung im Bestand:** Hosts und Passwörter löschen in ihren bestehenden
+  Ansichten weiterhin ohne Dialog (Bestandsverhalten, nicht Teil von Issue #7). Neue
+  Eintragstypen folgen dem sicheren Muster der SSH-Keys und bestätigen das Löschen.
+- Beim Löschen eines Eintrags werden auch gecachte abgeleitete Metadaten (z. B.
+  Key-Analyse) verworfen.
+
 ### Kopier-Aktionen und Bestätigung
 
 - **Secrets** (Passwort, private Key, Passphrase) werden nur nach expliziter Bestätigung im

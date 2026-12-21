@@ -52,4 +52,24 @@ describe('ClipboardGuard (Main)', () => {
     guard.dispose();
     expect(timers.clearTimeout).toHaveBeenCalledWith(1);
   });
+
+  it('clear stoppt die Bewachung und leert die Zwischenablage sofort', () => {
+    const { clipboard, timers, read } = makePorts();
+    const guard = new ClipboardGuard(clipboard, timers);
+
+    guard.copy('SECRET', 10_000);
+    guard.clear();
+    expect(read()).toBe('');
+    expect(timers.clearTimeout).toHaveBeenCalledWith(1);
+  });
+
+  it('clear laesst einen inzwischen anders belegten Clipboard unveraendert', () => {
+    const { clipboard, timers, read } = makePorts();
+    const guard = new ClipboardGuard(clipboard, timers);
+
+    guard.copy('SECRET', 10_000);
+    clipboard.writeText('ANDERES');
+    guard.clear();
+    expect(read()).toBe('ANDERES');
+  });
 });
