@@ -7,6 +7,7 @@ import { USER_SETTINGS_SECTIONS, type SettingValue, type UserSettingsValues } fr
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { useSettingsStore } from '../../store/settings-store.js';
 import { SettingsRenderer } from '../../components/settings/SettingsRenderer.js';
+import { UpdatesSection } from '../../components/settings/UpdatesSection.js';
 
 interface UserSettingsDialogProps {
   open: boolean;
@@ -14,8 +15,9 @@ interface UserSettingsDialogProps {
 }
 
 /**
- * Geräteweite Einstellungen (Theme, Sprache, Terminal, Debug) - verfügbar schon auf dem
- * Login-Screen. Rendert den USER_SETTINGS_SECTIONS-Baum ueber die generische SettingsRenderer.
+ * Geräteweite Einstellungen (Theme, Sprache, Terminal, Debug, Updates) - verfügbar schon auf dem
+ * Login-Screen. Rendert den USER_SETTINGS_SECTIONS-Baum ueber die generische SettingsRenderer
+ * und haengt den speziellen, ausklappbaren Bereich "Updates" an.
  */
 export function UserSettingsDialog({ open, onClose }: UserSettingsDialogProps) {
   const { t } = useTranslation();
@@ -29,11 +31,10 @@ export function UserSettingsDialog({ open, onClose }: UserSettingsDialogProps) {
         <SettingsRenderer
           sections={USER_SETTINGS_SECTIONS}
           values={user as unknown as Record<string, SettingValue>}
-          onChange={(key, value) =>
-            setUser({ [key]: value } as Partial<UserSettingsValues>)
-          }
+          onChange={(key, value) => setUser({ [key]: value } as Partial<UserSettingsValues>)}
           t={t}
         />
+        <UpdatesSection active={open} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('action.close')}</Button>

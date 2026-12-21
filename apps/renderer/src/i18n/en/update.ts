@@ -9,4 +9,7 @@ export const update: Record<string, string> = {
   'update.readyToInstall': 'Version {version} is ready. The app will restart to install it.',
   'update.restartAndInstall': 'Restart & install',
   'update.failed': 'The update could not be downloaded. Please get it from the release page.',
+  'update.check.button': 'Check for updates',
+  'update.check.upToDate': 'You are up to date.',
+  'update.check.error': 'Could not check for updates. Please check your internet connection.',
 };

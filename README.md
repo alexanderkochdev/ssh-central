@@ -63,10 +63,11 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
 - **Automatische Updates** — die App prüft beim Start nicht-blockierend auf neue GitHub-Releases,
   lädt das Update auf Wunsch direkt in der App herunter (Windows-Installation & Linux-AppImage)
   und installiert es mit einem Neustart. Bei `.deb`-Installationen führt der Weg bewusst zum
-  Paketmanager bzw. zur Release-Seite. In den Einstellungen zeigt die App die installierte Version
-  und erlaubt den Update-Kanal **Stable** (Standard) oder **Develop** (Vorabversionen mit
-  Warnhinweis; beim Wechsel wird sofort einmalig auf ein Update im neuen Kanal geprüft).
-  Details: [docs/releases.md](docs/releases.md).
+  Paketmanager bzw. zur Release-Seite. In den Benutzer-Einstellungen (Bereich "Updates", auch
+  vor dem Entsperren des Vaults erreichbar) zeigt die App die installierte Version, erlaubt den
+  Update-Kanal **Stable** (Standard) oder **Develop** (Vorabversionen mit Warnhinweis; beim Wechsel
+  wird sofort einmalig auf ein Update im neuen Kanal geprüft) und bietet einen manuellen Button
+  **Nach Updates suchen**. Details: [docs/releases.md](docs/releases.md).
 - **Schema-getriebenes Settings-System** — `UserSettings` (geräteweit) + `VaultSettings`
   (pro `.kdbx`, portabel), rendern über generische UI-Bausteine. Das wiederverwendbare
   Muster (Definition, UI-Contract, Sanitizer): [docs/settings-schema-concept.md](docs/settings-schema-concept.md).

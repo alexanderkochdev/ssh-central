@@ -15,7 +15,6 @@ import { VaultView } from '../vault/VaultView.js';
 import { ChangePasswordDialog } from '../vault/ChangePasswordDialog.js';
 import { UserSettingsDialog } from '../settings/UserSettingsDialog.js';
 import { VaultSettingsDialog } from '../settings/VaultSettingsDialog.js';
-import { AppSettingsDialog } from '../../components/settings/AppSettingsDialog.js';
 import { PluginsDialog } from '../plugins/PluginsDialog.js';
 import { PluginPanel } from '../plugins/PluginPanel.js';
 import { PluginDialogHost } from '../plugins/PluginDialogHost.js';
@@ -41,7 +40,6 @@ export function Workspace() {
   const openPalette = usePaletteStore((s) => s.openPalette);
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
-  const [appSettingsOpen, setAppSettingsOpen] = useState(false);
   const [userSettingsOpen, setUserSettingsOpen] = useState(false);
   const [vaultSettingsOpen, setVaultSettingsOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
@@ -114,14 +112,6 @@ export function Workspace() {
         <MenuItem
           onClick={() => {
             setMenuAnchor(null);
-            setAppSettingsOpen(true);
-          }}
-        >
-          {t('settings.title')}
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setMenuAnchor(null);
             setUserSettingsOpen(true);
           }}
         >
@@ -157,7 +147,6 @@ export function Workspace() {
 
       {showSystemBar && <SystemBar />}
 
-      <AppSettingsDialog open={appSettingsOpen} onClose={() => setAppSettingsOpen(false)} />
       <UserSettingsDialog open={userSettingsOpen} onClose={() => setUserSettingsOpen(false)} />
       <VaultSettingsDialog open={vaultSettingsOpen} onClose={() => setVaultSettingsOpen(false)} />
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />

@@ -56,4 +56,14 @@ describe('VaultGate (Login-Flow)', () => {
 
     await screen.findByText('falsches Passwort');
   });
+
+  it('hat keinen Info-Button fuer ein separates Einstellungsfenster mehr', async () => {
+    mockApi();
+    render(<VaultGate />);
+    await screen.findByLabelText(/passwort|password/i);
+
+    // Das fruehere Fenster "Einstellungen" ist entfernt; nur die Benutzer-Einstellungen bleiben.
+    expect(screen.queryByRole('button', { name: 'Einstellungen' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Benutzer-Einstellungen' })).toHaveLength(1);
+  });
 });

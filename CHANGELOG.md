@@ -64,6 +64,16 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Changed
 
+- **Update-Einstellungen wandern in die Benutzer-Einstellungen** (#15):
+  - Installierte Version und Update-Kanal (Stable/Develop inkl. Develop-Warnung) liegen jetzt im
+    ausklappbaren Bereich "Updates" der geräteweiten `UserSettingsDialog` und sind damit auch vor
+    dem Entsperren des Vaults erreichbar. Die Window-übergreifende Logik bleibt unverändert
+    (`useUpdateChannelSettings`, `useInstalledVersion`, `app-settings.ts`).
+  - Neuer Button "Nach Updates suchen" im Bereich "Updates": prüft manuell im aktuellen Kanal
+    (während der Prüfung gesperrt, keine parallelen Prüfungen) und zeigt Update verfügbar
+    (`UpdateDialog`), "Du bist auf dem neuesten Stand" oder eine verständliche Fehlermeldung.
+  - Das separate Einstellungsfenster `AppSettingsDialog` samt Info-Button (i) auf dem Login-Screen
+    und Menüeintrag im Hauptfenster ist entfernt (keine toten Verweise).
 - **Develop-Builds folgen dem Develop-Kanal und sind immer neuer als Stable** (#13):
   - CI berechnet die Develop-Version als nächste Patch-Version der Basis plus `-dev.<run>`
     (`1.6.0` -> `1.6.1-dev.80`, `scripts/develop-version.mjs`), damit sie semantisch neuer ist

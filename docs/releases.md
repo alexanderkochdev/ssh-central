@@ -216,10 +216,10 @@ zusätzlichen Secrets.
 ### Kanal in der App wählen
 
 Die Kanal-Umschaltung in der App (Einstellung "Update-Kanal: Stable / Develop") ist im
-Einstellungsfenster "Einstellungen" umgesetzt (siehe Abschnitt "Update-Kanal in der App
-(Stable/Develop)" unten; gemeinsamer Vertrag mit der CI: Kanalname `dev`). Bei `'dev'` setzt die
-App `autoUpdater.channel = 'dev'` und liest damit `dev.yml` / `dev-linux.yml` aus dem neuesten
-Pre-Release; Stable bleibt der Default.
+ausklappbaren Bereich "Updates" der Benutzer-Einstellungen umgesetzt (siehe Abschnitt
+"Update-Kanal in der App (Stable/Develop)" unten; gemeinsamer Vertrag mit der CI: Kanalname
+`dev`). Bei `'dev'` setzt die App `autoUpdater.channel = 'dev'` und liest damit `dev.yml` /
+`dev-linux.yml` aus dem neuesten Pre-Release; Stable bleibt der Default.
 
 ### Workflow lokal prüfen
 
@@ -258,8 +258,9 @@ Ablauf im Hauptfenster:
 
 ### Update-Kanal in der App (Stable/Develop)
 
-Im Einstellungsfenster "Einstellungen" (`AppSettingsDialog`, erreichbar aus dem Hauptfenster und
-vom Login-Screen) zeigt die App die installierte Version (aus `app.getVersion()` via IPC-Kanal
+Im ausklappbaren Bereich "Updates" der Benutzer-Einstellungen (`UserSettingsDialog`, erreichbar
+aus dem Hauptfenster und schon vor dem Entsperren des Vaults vom Login-Screen) zeigt die App die
+installierte Version (aus `app.getVersion()` via IPC-Kanal
 `app:version`) und erlaubt die Wahl des Update-Kanals. Die Einstellung `updateChannel` liegt
 geräteweit in `UserSettings`. Ist kein Kanal gespeichert, folgt der effektive Kanal der
 installierten Version: Ein Dev-Build (`-dev.<n>`) nutzt `dev`, sonst `stable`. Ein explizit
