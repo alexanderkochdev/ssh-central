@@ -156,10 +156,12 @@ sondern für electron-updater sichtbar sind.
    nacheinander **dasselbe** Pre-Release fort (statt es parallel anzulegen).
 3. Version setzen (nur im Runner, **kein** Commit): `<version aus package.json>-dev.<GITHUB_RUN_NUMBER>`
    in `package.json` und `apps/desktop/package.json`.
-4. `electron-builder --publish always -c.publish.channel=dev -c.publish.releaseType=prerelease`
-   baut und lädt hoch.
-5. `gh release edit` setzt Titel `Develop <version>` und Notes mit Commit-SHA + Link zum Commit
-   (`<server>/<repo>/commit/<sha>`) und stellt `prerelease: true` sicher.
+4. Die Version erhält den expliziten Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`. Der Workflow legt
+   diesen Tag auf `GITHUB_SHA` gezielt als Pre-Release an; wenn er durch den ersten
+   Matrix-Job bereits existiert, werden Titel und Notes aktualisiert.
+5. `electron-builder --publish always -c.publish.channel=dev -c.publish.releaseType=prerelease`
+   findet das Pre-Release über den aus der Paketversion abgeleiteten Tag
+   `v<version>-dev.<run>` und lädt die Assets dorthin hoch.
 6. Der Linux-Job räumt danach alte Develop-Pre-Releases auf (siehe unten).
 
 ### Versionsschema

@@ -219,16 +219,31 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          TAG="v${DEVELOP_VERSION}"
+          NOTES="Develop build from commit ${GITHUB_SHA} (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})."
+
+          # Electron-builder otherwise derives/creates the release tag implicitly. Creating
+          # the pre-release explicitly first makes the tag, commit target and release metadata
+          # deterministic and avoids GitHub rejecting a missing or unresolved tag.
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" \
+              --title "Develop ${DEVELOP_VERSION}" \
+              --notes "${NOTES}" \
+              --prerelease
+          else
+            gh release create "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --title "Develop ${DEVELOP_VERSION}" \
+              --notes "${NOTES}" \
+              --prerelease
+          fi
+
           pnpm --filter @ssh-central/desktop exec electron-builder \
             --config electron-builder.yml \
             --publish always \
             -c.publish.channel=dev \
             -c.publish.releaseType=prerelease
-          NOTES="Develop build from commit ${GITHUB_SHA} (${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})."
-          gh release edit "v${DEVELOP_VERSION}" \
-            --title "Develop ${DEVELOP_VERSION}" \
-            --notes "${NOTES}" \
-            --prerelease
 
       # Aufraeumen: von den Develop-Pre-Releases bleiben nur die 5 neuesten stehen, aeltere
       # werden inklusive Tag geloescht (`--cleanup-tag`). Doppelte Absicherung gegen
