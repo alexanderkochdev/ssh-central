@@ -206,3 +206,18 @@ Die konkrete Umsetzung in SSH Central (dieses Muster, angewendet):
 - Dialoge: `apps/renderer/src/features/settings/`
 - Sanitizer/Vertrag im Main: `apps/desktop/src/main/services/settings-provider.ts`
 - Reaktiver Mirror: `apps/renderer/src/store/settings-store.ts`
+- Allgemeines Einstellungsfenster: `apps/renderer/src/components/settings/AppSettingsDialog.tsx`
+  (installierte Version + Update-Kanal), reine Logik in `app-settings.ts`.
+
+### Anwendungsfall: `updateChannel` (Update-Kanal Stable/Develop)
+
+- Setting `updateChannel: 'stable' | 'dev'` (Default `'stable'`) in `UserSettings`
+  (geräteweit), nicht in `VaultSettings`.
+- Definition: `type: 'select'` mit den Optionen `stable`/`dev`; `validate` akzeptiert nur diese
+  beiden Werte. Der Sanitizer fällt bei ungültigen oder fehlenden Werten auf den Schema-Default
+  (`'stable'`) zurück.
+- Wirkung im Main-Process: `updateChannel` steuert `channel`/`allowPrerelease` von
+  electron-updater (`'dev'` -> Kanal `dev`, Pre-Releases erlaubt; `'stable'` -> Kanal `latest`,
+  Pre-Releases ignoriert; `allowDowngrade` bleibt immer `false`) sowie den GitHub-Release-Check.
+  Ein Kanalwechsel wird augenblicklich angewandt und löst einmalig `update:checkNow` aus.
+- Details zum Update-Fluss: [`releases.md`](releases.md).

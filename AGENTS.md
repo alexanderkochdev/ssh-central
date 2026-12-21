@@ -163,6 +163,13 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   - Packaging-Voraussetzung: `publish: github` in `electron-builder.yml` (erzeugt `app-update.yml`
     in der Installation und `latest*.yml` + `*.blockmap` als Release-Assets). Artifact-Namen sind
     bewusst leerzeichenfrei, sonst weicht der GitHub-Asset-Name von `latest.yml` ab (404).
+  - **Update-Kanal** (`updateChannel: 'stable' | 'dev'`, UserSetting, Default `'stable'`):
+    `updaterChannelConfig`/`applyUpdateChannel` setzen `channel` (`latest`/`dev`),
+    `allowPrerelease` (`false`/`true`) und `allowDowngrade = false`; der `ReleaseChecker` filtert
+    Pre-Releases bei `'stable'` und beruecksichtigt `-dev.<n>`-Pre-Releases bei `'dev'`.
+    `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt. IPC `update:checkNow` loest nach
+    einem Kanalwechsel einmalig einen Check im neuen Kanal aus; `app:version` liefert
+    `app.getVersion()` an den Renderer.
   - Release-/CI-Ablauf vollstaendig dokumentiert in `docs/releases.md`.
 - **Einstellungen** sind schema-getrieben (`packages/ipc-contracts/src/setting-definitions.ts`):
   - `UserSettings` -> `%APPDATA%/@ssh-local/user-settings.json` (geräteweit; Theme/Sprache sind schon
@@ -172,7 +179,10 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
     atomar + validiert). Der Renderer haelt nur einen reaktiven IPC-Mirror
     (`store/settings-store.ts`, Namespaces `user`/`vault`, kein localStorage mehr).
   - UI: atomare `SettingComponent`/`SettingSectionComponent`/`SettingsRenderer`
-    (`apps/renderer/src/components/settings/`), Dialoge `UserSettingsDialog`/`VaultSettingsDialog`.
+    (`apps/renderer/src/components/settings/`), Dialoge `UserSettingsDialog`/`VaultSettingsDialog`
+    sowie das allgemeine Fenster `AppSettingsDialog` (`AppSettingsDialog.tsx`, reine Logik in
+    `app-settings.ts`: installierte Version + Update-Kanal, erreichbar im Hauptfenster
+    `Workspace.tsx` und auf dem Login-Screen `VaultGate.tsx`).
   - Wirkung im Main (Auto-Lock, SFTP-Parallelitaet) wird beim Setzen/Unlock angewandt.
   - Das generische Muster dahinter (Definition, UI-Contract, Sanitizer, Type-Mapping) ist
     framework-agnostisch beschrieben in `docs/settings-schema-concept.md`.
