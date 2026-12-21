@@ -20,6 +20,17 @@ export const settings: Record<string, string> = {
   'settings.showDebug': 'Debug-Anzeige während des Ladens',
   'settings.user.title': 'Benutzer-Einstellungen',
   'settings.vault.title': 'Vault-Einstellungen',
+  'settings.section.version': 'Version',
+  'settings.version.installed': 'Installierte Version',
+  'settings.version.unknown': 'Unbekannt',
+  'settings.section.updates': 'Updates',
+  'settings.updateChannel': 'Update-Kanal',
+  'settings.updateChannel.description': 'Kanal, aus dem Updates geladen werden.',
+  'settings.updateChannel.stable': 'Stable',
+  'settings.updateChannel.dev': 'Develop',
+  'settings.updateChannel.invalid': 'Ungültiger Update-Kanal',
+  'settings.updateChannel.warning':
+    'Develop-Versionen sind Vorabversionen und können instabil sein. Ein Wechsel zurück zu Stable installiert erst die nächste stabile Version.',
   'settings.section.appearance': 'Darstellung',
   'settings.section.appearance.description': 'Sprache und Darstellung der Oberfläche.',
   'settings.section.debug': 'Debug',
@@ -36,10 +47,8 @@ export const settings: Record<string, string> = {
   'settings.clipboardClearSeconds.description':
     'Sekunden, nach denen ein kopiertes Vault-Passwort automatisch aus der Zwischenablage gelöscht wird (0 = nie).',
   'settings.sftpConcurrency.description': 'Anzahl paralleler SFTP-Transfers (1–16).',
-  'settings.maxUploadSpeed.description':
-    'Obergrenze für alle Uploads zusammen in MB/s (0 = unbegrenzt).',
-  'settings.maxDownloadSpeed.description':
-    'Obergrenze für alle Downloads zusammen in MB/s (0 = unbegrenzt).',
+  'settings.maxUploadSpeed.description': 'Obergrenze für alle Uploads zusammen in MB/s (0 = unbegrenzt).',
+  'settings.maxDownloadSpeed.description': 'Obergrenze für alle Downloads zusammen in MB/s (0 = unbegrenzt).',
   'settings.defaultOpener.description': 'Standardprogramm zum Öffnen von Dateien.',
   'settings.language.de': 'Deutsch',
   'settings.language.en': 'Englisch',

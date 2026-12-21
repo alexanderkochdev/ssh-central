@@ -13,11 +13,13 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import AddIcon from '@mui/icons-material/Add';
 import SettingsIcon from '@mui/icons-material/Settings';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { useVaultStore } from '../../store/vault-store.js';
 import { useSettingsStore } from '../../store/settings-store.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { MIN_MASTER_PASSWORD_LENGTH, type VaultMeta } from '@ssh-central/ipc-contracts';
 import { UserSettingsDialog } from '../settings/UserSettingsDialog.js';
+import { AppSettingsDialog } from '../../components/settings/AppSettingsDialog.js';
 import { SystemBar } from '../../components/SystemBar.js';
 
 /** Login-Screen: Datenbank wechseln, neue erstellen, entsperren. */
@@ -35,6 +37,7 @@ export function VaultGate() {
   const [newPassword, setNewPassword] = useState('');
   const [newConfirm, setNewConfirm] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appSettingsOpen, setAppSettingsOpen] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -126,6 +129,16 @@ export function VaultGate() {
               sx={{ position: 'absolute', top: 0, right: 0 }}
             >
               <SettingsIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          {/* Allgemeine Einstellungen (Version + Update-Kanal) ebenfalls ohne Unlock erreichbar. */}
+          <Tooltip title={t('settings.title')}>
+            <IconButton
+              size="small"
+              onClick={() => setAppSettingsOpen(true)}
+              sx={{ position: 'absolute', top: 0, right: 32 }}
+            >
+              <InfoOutlinedIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         </Box>
@@ -222,6 +235,7 @@ export function VaultGate() {
       </Dialog>
 
         <UserSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+        <AppSettingsDialog open={appSettingsOpen} onClose={() => setAppSettingsOpen(false)} />
       </Box>
       {showSystemBar && <SystemBar />}
     </Box>
