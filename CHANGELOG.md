@@ -24,6 +24,22 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   - Doku: `docs/releases.md` Abschnitt "Develop-Kanal" (Ablauf, Versionsschema, Kanal-Dateien,
     Aufräumen, Kanalwahl in der App, Hinweis auf das App-Issue), `AGENTS.md` (Git-Workflow).
     Regressionstests in `apps/desktop/tests/packaging-config.test.ts`.
+- **Einstellungsfenster "Einstellungen" mit installierter Version und Update-Kanal** (#10):
+  - Neues, drittes Einstellungsfenster `AppSettingsDialog` (neben `UserSettingsDialog` und
+    `VaultSettingsDialog`), erreichbar im Hauptfenster und auf dem Login-Screen. Zeigt die
+    installierte Version aus dem Main-Process (`app:version`, `app.getVersion()`,
+    schreibgeschützt) und erlaubt die Wahl des Update-Kanals **Stable** (Standard) oder
+    **Develop**. Bei "Develop" erscheint eine gelbe Warnung (Vorabversionen, kein automatisches
+    Downgrade beim Rückwechsel zu Stable). Texte in DE und EN.
+  - Neues geräteweites Setting `updateChannel: 'stable' | 'dev'` (Default `'stable'`) im
+    schema-getriebenen `UserSettings`-System inkl. Validierung und Sanitizer-Fallback auf
+    `'stable'` bei ungültigen Werten.
+  - Updater und Release-Checker beachten den Kanal: `'dev'` setzt electron-updater auf Kanal
+    `dev` mit `allowPrerelease = true` und berücksichtigt `-dev.<n>`-Pre-Releases; `'stable'`
+    nutzt Kanal `latest` ohne Pre-Releases; `allowDowngrade` bleibt immer `false`.
+    `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt. Nach dem Speichern mit geändertem
+    Kanal löst `update:checkNow` einmalig einen Check im neuen Kanal aus, Ergebnis wie beim
+    Start-Check über den `UpdateDialog`.
 - **SSH-Keys wie Passwörter bearbeiten und kopieren** (#7):
   - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyCopyPrivate`
     in `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyCopyPrivateRequest`, `SshKeyResult`).

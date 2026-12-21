@@ -3,7 +3,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KdbxVault } from '@ssh-central/vault';
-import { USER_SETTINGS_DEFAULTS, VAULT_SETTINGS_DEFAULTS } from '@ssh-central/ipc-contracts';
+import {
+  USER_SETTINGS_DEFAULTS,
+  USER_SETTINGS_DEFINITIONS,
+  VAULT_SETTINGS_DEFAULTS,
+  sanitizeSettings,
+  type SettingDefinition,
+} from '@ssh-central/ipc-contracts';
 import { UserSettings } from '../src/main/services/user-settings.js';
 import { VaultSettings } from '../src/main/services/vault-settings.js';
 import { KdbxVaultSettingsStorage } from '../src/main/services/kdbx-vault-settings-storage.js';
@@ -54,6 +60,66 @@ describe('UserSettings (geräteweit, %APPDATA%/@ssh-local)', () => {
     const settings = new UserSettings(dir);
     await settings.load();
     expect(settings.get()).toEqual(USER_SETTINGS_DEFAULTS);
+  });
+
+  it('updateChannel: Default stable, round-trip dev', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-user-'));
+    const settings = new UserSettings(dir);
+    await settings.load();
+    expect(settings.get().updateChannel).toBe('stable');
+
+    await settings.update({ updateChannel: 'dev' });
+    expect(settings.get().updateChannel).toBe('dev');
+
+    const reloaded = new UserSettings(dir);
+    await reloaded.load();
+    expect(reloaded.get().updateChannel).toBe('dev');
+  });
+
+  it('updateChannel: ungueltige Werte fallen auf stable zurueck', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-user-'));
+    const settings = new UserSettings(dir);
+    await settings.load();
+    await settings.update({ updateChannel: 'dev' });
+    await settings.update({ updateChannel: 'nightly' as never });
+    expect(settings.get().updateChannel).toBe('stable');
+  });
+
+  it('Sanitizer: updateChannel gueltig, ungueltig und fehlend', () => {
+    const defaults = USER_SETTINGS_DEFAULTS as unknown as Record<string, unknown>;
+    expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, defaults, { updateChannel: 'dev' }).updateChannel).toBe('dev');
+    expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, defaults, { updateChannel: 'stable' }).updateChannel).toBe(
+      'stable',
+    );
+    expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, defaults, { updateChannel: 'bogus' }).updateChannel).toBe(
+      'stable',
+    );
+
+    // Fehlender Wert behaelt den bisherigen (gueltigen) Stand.
+    const base: Record<string, unknown> = { ...defaults, updateChannel: 'dev' };
+    expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, base, {}).updateChannel).toBe('dev');
+    // Ungueltiger Wert faellt auch aus dev auf stable zurueck (fallbackToDefault).
+    expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, base, { updateChannel: 123 }).updateChannel).toBe('stable');
+  });
+
+  it('Sanitizer: ungueltiger Wert anderer Settings behaelt den bisherigen Stand', () => {
+    const definitions: SettingDefinition[] = [
+      {
+        key: 'mode',
+        type: 'select',
+        label: 'settings.updateChannel',
+        default: 'a',
+        options: [
+          { value: 'a', label: 'settings.updateChannel.stable' },
+          { value: 'b', label: 'settings.updateChannel.dev' },
+        ],
+        validate: (value) => (value === 'a' || value === 'b' ? null : 'settings.updateChannel.invalid'),
+      },
+    ];
+    const base: Record<string, unknown> = { mode: 'b', other: 'bleibt' };
+    const result = sanitizeSettings(definitions, base, { mode: 'ungueltig' });
+    expect(result.mode).toBe('b');
+    expect(result.other).toBe('bleibt');
   });
 });
 

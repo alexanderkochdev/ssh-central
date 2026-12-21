@@ -209,11 +209,11 @@ zusätzlichen Secrets.
 
 ### Kanal in der App wählen
 
-Die Kanal-Umschaltung in der App (Einstellung "Update-Kanal: Stable / Develop") ist ein
-**separates Issue** (App-Issue zu #9; gemeinsamer Vertrag: Kanalname `dev`). Technisch setzt die
-App dann `autoUpdater.channel = 'dev'` und liest damit `dev.yml` / `dev-linux.yml` aus dem
-neuesten Pre-Release; Stable bleibt der Default. Bis dahin existiert der Kanal nur in der CI —
-die Pre-Releases lassen sich über die GitHub-Releases-Seite manuell installieren.
+Die Kanal-Umschaltung in der App (Einstellung "Update-Kanal: Stable / Develop") ist im
+Einstellungsfenster "Einstellungen" umgesetzt (siehe Abschnitt "Update-Kanal in der App
+(Stable/Develop)" unten; gemeinsamer Vertrag mit der CI: Kanalname `dev`). Bei `'dev'` setzt die
+App `autoUpdater.channel = 'dev'` und liest damit `dev.yml` / `dev-linux.yml` aus dem neuesten
+Pre-Release; Stable bleibt der Default.
 
 ### Workflow lokal prüfen
 
@@ -249,6 +249,30 @@ Ablauf im Hauptfenster:
    (Fortschrittsbalken aus `update:state`), danach **"Neu starten & installieren"**.
    Vor dem Neustart schließt der Main-Process alle Sessions und sperrt den Tresor.
 4. `canAutoUpdate === false` → Button **"Zum Release"** öffnet die Release-Seite im Browser.
+
+### Update-Kanal in der App (Stable/Develop)
+
+Im Einstellungsfenster "Einstellungen" (`AppSettingsDialog`, erreichbar aus dem Hauptfenster und
+vom Login-Screen) zeigt die App die installierte Version (aus `app.getVersion()` via IPC-Kanal
+`app:version`) und erlaubt die Wahl des Update-Kanals. Die Einstellung `updateChannel` liegt
+geräteweit in `UserSettings` (Default `'stable'`).
+
+| Kanal | electron-updater | Release-Checker | Update-Metadaten |
+|-------|------------------|-----------------|------------------|
+| Stable (`stable`) | `channel = 'latest'`, `allowPrerelease = false` | ignoriert Pre-Releases (`/releases/latest`) | `latest.yml`, `latest-linux.yml` |
+| Develop (`dev`) | `channel = 'dev'`, `allowPrerelease = true` | berücksichtigt Pre-Releases mit Suffix `-dev.<n>` | `dev.yml`, `dev-linux.yml` |
+
+- Develop-Builds werden als GitHub-**Pre-Release** mit Version `X.Y.Z-dev.<n>` veröffentlicht.
+  `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt (`1.4.0-dev.12` < `1.4.0-dev.13` <
+  `1.4.0`; `1.4.0-dev.5` > `1.3.9`).
+- `allowDowngrade` bleibt immer `false`: Beim Wechsel von Develop zurück zu Stable wird **kein**
+  automatisches Downgrade installiert — es kommt erst die nächste stabile Version. Das Fenster
+  weist bei der Auswahl "Develop" darauf hin.
+- Nach dem Speichern mit geändertem Kanal wird einmalig sofort ein Update-Check im neuen Kanal
+  ausgelöst (`update:checkNow`); das Ergebnis erscheint wie beim Start-Check im `UpdateDialog`.
+  Ohne Kanaländerung passiert kein Check.
+- Unverändert: kein stiller Hintergrund-Download (`autoDownload = false`), Fehler (offline/API)
+  werden still ignoriert.
 
 ### Wo funktioniert das Selbst-Update?
 

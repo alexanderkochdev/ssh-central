@@ -58,8 +58,13 @@ export const IpcChannels = {
   clipboardWrite: 'clipboard:write',
   clipboardRead: 'clipboard:read',
 
+  // App-Informationen (installierte Version aus dem Main-Process)
+  appVersion: 'app:version',
+
   // GitHub-Update-Check (nicht-blockierend beim App-Start)
   updateCheck: 'update:check',
+  // Einmaliger Update-Check nach einer Kanal-Aenderung (gleiches Ergebnis wie update:check)
+  updateCheckNow: 'update:checkNow',
   updateOpen: 'update:open',
   // In-App-Update (electron-updater): Download anstossen, installieren, Fortschritt
   updateDownload: 'update:download',

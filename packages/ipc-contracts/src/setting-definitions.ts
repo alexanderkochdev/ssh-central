@@ -11,6 +11,8 @@
  * `SettingsRenderer`-Komponente rendert.
  */
 
+import type { UpdateChannel } from './update.js';
+
 export type SettingValue = string | number | boolean | string[];
 
 export type SettingType =
@@ -46,6 +48,11 @@ export interface SettingDefinition {
   step?: number;
   /** Liefert eine Fehlermeldung (i18n-Key) oder null, wenn der Wert gueltig ist. */
   validate?: (value: SettingValue) => string | null;
+  /**
+   * Bei ungueltigem Wert auf `default` zurueckfallen statt den bisherigen Wert zu behalten.
+   * Standard: false (Sanitizer behaelt den bisherigen Wert).
+   */
+  fallbackToDefault?: boolean;
 }
 
 /** Abschnitt im Settings-Tree. Kann verschachtelte Abschnitte UND Settings enthalten. */
@@ -80,6 +87,8 @@ export interface UserSettingsValues {
   maxUploadSpeed: number;
   /** Obergrenze Download in MB/s (0 = unbegrenzt). */
   maxDownloadSpeed: number;
+  /** Update-Kanal (pro Gerät): stabile Releases oder Develop-Pre-Releases. */
+  updateChannel: UpdateChannel;
 }
 
 export const USER_SETTINGS_DEFAULTS: UserSettingsValues = {
@@ -93,6 +102,7 @@ export const USER_SETTINGS_DEFAULTS: UserSettingsValues = {
   defaultOpener: 'default',
   maxUploadSpeed: 0,
   maxDownloadSpeed: 0,
+  updateChannel: 'stable',
 };
 
 export const USER_SETTINGS_DEFINITIONS: SettingDefinition[] = [
@@ -189,6 +199,20 @@ export const USER_SETTINGS_DEFINITIONS: SettingDefinition[] = [
       { value: 'default', label: 'sftp.systemDefault' },
       { value: '__ask__', label: 'settings.alwaysAsk' },
     ],
+  },
+  {
+    key: 'updateChannel',
+    type: 'select',
+    label: 'settings.updateChannel',
+    description: 'settings.updateChannel.description',
+    default: USER_SETTINGS_DEFAULTS.updateChannel,
+    options: [
+      { value: 'stable', label: 'settings.updateChannel.stable' },
+      { value: 'dev', label: 'settings.updateChannel.dev' },
+    ],
+    validate: (value) => (value === 'stable' || value === 'dev' ? null : 'settings.updateChannel.invalid'),
+    // Ungueltige Kanaele fallen verbindlich auf den Standard 'stable' zurueck.
+    fallbackToDefault: true,
   },
 ];
 
@@ -309,7 +333,12 @@ export function sanitizeSettings(
     }
     const invalid = def.validate?.(value as SettingValue);
     if (invalid) {
-      continue; // ungueltiger Wert -> vorherigen/Default behalten
+      // Standard: ungueltiger Wert -> bisherigen Wert behalten. Nur ausdruecklich markierte
+      // Settings (fallbackToDefault, z.B. updateChannel) fallen auf ihren Default zurueck.
+      if (def.fallbackToDefault) {
+        result[def.key] = def.default;
+      }
+      continue;
     }
     result[def.key] = value;
   }

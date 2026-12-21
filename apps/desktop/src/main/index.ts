@@ -8,6 +8,7 @@ import {
   VAULT_SETTINGS_DEFAULTS,
   type SettingsChangedPayload,
   type SettingsScope,
+  type UpdateChannel,
   type UserSettingsValues,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
@@ -93,10 +94,17 @@ function applyVaultSettings(values: VaultSettingsValues): void {
   }
 }
 
-/** Wendet User-Settings an, die im Main wirken (SFTP-Parallelitaet + Bandbreiten-Limits). */
+/** Synchronisiert den Update-Kanal mit Updater und Release-Checker. */
+function applyUpdateChannel(channel: UpdateChannel): void {
+  autoUpdates.setChannel(channel);
+  releaseChecker.setChannel(channel);
+}
+
+/** Wendet User-Settings an, die im Main wirken (SFTP-Parallelitaet, Bandbreiten-Limits, Update-Kanal). */
 function applyUserSettings(values: UserSettingsValues): void {
   services.sftp?.setConcurrency(Math.max(1, Math.min(16, values.sftpConcurrency)));
   services.sftp?.setBandwidth(Math.max(0, values.maxUploadSpeed), Math.max(0, values.maxDownloadSpeed));
+  applyUpdateChannel(values.updateChannel);
 }
 
 /** Laedt die VaultSettings aus der gerade entsperrten .kdbx, wendet Wirkungen an und meldet den Stand an die UI. */
@@ -455,6 +463,9 @@ app.whenReady().then(async () => {
   // System-Ressourcen fuer die Statusleiste (CPU, RAM, GPU, Speicher).
   ipcMain.handle(IpcChannels.systemGetStats, () => collectSystemStats());
 
+  // Installierte App-Version kommt aus dem Main-Process (nicht aus dem Renderer-Build).
+  ipcMain.handle(IpcChannels.appVersion, () => app.getVersion());
+
   // Zwischenablage ueber Electron-Main: write/read funktionieren unabhaengig vom
   // Renderer-Fokus. Der Clipboard-Guard nutzt das, um kopierte Passwoerter zuverlaessig
   // nach der konfigurierten Zeit wieder aus der Zwischenablage zu entfernen.
@@ -468,7 +479,11 @@ app.whenReady().then(async () => {
   // GitHub-Update-Check (beim App-Start vom Renderer abgefragt, nicht-blockierend).
   // `canAutoUpdate` sagt der UI, ob sie das Update selbst laden darf oder auf die
   // Release-Seite verweisen muss (.deb / Dev-Modus).
-  ipcMain.handle(IpcChannels.updateCheck, () => releaseChecker.check(app.getVersion(), autoUpdates.isSupported()));
+  const checkForUpdate = (): ReturnType<ReleaseChecker['check']> =>
+    releaseChecker.check(app.getVersion(), autoUpdates.isSupported(), userSettings?.get().updateChannel ?? 'stable');
+  ipcMain.handle(IpcChannels.updateCheck, () => checkForUpdate());
+  // Einmaliger Check nach einer Kanal-Aenderung (gleiches Ergebnis wie update:check).
+  ipcMain.handle(IpcChannels.updateCheckNow, () => checkForUpdate());
   ipcMain.on(IpcChannels.updateOpen, (_event, url: string) => {
     if (typeof url === 'string' && /^https:\/\//.test(url)) {
       void shell.openExternal(url);
