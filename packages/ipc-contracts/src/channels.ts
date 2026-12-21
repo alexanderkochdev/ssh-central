@@ -20,7 +20,7 @@ export const IpcChannels = {
   vaultKeyGenerate: 'vault:keyGenerate',
   vaultKeyImport: 'vault:keyImport',
   vaultKeyUpdate: 'vault:keyUpdate',
-  vaultKeyGet: 'vault:keyGet',
+  vaultKeyCopyPrivate: 'vault:keyCopyPrivate',
   vaultEvent: 'vault:event',
 
   // Hosts (Metadata; Secrets liegen im Vault)

@@ -174,6 +174,7 @@ export class VaultService {
    * damit Hosts mit `keyRef` weiterhin auf denselben Eintrag zeigen.
    */
   async updateKey(request: SshKeyUpdateRequest): Promise<SshKeyResult> {
+    assertKeyUpdateRequest(request);
     const entry = this.vault.listEntries().find((candidate) => candidate.id === request.id);
     const existingKey = entry?.fields.keyData;
     if (!entry || !existingKey) {
@@ -203,8 +204,9 @@ export class VaultService {
     return this.toKeyResult(request.id, title, info);
   }
 
-  /** Liefert den privaten Key eines Eintrags - NUR fuer einen bestaetigten Copy-Vorgang. */
+  /** Liefert den privaten Key eines Eintrags - NUR fuer den Main-internen Copy-Vorgang. */
   getEntryPrivateKey(id: string): string | undefined {
+    assertEntryId(id);
     return this.vault.getSecret(id, 'keyData') || undefined;
   }
 
@@ -260,6 +262,52 @@ export class VaultService {
       comment: info.comment,
     };
   }
+}
+
+const MAX_ENTRY_ID_LENGTH = 200;
+const MAX_TITLE_LENGTH = 500;
+const MAX_NOTES_LENGTH = 20_000;
+const MAX_PRIVATE_KEY_LENGTH = 100_000;
+const MAX_PASSPHRASE_LENGTH = 4096;
+
+/** Prueft die Eintrags-ID aus einer IPC-Anfrage (String, nicht leer, begrenzte Laenge). */
+function assertEntryId(id: unknown): asserts id is string {
+  if (typeof id !== 'string' || id.trim().length === 0 || id.length > MAX_ENTRY_ID_LENGTH) {
+    throw new VaultError('Ungueltige Eintrags-ID.');
+  }
+}
+
+/** Prueft optionale String-Felder einer IPC-Anfrage (Typ + Laengenbegrenzung). */
+function assertOptionalString(value: unknown, field: string, maxLength: number): void {
+  if (value === undefined) {
+    return;
+  }
+  if (typeof value !== 'string' || value.length > maxLength) {
+    throw new VaultError(`Ungueltiges Feld: ${field}.`);
+  }
+}
+
+/** Prueft eine optionale Passphrase (String, null zum Entfernen, begrenzte Laenge). */
+function assertOptionalPassphrase(value: unknown): void {
+  if (value === undefined || value === null) {
+    return;
+  }
+  if (typeof value !== 'string' || value.length > MAX_PASSPHRASE_LENGTH) {
+    throw new VaultError('Ungueltige Passphrase.');
+  }
+}
+
+/** Validiert die komplette Update-Anfrage, bevor Secrets beruehrt werden. */
+function assertKeyUpdateRequest(request: unknown): asserts request is SshKeyUpdateRequest {
+  if (request === null || typeof request !== 'object') {
+    throw new VaultError('Ungueltige Anfrage.');
+  }
+  const candidate = request as Record<string, unknown>;
+  assertEntryId(candidate.id);
+  assertOptionalString(candidate.title, 'title', MAX_TITLE_LENGTH);
+  assertOptionalString(candidate.notes, 'notes', MAX_NOTES_LENGTH);
+  assertOptionalString(candidate.privateKey, 'privateKey', MAX_PRIVATE_KEY_LENGTH);
+  assertOptionalPassphrase(candidate.passphrase);
 }
 
 /** Cache-Schluessel fuer die Key-Analyse: Hash statt Klartext, damit keine Secrets dupliziert werden. */

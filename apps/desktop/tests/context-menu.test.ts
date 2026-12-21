@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
 
+const popup = vi.fn();
 vi.mock('electron', () => ({
   BrowserWindow: class {},
-  Menu: { buildFromTemplate: vi.fn() },
+  Menu: { buildFromTemplate: vi.fn(() => ({ popup })) },
 }));
 
-import { buildEditContextMenuTemplate } from '../src/main/context-menu.js';
+import { Menu } from 'electron';
+import { attachEditContextMenu, buildEditContextMenuTemplate } from '../src/main/context-menu.js';
 
 const flags = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
 
@@ -27,5 +30,21 @@ describe('buildEditContextMenuTemplate', () => {
 
   it('liefert ohne Eingabefeld und ohne Auswahl kein Menue', () => {
     expect(buildEditContextMenuTemplate({ isEditable: false, selectionText: '', editFlags: flags })).toEqual([]);
+  });
+});
+
+describe('attachEditContextMenu', () => {
+  it('registriert den Listener und entfernt ihn ueber die Abmelde-Funktion', () => {
+    const webContents = Object.assign(new EventEmitter(), { isDestroyed: () => false });
+    const win = { webContents } as never;
+
+    const detach = attachEditContextMenu(win);
+    expect(webContents.listenerCount('context-menu')).toBe(1);
+    webContents.emit('context-menu', {}, { isEditable: true, selectionText: '', editFlags: flags });
+    expect(Menu.buildFromTemplate).toHaveBeenCalled();
+    expect(popup).toHaveBeenCalled();
+
+    detach();
+    expect(webContents.listenerCount('context-menu')).toBe(0);
   });
 });

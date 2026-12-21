@@ -12,6 +12,10 @@ import type { PluginManager } from '../plugin/plugin-manager.js';
  * Registriert alle Ipc-Handler. `onLock` wird aufgerufen, sobald der Tresor gesperrt wird
  * (damit z.B. der Renderer den Sperr-Zustand sofort widerspiegeln kann).
  */
+export interface IpcOptions {
+  getClipboardClearSeconds?: () => number;
+}
+
 export function registerIpc(
   services: AppServices,
   send: Send,
@@ -19,8 +23,11 @@ export function registerIpc(
   onUnlock: () => void,
   plugins: PluginManager,
   pluginBroker: PluginDialogBroker,
+  options: IpcOptions = {},
 ): void {
-  registerVaultIpc(services, onLock, onUnlock);
+  registerVaultIpc(services, onLock, onUnlock, {
+    getClipboardClearSeconds: options.getClipboardClearSeconds,
+  });
   registerHostsIpc(services);
   registerSshIpc(services);
   registerSftpIpc(services);

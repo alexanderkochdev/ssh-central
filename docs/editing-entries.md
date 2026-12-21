@@ -8,8 +8,9 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 
 1. **Renderer ist sandboxed.** Der Renderer erhält nur `VaultEntrySummary` (Titel, Benutzername,
    Key-Typ, Fingerprint, Flags wie `hasKeyData`). Passwörter, Passphrasen und private Keys
-   verlassen den Main-Process nur über gezielte Einzelabfragen (`vault:entryGet`,
-   `vault:keyGet`) und nie für Liste oder Anzeige.
+   werden nie für Liste oder Anzeige an den Renderer gesendet. Passwörter laufen über eine
+   gezielte Einzelabfrage (`vault:entryGet`); private Keys verlassen den Main-Process
+   grundsätzlich nicht: `vault:keyCopyPrivate` kopiert sie im Main inklusive Clipboard-Guard.
 2. **Reine Logik ist exportiert und testbar.** Request-Aufbau, Formatierung und
    Validierungsergebnisse liegen in eigenen Modulen (`key-edit.ts`, `palette-utils.ts`,
    `packages/vault/src/keychain.ts`) und werden ohne React-/Electron-Harness getestet.
@@ -54,8 +55,8 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 ### Speichern und Abbrechen
 
 - Speichern ruft den typisierten IPC-Kanal auf und schließt den Dialog erst nach Erfolg.
-- Bei Erfolg wird die Liste neu geladen (`refresh()`) und eine Erfolgs-Notification
-  (`pushNotification`) angezeigt; bei Fehlern bleibt der Dialog offen und zeigt die Meldung.
+- Bei Erfolg wird die Liste neu geladen (`onSaved`/`refresh()`); bei Fehlern bleibt der
+  Dialog offen und zeigt die Meldung im Dialog an.
 - Abbrechen schließt den Dialog ohne Änderung; der Entwurfszustand wird verworfen.
 - Die Eintrags-ID bleibt über ein Update stabil. Referenzen anderer Einträge (z. B.
   `Host.keyRef`) zeigen weiter auf dieselbe ID und bleiben gültig.
@@ -67,8 +68,10 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
   Konsequenzen; `kind: 'privateKey'` wählt die passenden Texte.
 - **Keine Secrets** (öffentlicher Key, Fingerprint) werden ohne Bestätigung über
   `window.api.clipboard.write` kopiert und nicht automatisch geleert.
-- Das Secret selbst wird erst nach der Bestätigung über den Main-Process abgefragt
-  (`vault:entryGet` bzw. `vault:keyGet`), dann über den Clipboard-Guard kopiert.
+- Das Secret wird erst nach der Bestätigung über den Main-Process kopiert. Passwörter
+  werden dafür per `vault:entryGet` abgefragt und im Renderer über den Clipboard-Guard
+  kopiert; private Keys werden über `vault:keyCopyPrivate` direkt im Main in die
+  Zwischenablage geschrieben und dort bewacht (der Key verlässt den Main nie).
 
 ### Clipboard-Guard
 
@@ -76,7 +79,9 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
   nach dem Vault-Setting `clipboardClearSeconds` (Default 10 s, `0` = nie).
 - Das Leeren läuft über `clipboard:*` im Main-Process, damit es auch ohne Renderer-Fokus
   zuverlässig greift. Timer und Clipboard sind injizierbare Ports (testbar).
-- Neue Secret-Kopierwege nutzen ausschließlich den Clipboard-Guard, nie direkt
+- Secrets, die den Renderer nie verlassen sollen (private Keys), nutzt der Main-Guard
+  `apps/desktop/src/main/services/clipboard-guard.ts` mit derselben Frist.
+- Neue Secret-Kopierwege nutzen ausschließlich einen Clipboard-Guard, nie direkt
   `navigator.clipboard`.
 
 ### Validierung
@@ -104,20 +109,20 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 
 ## Aktionen je Eintragstyp
 
-| Aktion                            | Host                      | Passwort-Eintrag             | SSH-Key                                                                                  |
-| --------------------------------- | ------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
-| Anlegen                           | `HostFormDialog`          | `PasswordEntryDialog` (Neu)  | Generieren / Importieren (`KeyGenerateDialog`, `KeyImportDialog`)                        |
-| Liste mit Suche/Filter/Sortierung | Ja                        | Ja                           | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                                           |
-| Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)   | Ja (`KeyEditDialog`: Titel, Notizen, Passphrase, privater Key per Einfügen/Datei-Import) |
-| Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)             | Ja (mit Bestätigungsdialog)                                                              |
-| Kopieren ohne Bestätigung         | -                         | -                            | Öffentlicher Key                                                                         |
-| Kopieren mit Bestätigung          | -                         | Passwort                     | Privater Key                                                                             |
-| Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`) | Ja (`clipboardClearSeconds`)                                                             |
-| Secret-Abfrage im Main            | -                         | `vault:entryGet`             | `vault:keyGet`                                                                           |
-| Validierung im Main               | Host-Felder               | Pflichtfelder                | `validateSshKey` (OpenSSH/PEM, Passphrase)                                               |
-| Command-Palette-Aktion            | Verbinden / SFTP öffnen   | Passwort kopieren            | Öffentlichen Key kopieren                                                                |
-| Abgeleitete Felder                | -                         | -                            | Public Key, Fingerprint (nach Speichern neu, für Listen gecacht)                         |
-| Stabile Referenz                  | `Host.id` (`Host.keyRef`) | `VaultEntrySummary.id`       | `VaultEntrySummary.id` (Host-`keyRef` bleibt)                                            |
+| Aktion                            | Host                      | Passwort-Eintrag                  | SSH-Key                                                                                  |
+| --------------------------------- | ------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| Anlegen                           | `HostFormDialog`          | `PasswordEntryDialog` (Neu)       | Generieren / Importieren (`KeyGenerateDialog`, `KeyImportDialog`)                        |
+| Liste mit Suche/Filter/Sortierung | Ja                        | Ja                                | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                                           |
+| Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)        | Ja (`KeyEditDialog`: Titel, Notizen, Passphrase, privater Key per Einfügen/Datei-Import) |
+| Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)                  | Ja (mit Bestätigungsdialog)                                                              |
+| Kopieren ohne Bestätigung         | -                         | -                                 | Öffentlicher Key                                                                         |
+| Kopieren mit Bestätigung          | -                         | Passwort                          | Privater Key                                                                             |
+| Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`)      | Ja (`clipboardClearSeconds`)                                                             |
+| Secret-Kopieren im Main           | -                         | `vault:entryGet` + Renderer-Guard | `vault:keyCopyPrivate` (Main-Guard, Secret bleibt im Main)                               |
+| Validierung im Main               | Host-Felder               | Pflichtfelder                     | `validateSshKey` (OpenSSH/PEM, Passphrase)                                               |
+| Command-Palette-Aktion            | Verbinden / SFTP öffnen   | Passwort kopieren                 | Öffentlichen Key kopieren                                                                |
+| Abgeleitete Felder                | -                         | -                                 | Public Key, Fingerprint (nach Speichern neu, für Listen gecacht)                         |
+| Stabile Referenz                  | `Host.id` (`Host.keyRef`) | `VaultEntrySummary.id`            | `VaultEntrySummary.id` (Host-`keyRef` bleibt)                                            |
 
 ## Vorgabe für künftige Eintragstypen
 
@@ -136,13 +141,13 @@ Ein neuer Eintragstyp ist fertig, wenn er:
 
 ## Code map
 
-| Bereich                   | Datei                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Key-Update (Main + IPC)   | `apps/desktop/src/main/services/vault-service.ts`, `apps/desktop/src/main/ipc/vault.ipc.ts`                         |
-| Key-Validierung (pure)    | `packages/vault/src/keychain.ts` (`validateSshKey`, `importSshKey`)                                                 |
-| IPC-Verträge              | `packages/ipc-contracts/src/vault.ts`, `packages/ipc-contracts/src/channels.ts` (`vault:keyUpdate`, `vault:keyGet`) |
-| Key-Bearbeiten (Renderer) | `apps/renderer/src/features/vault/KeyEditDialog.tsx`, `apps/renderer/src/features/vault/key-edit.ts`                |
-| Bestätigungsdialog        | `apps/renderer/src/features/vault/CopyPasswordConfirmDialog.tsx`                                                    |
-| Clipboard-Guard           | `apps/renderer/src/lib/clipboard-guard.ts`                                                                          |
-| Einfügen-Kontextmenü      | `apps/desktop/src/main/context-menu.ts`                                                                             |
-| Command Palette           | `apps/renderer/src/features/command-palette/palette-utils.ts`                                                       |
+| Bereich                   | Datei                                                                                                                                    |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Key-Update (Main + IPC)   | `apps/desktop/src/main/services/vault-service.ts`, `apps/desktop/src/main/ipc/vault.ipc.ts`                                              |
+| Key-Validierung (pure)    | `packages/vault/src/keychain.ts` (`validateSshKey`, `importSshKey`)                                                                      |
+| IPC-Verträge              | `packages/ipc-contracts/src/vault.ts`, `packages/ipc-contracts/src/channels.ts` (`vault:keyUpdate`, `vault:keyCopyPrivate`)              |
+| Key-Bearbeiten (Renderer) | `apps/renderer/src/features/vault/KeyEditDialog.tsx`, `key-edit.ts`, `KeyPublicInfo.tsx`, `PrivateKeyEditor.tsx`, `PassphraseEditor.tsx` |
+| Bestätigungsdialog        | `apps/renderer/src/features/vault/CopyPasswordConfirmDialog.tsx`                                                                         |
+| Clipboard-Guard           | `apps/renderer/src/lib/clipboard-guard.ts`, `apps/desktop/src/main/services/clipboard-guard.ts`                                          |
+| Einfügen-Kontextmenü      | `apps/desktop/src/main/context-menu.ts`                                                                                                  |
+| Command Palette           | `apps/renderer/src/features/command-palette/palette-utils.ts`                                                                            |

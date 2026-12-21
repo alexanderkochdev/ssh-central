@@ -1,18 +1,17 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
-import Alert from '@mui/material/Alert';
-import Box from '@mui/material/Box';
 import type { VaultEntrySummary } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { buildKeyUpdateRequest } from './key-edit.js';
+import { KeyPublicInfo } from './KeyPublicInfo.js';
+import { PassphraseEditor } from './PassphraseEditor.js';
+import { PrivateKeyEditor } from './PrivateKeyEditor.js';
 
 interface KeyEditDialogProps {
   open: boolean;
@@ -28,7 +27,6 @@ interface KeyEditDialogProps {
  */
 export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogProps) {
   const { t } = useTranslation();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [privateKey, setPrivateKey] = useState('');
@@ -49,20 +47,6 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
     }
   }, [open, entry]);
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) {
-      return;
-    }
-    try {
-      setPrivateKey(await file.text());
-      setError(null);
-    } catch {
-      setError(t('vault.keyFileReadFailed'));
-    }
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!entry) {
@@ -71,15 +55,8 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
     setError(null);
     setIsSaving(true);
     try {
-      await window.api.vault.keys.update(
-        buildKeyUpdateRequest(entry, {
-          title,
-          notes,
-          privateKey,
-          newPassphrase,
-          isPassphraseRemoved,
-        }),
-      );
+      const input = { title, notes, privateKey, newPassphrase, isPassphraseRemoved };
+      await window.api.vault.keys.update(buildKeyUpdateRequest(entry, input));
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -109,68 +86,15 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
             minRows={2}
             fullWidth
           />
-          {entry?.publicKey && (
-            <TextField
-              label={t('vault.publicKey')}
-              value={entry.publicKey}
-              multiline
-              minRows={2}
-              fullWidth
-              slotProps={{ htmlInput: { readOnly: true } }}
-              sx={{ '& textarea, & input': { fontFamily: 'monospace' } }}
-            />
-          )}
-          {entry?.fingerprint && (
-            <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
-              {`${t('vault.fingerprint')}: ${entry.fingerprint}`}
-            </Typography>
-          )}
-          <TextField
-            label={t('vault.privateKeyKeep')}
-            placeholder={t('vault.privateKeyPlaceholder')}
-            value={privateKey}
-            onChange={(e) => setPrivateKey(e.target.value)}
-            multiline
-            minRows={4}
-            fullWidth
-            sx={{ '& textarea, & input': { fontFamily: 'monospace' } }}
+          <KeyPublicInfo publicKey={entry?.publicKey} fingerprint={entry?.fingerprint} />
+          <PrivateKeyEditor value={privateKey} isDisabled={isSaving} onChange={setPrivateKey} onError={setError} />
+          <PassphraseEditor
+            newPassphrase={newPassphrase}
+            hasPassphrase={Boolean(entry?.hasPassphrase)}
+            isPassphraseRemoved={isPassphraseRemoved}
+            onPassphraseChange={setNewPassphrase}
+            onRemoveChange={setIsPassphraseRemoved}
           />
-          <Box>
-            <Button variant="outlined" size="small" disabled={isSaving} onClick={() => fileInputRef.current?.click()}>
-              {t('vault.importKeyFile')}
-            </Button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              hidden
-              accept=".pem,.key,.txt"
-              onChange={(e) => void handleFileChange(e)}
-            />
-          </Box>
-          <TextField
-            label={t('vault.newPassphraseKeep')}
-            value={newPassphrase}
-            onChange={(e) => setNewPassphrase(e.target.value)}
-            type="password"
-            fullWidth
-            disabled={isPassphraseRemoved}
-          />
-          {entry?.hasPassphrase && (
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={isPassphraseRemoved}
-                  onChange={(e) => {
-                    setIsPassphraseRemoved(e.target.checked);
-                    if (e.target.checked) {
-                      setNewPassphrase('');
-                    }
-                  }}
-                />
-              }
-              label={t('vault.passphraseRemove')}
-            />
-          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t('action.cancel')}</Button>

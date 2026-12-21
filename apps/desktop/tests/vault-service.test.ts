@@ -261,4 +261,17 @@ describe('VaultService', () => {
     expect(service.getEntryPrivateKey(created.id)).toBe(info.privateKey);
     expect(service.getEntryPrivateKey('does-not-exist')).toBeUndefined();
   });
+
+  it('updateKey/getEntryPrivateKey lehnen ungueltige IPC-Eingaben ab', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+
+    await expect(service.updateKey(null as never)).rejects.toThrow(/Ungueltige Anfrage/);
+    await expect(service.updateKey({ id: 42 } as never)).rejects.toThrow(/Eintrags-ID/);
+    await expect(service.updateKey({ id: 'x'.repeat(201) } as never)).rejects.toThrow(/Eintrags-ID/);
+    await expect(service.updateKey({ id: 'k1', privateKey: 123 } as never)).rejects.toThrow(/Ungueltiges Feld/);
+    await expect(service.updateKey({ id: 'k1', passphrase: 123 } as never)).rejects.toThrow(/Passphrase/);
+    expect(() => service.getEntryPrivateKey('')).toThrow(/Eintrags-ID/);
+    expect(() => service.getEntryPrivateKey(null as never)).toThrow(/Eintrags-ID/);
+  });
 });

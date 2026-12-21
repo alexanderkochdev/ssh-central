@@ -157,19 +157,13 @@ export function VaultView() {
   }
 
   /**
-   * Kopiert den privaten Key eines Eintrags mit Clipboard-Guard.
+   * Kopiert den privaten Key eines Eintrags. Das Secret verlaesst den Main-Process nie:
+   * der Main kopiert inklusive Clipboard-Guard direkt in die Zwischenablage.
    * Wird erst nach der Sicherheits-Bestaetigung im CopyPasswordConfirmDialog aufgerufen.
    */
   async function performPrivateKeyCopy(entry: VaultEntrySummary) {
     try {
-      const privateKey = await window.api.vault.keys.get({ id: entry.id });
-      if (!privateKey) {
-        dispatch(
-          pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: t('vault.noPrivateKey') }),
-        );
-        return;
-      }
-      await clipboardGuard.copy(privateKey, clipboardClearSeconds * 1000);
+      await window.api.vault.keys.copyPrivate({ id: entry.id });
       const title =
         clipboardClearSeconds > 0
           ? t('clipboard.copied').replace('{seconds}', String(clipboardClearSeconds))

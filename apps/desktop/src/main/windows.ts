@@ -26,7 +26,8 @@ export function createMainWindow(): BrowserWindow {
   });
 
   win.once('ready-to-show', () => win.show());
-  attachEditContextMenu(win);
+  const detachEditContextMenu = attachEditContextMenu(win);
+  win.once('closed', detachEditContextMenu);
 
   // Diagnose: Ladefehler und Renderer-Console in electron-log festhalten.
   win.webContents.on('did-fail-load', (_event, code, desc, url, isMainFrame) => {

@@ -121,8 +121,11 @@ export interface SshKeyUpdateRequest {
   privateKey?: string;
 }
 
-/** Holt den privaten Key eines Eintrags - NUR fuer einen expliziten Copy-Vorgang (Clipboard-Guard). */
-export interface SshKeyGetRequest {
+/**
+ * Kopiert den privaten Key eines Eintrags in die Zwischenablage. Der Key-Text verlaesst den
+ * Main-Process nie; das Kopieren inklusive Clipboard-Guard laeuft vollstaendig im Main.
+ */
+export interface SshKeyCopyPrivateRequest {
   id: string;
 }
 

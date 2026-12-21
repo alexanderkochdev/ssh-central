@@ -2,7 +2,7 @@ import type { IpcChannels } from './channels.js';
 import type {
   GenerateSshKeyRequest,
   ImportSshKeyRequest,
-  SshKeyGetRequest,
+  SshKeyCopyPrivateRequest,
   SshKeyResult,
   SshKeyUpdateRequest,
   VaultChangeMasterPasswordRequest,
@@ -97,8 +97,8 @@ export interface SshCentralApi {
       import(request: ImportSshKeyRequest): Promise<SshKeyResult>;
       /** Editieren eines Key-Eintrags (Name, Notizen, Passphrase, privater Key). */
       update(request: SshKeyUpdateRequest): Promise<SshKeyResult>;
-      /** Holt den privaten Key fuer einen expliziten Copy-Vorgang (Clipboard-Guard). */
-      get(request: SshKeyGetRequest): Promise<string | undefined>;
+      /** Kopiert den privaten Key im Main-Process inklusive Clipboard-Guard (nie an den Renderer). */
+      copyPrivate(request: SshKeyCopyPrivateRequest): Promise<void>;
     };
   };
   hosts: {

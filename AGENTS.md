@@ -219,12 +219,15 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   Eintragstypen (Liste, Dialog, Speichern/Abbrechen, Kopieren mit/ohne Bestätigung,
   Clipboard-Guard, Validierung im Main, i18n, Command Palette) mit Aktionsmatrix je Typ:
   `docs/editing-entries.md`. Code map der Dateien aus Issue #7:
-  `apps/renderer/src/features/vault/KeyEditDialog.tsx` (Key-Dialog),
+  `apps/renderer/src/features/vault/KeyEditDialog.tsx` (Key-Dialog) mit ausgelagerten
+  Feldkomponenten `KeyPublicInfo.tsx`, `PrivateKeyEditor.tsx`, `PassphraseEditor.tsx`,
   `apps/renderer/src/features/vault/key-edit.ts` (Update-Request, pure),
   `apps/renderer/src/features/vault/CopyPasswordConfirmDialog.tsx`
   (`kind: 'password' | 'privateKey'`), `apps/desktop/src/main/context-menu.ts`
   (Einfügen-Kontextmenü), `packages/vault/src/keychain.ts` (`validateSshKey`),
-  `packages/ipc-contracts/src/vault.ts` + `channels.ts` (`vault:keyUpdate`, `vault:keyGet`),
+  `packages/ipc-contracts/src/vault.ts` + `channels.ts` (`vault:keyUpdate`,
+  `vault:keyCopyPrivate`), `apps/desktop/src/main/services/clipboard-guard.ts`
+  (Main-seitiger Clipboard-Guard für Secrets, die den Renderer nie verlassen),
   `apps/renderer/src/features/command-palette/palette-utils.ts` (Keys in der Palette).
 - **Ordner**: `src/` je Paket mit klarer Trennung (`src/main`, `src/preload` in Desktop).
 

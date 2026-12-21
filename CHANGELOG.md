@@ -9,8 +9,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 ### Added
 
 - **SSH-Keys wie Passwörter bearbeiten und kopieren** (#7):
-  - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyGet` in
-    `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyGetRequest`, `SshKeyResult`).
+  - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyCopyPrivate`
+    in `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyCopyPrivateRequest`, `SshKeyResult`).
     Änderbar sind Titel, Kommentar/Notizen, Passphrase (setzen/ändern/entfernen) und der
     private Key per Einfügen oder Datei-Import; öffentlicher Key und Fingerprint werden neu
     berechnet (und für Listen gecacht statt bei jedem Refresh neu entschlüsselt), die
@@ -19,8 +19,10 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
     validiert; Fehlermeldungen ohne Key-Inhalte.
   - **Key-Ansicht im Renderer**: `KeyEditDialog` mit read-only Public Key/Fingerprint,
     "Öffentlichen Key kopieren" ohne Bestätigung sowie "Privaten Key kopieren" mit
-    `CopyPasswordConfirmDialog` (`kind: 'privateKey'`) und Clipboard-Guard
-    (`clipboardClearSeconds`), Löschen mit Bestätigung.
+    `CopyPasswordConfirmDialog` (`kind: 'privateKey'`). Der private Key wird über
+    `vault:keyCopyPrivate` vollständig im Main-Process inklusive Clipboard-Guard
+    (`clipboardClearSeconds`) in die Zwischenablage kopiert und verlässt den Main nie.
+    Löschen mit Bestätigung.
   - **Normales Einfügen** (Strg+V und Kontextmenü) in Dialogen über ein Standard-Kontextmenü
     (`apps/desktop/src/main/context-menu.ts`).
   - **Command Palette** findet SSH-Keys und bietet "Öffentlichen Key kopieren" an
