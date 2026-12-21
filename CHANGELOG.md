@@ -6,6 +6,33 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added
+
+- **SSH-Keys wie Passwörter bearbeiten und kopieren** (#7):
+  - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyGet` in
+    `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyGetRequest`, `SshKeyResult`).
+    Änderbar sind Titel, Kommentar/Notizen, Passphrase (setzen/ändern/entfernen) und der
+    private Key per Einfügen; öffentlicher Key und Fingerprint werden neu berechnet, die
+    Eintrags-ID bleibt stabil (Host-`keyRef` bleibt gültig). Key-Text wird als reine Funktion
+    `validateSshKey` (`packages/vault/src/keychain.ts`) auf OpenSSH-/PEM-Format und Passphrase
+    validiert; Fehlermeldungen ohne Key-Inhalte.
+  - **Key-Ansicht im Renderer**: `KeyEditDialog` mit read-only Public Key/Fingerprint,
+    "Öffentlichen Key kopieren" ohne Bestätigung sowie "Privaten Key kopieren" mit
+    `CopyPasswordConfirmDialog` (`kind: 'privateKey'`) und Clipboard-Guard
+    (`clipboardClearSeconds`), Löschen mit Bestätigung.
+  - **Normales Einfügen** (Strg+V und Kontextmenü) in Dialogen über ein Standard-Kontextmenü
+    (`apps/desktop/src/main/context-menu.ts`).
+  - **Command Palette** findet SSH-Keys und bietet "Öffentlichen Key kopieren" an
+    (`buildVaultPaletteItems`).
+
+### Changed
+
+- **Einheitliche Doku zum Bearbeiten von Einträgen** (`docs/editing-entries.md`): gemeinsames
+  Muster für Hosts, Passwörter und SSH-Keys (Liste, Detail/Dialog, Speichern/Abbrechen,
+  Kopier-Aktionen, Bestätigungspflicht, Clipboard-Guard, Validierung, i18n, Command Palette)
+  inklusive Aktionsmatrix je Eintragstyp und Vorgabe für künftige Typen. Verweise aus
+  `README.md` (Features) und `AGENTS.md` (Konventionen, Code map).
+
 ## [1.6.0] - 2026-12-16
 
 ### Security
