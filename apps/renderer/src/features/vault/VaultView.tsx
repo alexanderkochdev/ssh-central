@@ -110,7 +110,7 @@ export function VaultView() {
     try {
       const password = await window.api.vault.entries.get({ id: entry.id });
       if (!password) {
-        dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Passwort.' }));
+        dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: t('vault.noPassword') }));
         return;
       }
       await clipboardGuard.copy(password, clipboardClearSeconds * 1000);
@@ -164,7 +164,9 @@ export function VaultView() {
     try {
       const privateKey = await window.api.vault.keys.get({ id: entry.id });
       if (!privateKey) {
-        dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Key.' }));
+        dispatch(
+          pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: t('vault.noPrivateKey') }),
+        );
         return;
       }
       await clipboardGuard.copy(privateKey, clipboardClearSeconds * 1000);
@@ -187,8 +189,19 @@ export function VaultView() {
   async function confirmDeleteKey() {
     const entry = deleteKeyTarget;
     setDeleteKeyTarget(null);
-    if (entry) {
+    if (!entry) {
+      return;
+    }
+    try {
       await removeEntry(entry.id);
+    } catch (err) {
+      dispatch(
+        pushNotification({
+          type: 'error',
+          title: t('vault.deleteFailed'),
+          message: (err as Error).message,
+        }),
+      );
     }
   }
 

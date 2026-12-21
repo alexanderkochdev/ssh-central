@@ -12,7 +12,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyGet` in
     `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyGetRequest`, `SshKeyResult`).
     Änderbar sind Titel, Kommentar/Notizen, Passphrase (setzen/ändern/entfernen) und der
-    private Key per Einfügen; öffentlicher Key und Fingerprint werden neu berechnet, die
+    private Key per Einfügen oder Datei-Import; öffentlicher Key und Fingerprint werden neu
+    berechnet (und für Listen gecacht statt bei jedem Refresh neu entschlüsselt), die
     Eintrags-ID bleibt stabil (Host-`keyRef` bleibt gültig). Key-Text wird als reine Funktion
     `validateSshKey` (`packages/vault/src/keychain.ts`) auf OpenSSH-/PEM-Format und Passphrase
     validiert; Fehlermeldungen ohne Key-Inhalte.

@@ -42,9 +42,11 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 - Leere Eingabefelder mit "leer = beibehalten"-Semantik: Ein leeres Passwort-/Key-Feld
   überschreibt einen bestehenden Wert nicht. Ein separater Schalter entfernt optionale
   Werte (z. B. "Passphrase entfernen").
-- Eingefügter Key-Text wird im Main-Process über `validateSshKey` validiert (OpenSSH- oder
-  PEM-Format, bei angegebener Passphrase entschlüsselbar). Die Fehlermeldung ist verständlich
-  und wird im Dialog angezeigt.
+- Eingefügter oder aus einer Datei importierter Key-Text wird im Main-Process über
+  `validateSshKey` validiert (OpenSSH- oder PEM-Format, bei angegebener Passphrase
+  entschlüsselbar). Die Fehlermeldung ist verständlich und wird im Dialog angezeigt.
+- Abgeleitete Metadaten (z. B. Public Key/Fingerprint) werden beim Speichern mitgegeben und
+  für Listen gecacht, damit verschlüsselte Keys nicht bei jedem Refresh neu entschlüsselt werden.
 - Normales Einfügen (Strg+V und Kontextmenü) muss in allen Textfeldern funktionieren.
   Dafür hängt `apps/desktop/src/main/context-menu.ts` ein Standard-Kontextmenü
   (Ausschneiden/Kopieren/Einfügen/Alles auswählen) an Fenster.
@@ -102,20 +104,20 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 
 ## Aktionen je Eintragstyp
 
-| Aktion                            | Host                      | Passwort-Eintrag             | SSH-Key                                                           |
-| --------------------------------- | ------------------------- | ---------------------------- | ----------------------------------------------------------------- |
-| Anlegen                           | `HostFormDialog`          | `PasswordEntryDialog` (Neu)  | Generieren / Importieren (`KeyGenerateDialog`, `KeyImportDialog`) |
-| Liste mit Suche/Filter/Sortierung | Ja                        | Ja                           | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                    |
-| Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)   | Ja (`KeyEditDialog`: Titel, Notizen, Passphrase, privater Key)    |
-| Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)             | Ja (mit Bestätigungsdialog)                                       |
-| Kopieren ohne Bestätigung         | -                         | -                            | Öffentlicher Key                                                  |
-| Kopieren mit Bestätigung          | -                         | Passwort                     | Privater Key                                                      |
-| Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`) | Ja (`clipboardClearSeconds`)                                      |
-| Secret-Abfrage im Main            | -                         | `vault:entryGet`             | `vault:keyGet`                                                    |
-| Validierung im Main               | Host-Felder               | Pflichtfelder                | `validateSshKey` (OpenSSH/PEM, Passphrase)                        |
-| Command-Palette-Aktion            | Verbinden / SFTP öffnen   | Passwort kopieren            | Öffentlichen Key kopieren                                         |
-| Abgeleitete Felder                | -                         | -                            | Public Key, Fingerprint (nach Speichern neu)                      |
-| Stabile Referenz                  | `Host.id` (`Host.keyRef`) | `VaultEntrySummary.id`       | `VaultEntrySummary.id` (Host-`keyRef` bleibt)                     |
+| Aktion                            | Host                      | Passwort-Eintrag             | SSH-Key                                                                                  |
+| --------------------------------- | ------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Anlegen                           | `HostFormDialog`          | `PasswordEntryDialog` (Neu)  | Generieren / Importieren (`KeyGenerateDialog`, `KeyImportDialog`)                        |
+| Liste mit Suche/Filter/Sortierung | Ja                        | Ja                           | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                                           |
+| Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)   | Ja (`KeyEditDialog`: Titel, Notizen, Passphrase, privater Key per Einfügen/Datei-Import) |
+| Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)             | Ja (mit Bestätigungsdialog)                                                              |
+| Kopieren ohne Bestätigung         | -                         | -                            | Öffentlicher Key                                                                         |
+| Kopieren mit Bestätigung          | -                         | Passwort                     | Privater Key                                                                             |
+| Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`) | Ja (`clipboardClearSeconds`)                                                             |
+| Secret-Abfrage im Main            | -                         | `vault:entryGet`             | `vault:keyGet`                                                                           |
+| Validierung im Main               | Host-Felder               | Pflichtfelder                | `validateSshKey` (OpenSSH/PEM, Passphrase)                                               |
+| Command-Palette-Aktion            | Verbinden / SFTP öffnen   | Passwort kopieren            | Öffentlichen Key kopieren                                                                |
+| Abgeleitete Felder                | -                         | -                            | Public Key, Fingerprint (nach Speichern neu, für Listen gecacht)                         |
+| Stabile Referenz                  | `Host.id` (`Host.keyRef`) | `VaultEntrySummary.id`       | `VaultEntrySummary.id` (Host-`keyRef` bleibt)                                            |
 
 ## Vorgabe für künftige Eintragstypen
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
@@ -9,6 +9,7 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import type { VaultEntrySummary } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { buildKeyUpdateRequest } from './key-edit.js';
@@ -22,16 +23,18 @@ interface KeyEditDialogProps {
 
 /**
  * Bearbeitet einen SSH-Key-Eintrag: Name, Kommentar/Notizen, Passphrase setzen/entfernen
- * und den privaten Key per Einfuegen ersetzen. Der private Key selbst wird nie angezeigt.
+ * und den privaten Key per Einfuegen oder Datei-Import ersetzen. Der private Key selbst
+ * wird nie angezeigt.
  */
 export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogProps) {
   const { t } = useTranslation();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [newPassphrase, setNewPassphrase] = useState('');
   const [isPassphraseRemoved, setIsPassphraseRemoved] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,10 +44,24 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
       setPrivateKey('');
       setNewPassphrase('');
       setIsPassphraseRemoved(false);
-      setBusy(false);
+      setIsSaving(false);
       setError(null);
     }
   }, [open, entry]);
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    try {
+      setPrivateKey(await file.text());
+      setError(null);
+    } catch {
+      setError(t('vault.keyFileReadFailed'));
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -52,7 +69,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
       return;
     }
     setError(null);
-    setBusy(true);
+    setIsSaving(true);
     try {
       await window.api.vault.keys.update(
         buildKeyUpdateRequest(entry, {
@@ -67,7 +84,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setIsSaving(false);
     }
   }
 
@@ -118,6 +135,18 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
             fullWidth
             sx={{ '& textarea, & input': { fontFamily: 'monospace' } }}
           />
+          <Box>
+            <Button variant="outlined" size="small" disabled={isSaving} onClick={() => fileInputRef.current?.click()}>
+              {t('vault.importKeyFile')}
+            </Button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              hidden
+              accept=".pem,.key,.txt"
+              onChange={(e) => void handleFileChange(e)}
+            />
+          </Box>
           <TextField
             label={t('vault.newPassphraseKeep')}
             value={newPassphrase}
@@ -145,7 +174,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>{t('action.cancel')}</Button>
-          <Button type="submit" variant="contained" disabled={busy}>
+          <Button type="submit" variant="contained" disabled={isSaving}>
             {t('action.save')}
           </Button>
         </DialogActions>

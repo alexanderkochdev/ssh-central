@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { promises as fs, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { app } from 'electron';
 import { KdbxVault, VaultError, generateSshKey, importSshKey, validateSshKey } from '@ssh-central/vault';
@@ -19,11 +20,21 @@ import type {
  * Die aktive Datenbank wird über eine kleine Konfiguration persistiert. Entschlüsseltes
  * Material lebt ausschließlich im Main-Process (nie im Renderer).
  */
+interface CachedKeySummary {
+  /** Hash aus Key-Text und Passphrase: erkennt Aenderungen ohne Secrets zu duplizieren. */
+  digest: string;
+  publicKey?: string;
+  fingerprint?: string;
+  keyType?: string;
+}
+
 export class VaultService {
   private readonly vaultsDir: string;
   private readonly configPath: string;
   private vault: KdbxVault;
   private activeName = 'default';
+  /** Cache der teuren Key-Analyse (Public Key/Fingerprint), invalidiert beim Sperren/Wechsel. */
+  private readonly keySummaryCache = new Map<string, CachedKeySummary>();
 
   constructor() {
     const userData = app.getPath('userData');
@@ -67,6 +78,7 @@ export class VaultService {
   async switchVault(name: string): Promise<VaultInfo> {
     this.vault = this.makeVault(name);
     this.activeName = name;
+    this.keySummaryCache.clear();
     this.persistConfig();
     return this.status();
   }
@@ -74,6 +86,7 @@ export class VaultService {
   async create(name: string, masterPassword: string): Promise<void> {
     this.vault = this.makeVault(name);
     this.activeName = name;
+    this.keySummaryCache.clear();
     this.persistConfig();
     await this.vault.create(masterPassword);
   }
@@ -89,6 +102,7 @@ export class VaultService {
   }
 
   lock(): void {
+    this.keySummaryCache.clear();
     this.vault.lock();
   }
 
@@ -111,12 +125,10 @@ export class VaultService {
         // Passphrase (falls hinterlegt) wird nur zum Analyse-Zeitpunkt im Main verwendet.
         const passphrase = entry.fields.password || undefined;
         summary.hasPassphrase = Boolean(passphrase);
-        const validation = validateSshKey(entry.fields.keyData, passphrase);
-        if (validation.isValid) {
-          summary.publicKey = validation.info.publicSsh;
-          summary.fingerprint = validation.info.fingerprint;
-          summary.keyType = validation.info.keyType;
-        }
+        const keySummary = this.summarizeKey(entry.id, entry.fields.keyData, passphrase);
+        summary.publicKey = keySummary.publicKey;
+        summary.fingerprint = keySummary.fingerprint;
+        summary.keyType = keySummary.keyType;
       }
       return summary;
     });
@@ -132,6 +144,7 @@ export class VaultService {
 
   async deleteEntry(id: string): Promise<void> {
     await this.vault.deleteEntry(id);
+    this.keySummaryCache.delete(id);
   }
 
   /**
@@ -185,6 +198,7 @@ export class VaultService {
       // null entfernt die Passphrase aus dem Eintrag, undefined laesst sie unveraendert.
       password: request.passphrase === undefined ? undefined : (passphrase ?? null),
     });
+    this.cacheKeySummary(request.id, info.privateKey, passphrase, info);
 
     return this.toKeyResult(request.id, title, info);
   }
@@ -201,7 +215,38 @@ export class VaultService {
       ...(passphrase ? { password: passphrase } : {}),
       ...(notes !== undefined ? { notes } : {}),
     });
+    this.cacheKeySummary(id, info.privateKey, passphrase, info);
     return this.toKeyResult(id, title, info);
+  }
+
+  /**
+   * Liefert Public Key/Fingerprint/Keytyp eines Eintrags. Die Analyse (bei verschluesselten
+   * Keys inklusive Entschluesselung) laeuft nur, wenn sich Key-Text oder Passphrase geaendert
+   * haben; sonst kommt das Ergebnis aus dem Cache.
+   */
+  private summarizeKey(id: string, keyData: string, passphrase: string | undefined): CachedKeySummary {
+    const digest = keyDigest(keyData, passphrase);
+    const cached = this.keySummaryCache.get(id);
+    if (cached && cached.digest === digest) {
+      return cached;
+    }
+    const validation = validateSshKey(keyData, passphrase);
+    const entry: CachedKeySummary = validation.isValid ? this.buildCachedSummary(digest, validation.info) : { digest };
+    this.keySummaryCache.set(id, entry);
+    return entry;
+  }
+
+  private cacheKeySummary(id: string, keyData: string, passphrase: string | undefined, info: SshKeyInfo): void {
+    this.keySummaryCache.set(id, this.buildCachedSummary(keyDigest(keyData, passphrase), info));
+  }
+
+  private buildCachedSummary(digest: string, info: SshKeyInfo): CachedKeySummary {
+    return {
+      digest,
+      publicKey: info.publicSsh,
+      fingerprint: info.fingerprint,
+      keyType: info.keyType,
+    };
   }
 
   private toKeyResult(id: string, title: string, info: SshKeyInfo): SshKeyResult {
@@ -215,6 +260,15 @@ export class VaultService {
       comment: info.comment,
     };
   }
+}
+
+/** Cache-Schluessel fuer die Key-Analyse: Hash statt Klartext, damit keine Secrets dupliziert werden. */
+function keyDigest(keyData: string, passphrase: string | undefined): string {
+  return createHash('sha256')
+    .update(keyData)
+    .update('\u0000')
+    .update(passphrase ?? '')
+    .digest('hex');
 }
 
 /** Leitet die effektive Passphrase aus dem Request ab (undefined = unveraendert). */

@@ -11,7 +11,7 @@ export interface EditContextMenuParams {
   };
 }
 
-/** Baut das native Kontextmenue fuer Eingabefelder (Ausschneiden/Kopieren/Einfuegen/Alles). */
+/** Baut das native Kontextmenü für Eingabefelder (Ausschneiden/Kopieren/Einfügen/Alles). */
 export function buildEditContextMenuTemplate(params: EditContextMenuParams): MenuItemConstructorOptions[] {
   if (params.isEditable) {
     return [
@@ -29,8 +29,8 @@ export function buildEditContextMenuTemplate(params: EditContextMenuParams): Men
 }
 
 /**
- * Haengt ein Kontextmenue an ein Fenster. Electron zeigt fuer Textfelder standardmaessig
- * kein Rechtsklick-Menue an; damit funktioniert "Einfuegen" auch per Kontextmenue.
+ * Hängt ein Kontextmenü an ein Fenster. Electron zeigt für Textfelder standardmäßig
+ * kein Rechtsklick-Menü an; damit funktioniert "Einfügen" auch per Kontextmenü.
  */
 export function attachEditContextMenu(win: BrowserWindow): void {
   win.webContents.on('context-menu', (_event, params) => {

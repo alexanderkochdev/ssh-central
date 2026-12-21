@@ -1,5 +1,0 @@
-#!/bin/sh
-if [ -n "$npm_execpath" ]; then
-  exec node "$npm_execpath" "$@"
-fi
-exec corepack pnpm "$@"

@@ -44,4 +44,9 @@ export const vault: Record<string, string> = {
   'vault.keyDeleteBody':
     'The key "{title}" will be permanently removed from the vault. Hosts referencing it will no longer be able to connect.',
   'vault.noPublicKey': 'No public key available.',
+  'vault.noPassword': 'No password available.',
+  'vault.noPrivateKey': 'No private key available.',
+  'vault.importKeyFile': 'Choose private key file…',
+  'vault.keyFileReadFailed': 'The key file could not be read.',
+  'vault.deleteFailed': 'Delete failed',
 };
