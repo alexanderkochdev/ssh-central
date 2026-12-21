@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { isNewerVersion } from '../src/main/services/release-checker.js';
 import { defaultUpdateChannel, isDevelopBuild, resolveUpdateChannel } from '../src/main/services/update-channel.js';
+import { nextDevVersion } from '../../../scripts/develop-version.mjs';
 
 describe('isDevelopBuild', () => {
   it('erkennt Develop-Pre-Release-Versionen', () => {
@@ -40,5 +42,30 @@ describe('resolveUpdateChannel', () => {
   it('ohne gespeicherten Kanal entscheidet die installierte Version', () => {
     expect(resolveUpdateChannel(undefined, '1.6.1-dev.80')).toBe('dev');
     expect(resolveUpdateChannel(undefined, '1.6.0')).toBe('stable');
+  });
+});
+
+describe('Abnahmekriterien Develop-Build', () => {
+  const stableVersion = '1.6.0';
+  const devVersion = nextDevVersion(stableVersion, 80);
+
+  it('der Develop-Build ist semantisch neuer als das aktuelle Stable', () => {
+    expect(devVersion).toBe('1.6.1-dev.80');
+    expect(isNewerVersion(stableVersion, devVersion)).toBe(true);
+    expect(isNewerVersion(devVersion, stableVersion)).toBe(false);
+  });
+
+  it('ohne gespeicherten Kanal bietet der Updater das aeltere Stable nicht an', () => {
+    const channel = resolveUpdateChannel(undefined, devVersion);
+    expect(channel).toBe('dev');
+    // Im Dev-Kanal zaehlt das neueste Dev-Release, das Stable ist kein Update.
+    expect(isNewerVersion(devVersion, stableVersion)).toBe(false);
+  });
+
+  it('nach bewusstem Wechsel auf Stable kommt ein Update erst bei neuerem Stable', () => {
+    const channel = resolveUpdateChannel('stable', devVersion);
+    expect(channel).toBe('stable');
+    expect(isNewerVersion(devVersion, '1.6.0')).toBe(false);
+    expect(isNewerVersion(devVersion, '1.6.1')).toBe(true);
   });
 });
