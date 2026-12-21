@@ -21,14 +21,14 @@ interface KeyEditDialogProps {
 }
 
 /**
- * Bearbeitet einen SSH-Key-Eintrag: Name, Kommentar/Notizen, Passphrase setzen/entfernen
- * und den privaten Key per Einfuegen oder Datei-Import ersetzen. Der private Key selbst
+ * Bearbeitet einen SSH-Key-Eintrag: Name, Passphrase setzen/entfernen und den privaten Key
+ * per Einfuegen oder Datei-Import ersetzen. Ein vorhandener Kommentar bleibt unveraendert
+ * erhalten (er wird nicht angeboten und nicht ueberschrieben). Der private Key selbst
  * wird nie angezeigt.
  */
 export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogProps) {
   const { t } = useTranslation();
   const [title, setTitle] = useState('');
-  const [notes, setNotes] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [newPassphrase, setNewPassphrase] = useState('');
   const [isPassphraseRemoved, setIsPassphraseRemoved] = useState(false);
@@ -38,7 +38,6 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
   useEffect(() => {
     if (open) {
       setTitle(entry?.title ?? '');
-      setNotes(entry?.notes ?? '');
       setPrivateKey('');
       setNewPassphrase('');
       setIsPassphraseRemoved(false);
@@ -55,7 +54,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
     setError(null);
     setIsSaving(true);
     try {
-      const input = { title, notes, privateKey, newPassphrase, isPassphraseRemoved };
+      const input = { title, privateKey, newPassphrase, isPassphraseRemoved };
       await window.api.vault.keys.update(buildKeyUpdateRequest(entry, input));
       onSaved();
     } catch (e) {
@@ -77,14 +76,6 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
             onChange={(e) => setTitle(e.target.value)}
             fullWidth
             autoFocus
-          />
-          <TextField
-            label={t('vault.keyNotes')}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            multiline
-            minRows={2}
-            fullWidth
           />
           <KeyPublicInfo publicKey={entry?.publicKey} fingerprint={entry?.fingerprint} />
           <PrivateKeyEditor value={privateKey} isDisabled={isSaving} onChange={setPrivateKey} onError={setError} />

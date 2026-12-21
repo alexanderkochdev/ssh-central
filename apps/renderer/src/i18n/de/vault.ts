@@ -32,7 +32,6 @@ export const vault: Record<string, string> = {
   'vault.keyType': 'Schlüsseltyp',
   'vault.fingerprint': 'Fingerprint',
   'vault.keyEditTitle': 'SSH-Key bearbeiten',
-  'vault.keyNotes': 'Kommentar/Notizen',
   'vault.privateKeyKeep': 'Privater Key (leer = beibehalten)',
   'vault.privateKeyPlaceholder': 'Privaten Key einfügen (OpenSSH/PEM)',
   'vault.publicKey': 'Öffentlicher Key',
