@@ -4,6 +4,7 @@ import {
   AutoUpdateService,
   detectAutoUpdateEnvironment,
   isAutoUpdateSupported,
+  updaterChannelConfig,
   type UpdaterPort,
 } from '../src/main/services/auto-updater.js';
 
@@ -11,6 +12,9 @@ import {
 class FakeUpdater implements UpdaterPort {
   autoDownload = true;
   autoInstallOnAppQuit = false;
+  channel: string | null = null;
+  allowPrerelease = false;
+  allowDowngrade = true;
   checkForUpdates = vi.fn(async () => ({}));
   downloadUpdate = vi.fn(async () => ({}));
   quitAndInstall = vi.fn();
@@ -107,11 +111,65 @@ describe('AutoUpdateService (nicht unterstuetzt)', () => {
   });
 });
 
+describe('updaterChannelConfig', () => {
+  it('stable nutzt latest ohne Pre-Releases und ohne Downgrade', () => {
+    expect(updaterChannelConfig('stable')).toEqual({
+      channel: 'latest',
+      allowPrerelease: false,
+      allowDowngrade: false,
+    });
+  });
+
+  it('dev nutzt den dev-Kanal mit Pre-Releases und ohne Downgrade', () => {
+    expect(updaterChannelConfig('dev')).toEqual({
+      channel: 'dev',
+      allowPrerelease: true,
+      allowDowngrade: false,
+    });
+  });
+});
+
 describe('AutoUpdateService (unterstuetzt)', () => {
   it('deaktiviert den stillen Hintergrund-Download', () => {
     const { updater } = makeService();
     expect(updater.autoDownload).toBe(false);
     expect(updater.autoInstallOnAppQuit).toBe(true);
+  });
+
+  it('konfiguriert den Updater standardmaessig auf den stable-Kanal', () => {
+    const { updater } = makeService();
+    expect(updater.channel).toBe('latest');
+    expect(updater.allowPrerelease).toBe(false);
+    expect(updater.allowDowngrade).toBe(false);
+  });
+
+  it('setChannel("dev") aktiviert Kanal dev + Pre-Releases ohne Downgrade', () => {
+    const { service, updater } = makeService();
+    service.setChannel('dev');
+    expect(service.getChannel()).toBe('dev');
+    expect(updater.channel).toBe('dev');
+    expect(updater.allowPrerelease).toBe(true);
+    expect(updater.allowDowngrade).toBe(false);
+
+    service.setChannel('stable');
+    expect(updater.channel).toBe('latest');
+    expect(updater.allowPrerelease).toBe(false);
+    expect(updater.allowDowngrade).toBe(false);
+  });
+
+  it('akzeptiert den Kanal schon im Konstruktor', () => {
+    const updater = new FakeUpdater();
+    const service = new AutoUpdateService(updater, () => undefined, true, 'dev');
+    expect(service.getChannel()).toBe('dev');
+    expect(updater.channel).toBe('dev');
+    expect(updater.allowPrerelease).toBe(true);
+  });
+
+  it('setChannel laesst den Updater im nicht unterstuetzten Modus unangetastet', () => {
+    const { service, updater } = makeService(false);
+    service.setChannel('dev');
+    expect(updater.channel).toBeNull();
+    expect(updater.allowPrerelease).toBe(false);
   });
 
   it('download() prueft zuerst und laedt dann', async () => {

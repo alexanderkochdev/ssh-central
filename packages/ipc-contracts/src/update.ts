@@ -1,10 +1,16 @@
+/**
+ * Update-Kanal. 'stable' nutzt stabile Releases (latest*.yml), 'dev' zusaetzlich
+ * Pre-Releases mit dem Suffix `-dev.<n>` (electron-updater-Kanal `dev`).
+ */
+export type UpdateChannel = 'stable' | 'dev';
+
 /** Ergebnis des GitHub-Release-Checks (Update-Erinnerung beim App-Start). */
 export interface UpdateCheckResult {
   /** Aktuell installierte App-Version (aus package.json / app.getVersion). */
   current: string;
   /** Neueste veroeffentlichte Version (ohne 'v'-Praefix), oder null bei Fehler/keinem Release. */
   latest: string | null;
-  /** true, wenn eine neuere stabile Version vorliegt. */
+  /** true, wenn eine neuere (kanalgerechte) Version vorliegt. */
   available: boolean;
   /** URL zur Release-Seite (nur wenn ein Release existiert). */
   url?: string;

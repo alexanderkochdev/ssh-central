@@ -30,6 +30,16 @@ describe('isNewerVersion', () => {
     expect(isNewerVersion('1.0.0', 'v1.1.0')).toBe(true);
   });
 
+  it('vergleicht Develop-Pre-Releases semver-korrekt', () => {
+    expect(isNewerVersion('1.4.0-dev.12', '1.4.0-dev.13')).toBe(true);
+    expect(isNewerVersion('1.4.0-dev.13', '1.4.0-dev.12')).toBe(false);
+    expect(isNewerVersion('1.4.0-dev.13', '1.4.0')).toBe(true);
+    expect(isNewerVersion('1.4.0', '1.4.0-dev.13')).toBe(false);
+    expect(isNewerVersion('1.3.9', '1.4.0-dev.5')).toBe(true);
+    expect(isNewerVersion('1.4.0-dev.5', '1.3.9')).toBe(false);
+    expect(isNewerVersion('1.4.0-dev.9', '1.4.0-dev.10')).toBe(true);
+  });
+
   it('ungueltige Versionen ergeben false', () => {
     expect(isNewerVersion('abc', '1.1.0')).toBe(false);
     expect(isNewerVersion('1.1.0', 'nix')).toBe(false);
@@ -101,5 +111,76 @@ describe('ReleaseChecker', () => {
     const checker = new ReleaseChecker(fetchImpl as unknown as FetchLike);
     const result = await checker.check('1.4.0');
     expect(result).toEqual({ current: '1.4.0', latest: null, available: false, canAutoUpdate: false });
+  });
+
+  it('stable ignoriert Pre-Releases auch wenn die API eines liefert', async () => {
+    const fetchImpl = makeFetch({
+      status: 200,
+      body: { tag_name: 'v1.5.0-dev.2', html_url: 'https://example/release' },
+    });
+    const checker = new ReleaseChecker(fetchImpl, 'alexanderkochdev/ssh-central', 'stable');
+
+    const result = await checker.check('1.4.0');
+    expect(result.available).toBe(false);
+    expect(result.latest).toBeNull();
+  });
+
+  it('dev fragt die Release-Liste ab und beruecksichtigt -dev.-Pre-Releases', async () => {
+    const fetchImpl = makeFetch({
+      status: 200,
+      body: [
+        { tag_name: 'v1.4.0', html_url: 'https://example/stable' },
+        { tag_name: 'v1.5.0-dev.2', html_url: 'https://example/dev2' },
+        { tag_name: 'v1.5.0-dev.10', html_url: 'https://example/dev10' },
+        { tag_name: 'v1.6.0-beta.1', html_url: 'https://example/beta' },
+      ],
+    });
+    const checker = new ReleaseChecker(fetchImpl, 'alexanderkochdev/ssh-central', 'dev');
+
+    const result = await checker.check('1.4.0');
+    expect(result.latest).toBe('1.5.0-dev.10');
+    expect(result.available).toBe(true);
+    expect(result.url).toBe('https://example/dev10');
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://api.github.com/repos/alexanderkochdev/ssh-central/releases?per_page=30',
+    );
+  });
+
+  it('dev ignoriert fremde Pre-Releases (nicht -dev.) und meldet kein Update', async () => {
+    const fetchImpl = makeFetch({
+      status: 200,
+      body: [{ tag_name: 'v1.4.0-beta.1' }, { tag_name: 'v1.4.0' }],
+    });
+    const checker = new ReleaseChecker(fetchImpl, 'alexanderkochdev/ssh-central', 'dev');
+
+    const result = await checker.check('1.4.0');
+    expect(result.available).toBe(false);
+    expect(result.latest).toBe('1.4.0');
+  });
+
+  it('dev erkennt ein neueres Dev-Pre-Release gegenueber einer aelteren Dev-Version', async () => {
+    const fetchImpl = makeFetch({
+      status: 200,
+      body: [{ tag_name: 'v1.4.0-dev.13' }, { tag_name: 'v1.4.0-dev.12' }],
+    });
+    const checker = new ReleaseChecker(fetchImpl, 'alexanderkochdev/ssh-central', 'dev');
+
+    const result = await checker.check('1.4.0-dev.12');
+    expect(result.latest).toBe('1.4.0-dev.13');
+    expect(result.available).toBe(true);
+  });
+
+  it('setChannel wechselt die Filterung', async () => {
+    const fetchImpl = makeFetch({ status: 200, body: { tag_name: 'v1.5.0-dev.1' } });
+    const checker = new ReleaseChecker(fetchImpl);
+    expect((await checker.check('1.4.0')).available).toBe(false);
+
+    checker.setChannel('dev');
+    expect(checker.getChannel()).toBe('dev');
+    // stable nutzte /latest; dev nutzt die Liste (auch Einzelobjekt wird toleriert).
+    expect((await checker.check('1.4.0')).available).toBe(true);
+    expect(fetchImpl).toHaveBeenLastCalledWith(
+      'https://api.github.com/repos/alexanderkochdev/ssh-central/releases?per_page=30',
+    );
   });
 });

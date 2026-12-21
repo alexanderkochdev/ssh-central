@@ -117,6 +117,9 @@ const api: SshCentralApi = {
     setAutoLock: (minutes) => ipcRenderer.send(IpcChannels.settingsAutoLock, minutes),
     setSftpConcurrency: (concurrency) => ipcRenderer.send(IpcChannels.settingsSftpConcurrency, concurrency),
   },
+  app: {
+    getVersion: () => ipcRenderer.invoke(IpcChannels.appVersion),
+  },
   dialog: {
     pickFolder: () => ipcRenderer.invoke(IpcChannels.dialogPickFolder),
     pickFile: () => ipcRenderer.invoke(IpcChannels.dialogPickFile),
@@ -131,6 +134,7 @@ const api: SshCentralApi = {
   },
   update: {
     check: () => ipcRenderer.invoke(IpcChannels.updateCheck),
+    checkNow: () => ipcRenderer.invoke(IpcChannels.updateCheckNow),
     open: (url) => ipcRenderer.send(IpcChannels.updateOpen, url),
     download: () => ipcRenderer.invoke(IpcChannels.updateDownload),
     install: () => ipcRenderer.send(IpcChannels.updateInstall),

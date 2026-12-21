@@ -1,4 +1,4 @@
-import type { AutoUpdateState } from '@ssh-central/ipc-contracts';
+import type { AutoUpdateState, UpdateChannel } from '@ssh-central/ipc-contracts';
 
 /**
  * In-App-Update (electron-updater).
@@ -32,10 +32,34 @@ export interface UpdaterVersionInfo {
 export interface UpdaterPort {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
+  channel?: string | null;
+  allowPrerelease?: boolean;
+  allowDowngrade?: boolean;
   on(event: string, listener: (payload: never) => void): unknown;
   checkForUpdates(): Promise<unknown>;
   downloadUpdate(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
+}
+
+/** Kanal-Konfiguration fuer electron-updater (auch fuer Tests einsehbar). */
+export interface UpdaterChannelConfig {
+  channel: string;
+  allowPrerelease: boolean;
+  allowDowngrade: boolean;
+}
+
+/**
+ * Leitet die electron-updater-Konfiguration aus dem Update-Kanal ab.
+ * - 'dev' -> Kanal `dev` (dev.yml), Pre-Releases erlaubt.
+ * - 'stable' -> Kanal `latest` (latest.yml), keine Pre-Releases.
+ * Ein automatisches Downgrade ist in beiden Kanalen aus (Wechsel dev -> stable wartet
+ * auf die naechste stabile Version).
+ */
+export function updaterChannelConfig(channel: UpdateChannel): UpdaterChannelConfig {
+  if (channel === 'dev') {
+    return { channel: 'dev', allowPrerelease: true, allowDowngrade: false };
+  }
+  return { channel: 'latest', allowPrerelease: false, allowDowngrade: false };
 }
 
 /** Neutraler Ausgangszustand. */
@@ -90,12 +114,15 @@ const UNSUPPORTED_MESSAGE = 'Dieser Build kann sich nicht selbst aktualisieren.'
 
 export class AutoUpdateService {
   private state: AutoUpdateState;
+  private channel: UpdateChannel;
 
   constructor(
     private readonly updater: UpdaterPort,
     private readonly emit: (state: AutoUpdateState) => void,
     private readonly supported: boolean,
+    channel: UpdateChannel = 'stable',
   ) {
+    this.channel = channel;
     if (!this.supported) {
       this.state = { ...AUTO_UPDATE_IDLE, stage: 'unsupported', message: UNSUPPORTED_MESSAGE };
       return;
@@ -105,12 +132,31 @@ export class AutoUpdateService {
     this.updater.autoDownload = false;
     // Ein bereits geladenes Update darf beim naechsten Beenden installiert werden.
     this.updater.autoInstallOnAppQuit = true;
+    this.applyChannel();
     this.registerEvents();
   }
 
   /** true, wenn Download + Installation aus der App heraus moeglich sind. */
   isSupported(): boolean {
     return this.supported;
+  }
+
+  /** Setzt den Update-Kanal (beim Start und bei einer Kanal-Aenderung). */
+  setChannel(channel: UpdateChannel): void {
+    this.channel = channel;
+    if (this.supported) {
+      this.applyChannel();
+    }
+  }
+
+  getChannel(): UpdateChannel {
+    return this.channel;
+  }
+
+  private applyChannel(): void {
+    this.updater.channel = updaterChannelConfig(this.channel).channel;
+    this.updater.allowPrerelease = updaterChannelConfig(this.channel).allowPrerelease;
+    this.updater.allowDowngrade = updaterChannelConfig(this.channel).allowDowngrade;
   }
 
   getState(): AutoUpdateState {

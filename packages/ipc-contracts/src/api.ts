@@ -177,6 +177,11 @@ export interface SshCentralApi {
      */
     saveFile(request: { suggestedName?: string }): Promise<string | null>;
   };
+  /** App-Informationen aus dem Main-Process (nicht aus dem Renderer-Build). */
+  app: {
+    /** Installierte App-Version (`app.getVersion()` im Main-Process). */
+    getVersion(): Promise<string>;
+  };
   /** System-Ressourcen-Statistiken (CPU, RAM, GPU, Speicher) fuer die Statusleiste. */
   system: {
     getStats(): Promise<SystemStats>;
@@ -198,6 +203,8 @@ export interface SshCentralApi {
    */
   update: {
     check(): Promise<UpdateCheckResult>;
+    /** Einmaliger Check im aktuell gespeicherten Kanal (z.B. nach Kanalwechsel). */
+    checkNow(): Promise<UpdateCheckResult>;
     /** Oeffnet die Release-Seite im Standard-Browser. */
     open(url: string): void;
     /** Startet den In-App-Download; Fortschritt kommt ueber `onState`. */

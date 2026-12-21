@@ -11,6 +11,8 @@
  * `SettingsRenderer`-Komponente rendert.
  */
 
+import type { UpdateChannel } from './update.js';
+
 export type SettingValue = string | number | boolean | string[];
 
 export type SettingType =
@@ -80,6 +82,8 @@ export interface UserSettingsValues {
   maxUploadSpeed: number;
   /** Obergrenze Download in MB/s (0 = unbegrenzt). */
   maxDownloadSpeed: number;
+  /** Update-Kanal (pro Gerät): stabile Releases oder Develop-Pre-Releases. */
+  updateChannel: UpdateChannel;
 }
 
 export const USER_SETTINGS_DEFAULTS: UserSettingsValues = {
@@ -93,6 +97,7 @@ export const USER_SETTINGS_DEFAULTS: UserSettingsValues = {
   defaultOpener: 'default',
   maxUploadSpeed: 0,
   maxDownloadSpeed: 0,
+  updateChannel: 'stable',
 };
 
 export const USER_SETTINGS_DEFINITIONS: SettingDefinition[] = [
@@ -189,6 +194,18 @@ export const USER_SETTINGS_DEFINITIONS: SettingDefinition[] = [
       { value: 'default', label: 'sftp.systemDefault' },
       { value: '__ask__', label: 'settings.alwaysAsk' },
     ],
+  },
+  {
+    key: 'updateChannel',
+    type: 'select',
+    label: 'settings.updateChannel',
+    description: 'settings.updateChannel.description',
+    default: USER_SETTINGS_DEFAULTS.updateChannel,
+    options: [
+      { value: 'stable', label: 'settings.updateChannel.stable' },
+      { value: 'dev', label: 'settings.updateChannel.dev' },
+    ],
+    validate: (value) => (value === 'stable' || value === 'dev' ? null : 'settings.updateChannel.invalid'),
   },
 ];
 
@@ -309,7 +326,9 @@ export function sanitizeSettings(
     }
     const invalid = def.validate?.(value as SettingValue);
     if (invalid) {
-      continue; // ungueltiger Wert -> vorherigen/Default behalten
+      // Ungueltiger Wert -> auf den Schema-Default zurueckfallen (z.B. updateChannel -> 'stable').
+      result[def.key] = def.default;
+      continue;
     }
     result[def.key] = value;
   }
