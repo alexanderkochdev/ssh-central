@@ -140,6 +140,70 @@ describe('UserSettingsDialog - Bereich Updates', () => {
     expect(screen.queryByText('Update verfügbar')).toBeNull();
   });
 
+  it('manuelle Pruefung: Update verfuegbar oeffnet den bestehenden UpdateDialog', async () => {
+    const { checkNow } = mockApi();
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.3.0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+
+    await waitFor(() => expect(checkNow).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Eine neue Version 1.4.0-dev.4/)).toBeTruthy();
+    expect(screen.queryByText('Du bist auf dem neuesten Stand.')).toBeNull();
+  });
+
+  it('manuelle Pruefung: meldet, wenn die App aktuell ist', async () => {
+    const checkNow = vi.fn().mockResolvedValue(makeResult({ available: false, latest: '1.3.0' }));
+    mockApi({ checkNow });
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.3.0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+
+    expect(await screen.findByText('Du bist auf dem neuesten Stand.')).toBeTruthy();
+    expect(screen.queryByText('Update verfügbar')).toBeNull();
+  });
+
+  it('manuelle Pruefung: zeigt eine verstaendliche Fehlermeldung', async () => {
+    const checkNow = vi.fn().mockRejectedValue(new Error('offline'));
+    mockApi({ checkNow });
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.3.0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+
+    expect(await screen.findByText(/Updates konnten nicht geprüft werden/)).toBeTruthy();
+  });
+
+  it('manuelle Pruefung: Button ist waehrend der Pruefung gesperrt und parallele Pruefungen sind ausgeschlossen', async () => {
+    let resolveCheck: ((result: UpdateCheckResult) => void) | undefined;
+    const checkNow = vi.fn(
+      () =>
+        new Promise<UpdateCheckResult>((resolve) => {
+          resolveCheck = resolve;
+        }),
+    );
+    mockApi({ checkNow });
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.3.0');
+
+    const button = screen.getByRole('button', { name: 'Nach Updates suchen' }) as HTMLButtonElement;
+    fireEvent.click(button);
+
+    await waitFor(() => expect(button.disabled).toBe(true));
+    fireEvent.click(button);
+    expect(checkNow).toHaveBeenCalledTimes(1);
+
+    resolveCheck?.(makeResult({ available: false, latest: '1.3.0' }));
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(await screen.findByText('Du bist auf dem neuesten Stand.')).toBeTruthy();
+    expect(checkNow).toHaveBeenCalledTimes(1);
+  });
+
   it('ist auch bei gesperrtem Vault ueber den Login-Screen erreichbar', async () => {
     mockApi({ version: '1.3.9' });
     useVaultStore.setState({ ...initialVaultStore, status: 'locked' }, false);

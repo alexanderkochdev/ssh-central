@@ -43,8 +43,16 @@ interface UpdatesSectionProps {
  */
 export function UpdatesSection({ active }: UpdatesSectionProps) {
   const { t } = useTranslation();
-  const { draftChannel, setDraftChannel, isChecking, updateResult, clearUpdateResult, save } =
-    useUpdateChannelSettings(active);
+  const {
+    draftChannel,
+    setDraftChannel,
+    isChecking,
+    updateResult,
+    clearUpdateResult,
+    manualCheckStatus,
+    save,
+    checkForUpdates,
+  } = useUpdateChannelSettings(active);
   const version = useInstalledVersion(active);
 
   return (
@@ -66,14 +74,20 @@ export function UpdatesSection({ active }: UpdatesSectionProps) {
 
         {isDevelopChannel(draftChannel) && <Alert severity="warning">{t('settings.updateChannel.warning')}</Alert>}
 
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+        {manualCheckStatus === 'upToDate' && <Alert severity="success">{t('update.check.upToDate')}</Alert>}
+        {manualCheckStatus === 'error' && <Alert severity="error">{t('update.check.error')}</Alert>}
+
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>
           <Button
-            variant="contained"
+            variant="outlined"
             size="small"
             disabled={isChecking}
             startIcon={isChecking ? <CircularProgress size={16} color="inherit" /> : undefined}
-            onClick={() => void save()}
+            onClick={() => void checkForUpdates()}
           >
+            {t('update.check.button')}
+          </Button>
+          <Button variant="contained" size="small" disabled={isChecking} onClick={() => void save()}>
             {t('action.save')}
           </Button>
         </Box>

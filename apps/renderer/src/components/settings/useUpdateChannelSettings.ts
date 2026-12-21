@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { UpdateChannel, UpdateCheckResult } from '@ssh-central/ipc-contracts';
 import { useSettingsStore } from '../../store/settings-store.js';
 import { parseUpdateChannel, shouldCheckForUpdate } from './app-settings.js';
+
+/** Ergebnis einer manuell ausgeloesten Update-Pruefung (nur relevant, wenn kein Update verfuegbar ist). */
+export type ManualUpdateCheckStatus = 'idle' | 'upToDate' | 'error';
 
 interface UpdateChannelSettingsState {
   /** Lokaler Entwurf; wird erst beim Speichern persistiert. */
@@ -10,11 +13,18 @@ interface UpdateChannelSettingsState {
   isChecking: boolean;
   updateResult: UpdateCheckResult | null;
   clearUpdateResult: () => void;
+  /** Ergebnis der letzten manuellen Pruefung (Update verfuegbar erscheint stattdessen im UpdateDialog). */
+  manualCheckStatus: ManualUpdateCheckStatus;
   /**
    * Persistiert den Entwurf und loest bei Kanalwechsel genau einen Update-Check aus.
    * Liefert das Promise des laufenden Checks oder null, wenn keiner gestartet wurde.
    */
   save: () => Promise<void> | null;
+  /**
+   * Manuelle Update-Pruefung im aktuell gespeicherten Kanal. Sperrt parallele Pruefungen;
+   * liefert das Promise des laufenden Checks oder null, wenn bereits eine Pruefung laeuft.
+   */
+  checkForUpdates: () => Promise<void> | null;
 }
 
 /**
@@ -22,6 +32,9 @@ interface UpdateChannelSettingsState {
  * effektiven Kanal (inkl. Standard Dev bei Dev-Builds) in den Settings-Store. Aenderungen
  * werden als Entwurf gehalten und erst beim Speichern persistiert; nur bei tatsaechlicher
  * Aenderung laeuft ein sofortiger Update-Check im neuen Kanal.
+ *
+ * Zusaetzlich gibt es eine manuelle Pruefung, die das Ergebnis sichtbar macht: Update
+ * verfuegbar (UpdateDialog), aktuell oder Fehler. Parallele Pruefungen sind ausgeschlossen.
  */
 export function useUpdateChannelSettings(active: boolean): UpdateChannelSettingsState {
   const storedChannel = useSettingsStore((state) => state.user.updateChannel);
@@ -29,6 +42,9 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
   const [draftChannel, setDraftChannelState] = useState<UpdateChannel>(parseUpdateChannel(storedChannel));
   const [isChecking, setIsChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [manualCheckStatus, setManualCheckStatus] = useState<ManualUpdateCheckStatus>('idle');
+  // Ref verhindert parallele Pruefungen auch dann, wenn der State-Update noch aussteht.
+  const checkingRef = useRef(false);
 
   // Beim Oeffnen den gespeicherten Stand als Entwurf uebernehmen (Abbrechen verwirft ihn).
   useEffect(() => {
@@ -41,10 +57,27 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
     setDraftChannelState(parseUpdateChannel(value));
   }
 
-  function save(): Promise<void> | null {
-    if (isChecking) {
+  function runCheck(): Promise<UpdateCheckResult> | null {
+    if (checkingRef.current) {
       return null;
     }
+    checkingRef.current = true;
+    setIsChecking(true);
+    return window.api.update
+      .checkNow()
+      .then((result) => {
+        if (result.available && result.latest) {
+          setUpdateResult(result);
+        }
+        return result;
+      })
+      .finally(() => {
+        checkingRef.current = false;
+        setIsChecking(false);
+      });
+  }
+
+  function save(): Promise<void> | null {
     const previousChannel = parseUpdateChannel(storedChannel);
     const nextChannel = parseUpdateChannel(draftChannel);
 
@@ -54,20 +87,35 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
     if (!shouldCheckForUpdate(previousChannel, nextChannel)) {
       return null;
     }
+    setManualCheckStatus('idle');
+    // Offline/API-Fehler -> still bleiben (wie beim Update-Check beim App-Start).
+    return (
+      runCheck()?.then(
+        () => undefined,
+        () => undefined,
+      ) ?? null
+    );
+  }
 
-    setIsChecking(true);
-    return (async () => {
-      try {
-        const result = await window.api.update.checkNow();
-        if (result.available && result.latest) {
-          setUpdateResult(result);
-        }
-      } catch {
-        // Offline/API-Fehler -> still bleiben (wie beim Update-Check beim App-Start).
-      } finally {
-        setIsChecking(false);
-      }
-    })();
+  function checkForUpdates(): Promise<void> | null {
+    if (checkingRef.current) {
+      return null;
+    }
+    setUpdateResult(null);
+    setManualCheckStatus('idle');
+    const pending = runCheck();
+    if (!pending) {
+      return null;
+    }
+    return pending.then(
+      (result) => {
+        // Bei verfuegbarem Update erscheint der UpdateDialog; sonst ist alles aktuell.
+        setManualCheckStatus(result.available && result.latest ? 'idle' : 'upToDate');
+      },
+      () => {
+        setManualCheckStatus('error');
+      },
+    );
   }
 
   return {
@@ -76,6 +124,8 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
     isChecking,
     updateResult,
     clearUpdateResult: () => setUpdateResult(null),
+    manualCheckStatus,
     save,
+    checkForUpdates,
   };
 }

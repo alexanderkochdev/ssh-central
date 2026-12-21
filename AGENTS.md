@@ -201,6 +201,9 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
     `Workspace.tsx` und auf dem Login-Screen `VaultGate.tsx`). Der ausklappbare Bereich "Updates"
     (`UpdatesSection.tsx`, gemeinsame Logik `useUpdateChannelSettings.ts`/`useInstalledVersion.ts`)
     ist Teil der geraeteweiten User-Settings und damit auch bei gesperrtem Vault erreichbar.
+    Der Button "Nach Updates suchen" prueft manuell im aktuellen Kanal (Button waehrend der
+    Pruefung gesperrt, keine parallelen Checks) und zeigt Update verfuegbar (`UpdateDialog`),
+    "Du bist auf dem neuesten Stand" oder eine Fehlermeldung.
   - Wirkung im Main (Auto-Lock, SFTP-Parallelitaet) wird beim Setzen/Unlock angewandt.
   - Das generische Muster dahinter (Definition, UI-Contract, Sanitizer, Type-Mapping) ist
     framework-agnostisch beschrieben in `docs/settings-schema-concept.md`.
