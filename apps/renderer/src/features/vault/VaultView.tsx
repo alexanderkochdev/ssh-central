@@ -102,7 +102,7 @@ export function VaultView() {
   }
 
   /**
-   * Kopiert das Passwort eines Eintrags mit Clipboard-Guard (Auto-Clear nach 30 s).
+   * Kopiert das Passwort eines Eintrags mit Clipboard-Guard (Auto-Clear nach der konfigurierten Frist).
    * Wird erst nach der Sicherheits-Bestaetigung im CopyPasswordConfirmDialog aufgerufen.
    */
   async function performCopy(entry: VaultEntrySummary) {
@@ -282,7 +282,7 @@ export function VaultView() {
                     disablePadding
                     secondaryAction={
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        <IconButton size="small" title={t('action.copy')} onClick={() => setCopyTarget(entry)}>
+                        <IconButton size="small" title={t('vault.copyPassword')} onClick={() => setCopyTarget(entry)}>
                           <ContentCopyIcon fontSize="small" />
                         </IconButton>
                         <IconButton

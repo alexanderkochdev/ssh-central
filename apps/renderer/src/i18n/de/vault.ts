@@ -37,6 +37,7 @@ export const vault: Record<string, string> = {
   'vault.publicKey': 'Öffentlicher Key',
   'vault.newPassphraseKeep': 'Neue Passphrase (leer = beibehalten)',
   'vault.passphraseRemove': 'Passphrase entfernen',
+  'vault.copyPassword': 'Passwort kopieren',
   'vault.copyPublicKey': 'Öffentlichen Key kopieren',
   'vault.copyPrivateKey': 'Privaten Key kopieren',
   'vault.keyDeleteTitle': 'SSH-Key löschen?',
