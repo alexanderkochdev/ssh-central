@@ -91,6 +91,15 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   als Artifact; Tag-Push `vX.Y.Z` -> GitHub-Release mit Installern **und** Update-Metadaten
   (`latest*.yml`, `*.blockmap` - ohne die findet electron-updater kein Update).
   Kompletter Ablauf inkl. Fehlerbilder: `docs/releases.md`.
+- **Develop-Pre-Releases (Kanal `dev`)**: jeder Push auf `develop` veroeffentlicht nach den
+  Checks ein GitHub-**Pre-Release** (`prerelease: true`, Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`,
+  Titel `Develop <version>`, Notes mit Commit-SHA + Link) mit den Kanal-Dateien `dev.yml` /
+  `dev-linux.yml` (+ `*.blockmap`). Version wird nur im CI-Runner gesetzt, nie in
+  `package.json` committet; Stable-Dateien (`latest*.yml`) bleiben unberuehrt. Ein Schritt im
+  Linux-Job loescht alte Develop-Pre-Releases bis auf die neuesten 5 inklusive Tag - nur Tags
+  nach Muster `v<x.y.z>-dev.<run>` **und** `prerelease == true`, Stable wird nie angefasst.
+  Die Kanal-Umschaltung in der App ist ein separates Issue. Details: `docs/releases.md`
+  (Abschnitt "Develop-Kanal").
 
 ## Verbindungen & SFTP-Dateimanager (wichtige Lehren)
 

@@ -33,11 +33,22 @@ interface BuilderConfig {
 interface WorkflowStep {
   name?: string;
   uses?: string;
+  run?: string;
+  if?: string;
+  env?: Record<string, string>;
   with?: Record<string, string>;
 }
 
+interface WorkflowJob {
+  if?: string;
+  needs?: string | string[];
+  permissions?: { contents?: string } | string;
+  steps: WorkflowStep[];
+}
+
 interface Workflow {
-  jobs: Record<string, { needs?: string | string[]; steps: WorkflowStep[] }>;
+  permissions?: { contents?: string } | string;
+  jobs: Record<string, WorkflowJob>;
 }
 
 function readYaml<T>(...pathSegments: string[]): T {
@@ -112,6 +123,72 @@ describe('CI-Upload passt zum electron-builder-Output', () => {
 
   it('schlaegt laut fehl, wenn nichts gebaut wurde (kein stilles "warn")', () => {
     expect(uploadStep.with!['if-no-files-found']).toBe('error');
+  });
+});
+
+describe('Develop-Pre-Release', () => {
+  const devJob = workflow.jobs['develop-release']!;
+  const publishStep = devJob.steps.find((step) => step.run?.includes('electron-builder'))!;
+  const versionStep = devJob.steps.find((step) => step.run?.includes('GITHUB_RUN_NUMBER'))!;
+
+  it('laeuft nur bei einem Push auf develop und erst nach den Checks', () => {
+    expect(devJob.if).toContain("github.event_name == 'push'");
+    expect(devJob.if).toContain('refs/heads/develop');
+    expect(devJob.needs).toBe('build');
+  });
+
+  it('setzt eine SemVer-Pre-Release-Version aus package.json und GITHUB_RUN_NUMBER', () => {
+    expect(versionStep.run).toContain('-dev.');
+    expect(versionStep.run).toContain('apps/desktop/package.json');
+  });
+
+  it('baut und veroeffentlicht im Kanal dev als Pre-Release', () => {
+    expect(publishStep.run).toContain('--publish always');
+    expect(publishStep.run).toContain('-c.publish.channel=dev');
+    expect(publishStep.run).toContain('prerelease');
+    expect(publishStep.run).toContain('-c.publish.releaseType=prerelease');
+    // Tag-/Titel-/Notes-Vertrag mit dem App-Issue.
+    expect(publishStep.run).toContain('Develop ${DEVELOP_VERSION}');
+    expect(publishStep.run).toContain('GITHUB_SHA');
+  });
+
+  it('nutzt ausschliesslich GITHUB_TOKEN (keine neuen Secrets)', () => {
+    expect(publishStep.env?.['GH_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
+  });
+
+  describe('Aufraeumen alter Develop-Pre-Releases', () => {
+    const pruneStep = devJob.steps.find((step) => step.run?.includes('gh release delete'))!;
+
+    it('loescht alte Pre-Releases inklusive Tag und behaelt die neuesten 5', () => {
+      expect(pruneStep).toBeDefined();
+      expect(pruneStep.run).toContain('--cleanup-tag');
+      expect(pruneStep.run).toContain('keep = 5');
+      expect(pruneStep.run).toContain('.slice(keep)');
+    });
+
+    it('laesst Stable-Releases unangetastet (Tag-Muster UND prerelease == true)', () => {
+      // Tag-Muster: nur `v<major>.<minor>.<patch>-dev.<run>`; `vX.Y.Z` passt nie darauf.
+      expect(pruneStep.run).toContain('-dev\\.');
+      expect(pruneStep.run).toContain('release.prerelease === true');
+      expect(pruneStep.run).toContain('v*-dev.*');
+      expect(pruneStep.run).toContain('--json isPrerelease');
+    });
+
+    it('laeuft nur einmal (Linux-Job) und nutzt GITHUB_TOKEN', () => {
+      expect(pruneStep.if).toBe("matrix.os == 'ubuntu-latest'");
+      expect(pruneStep.env?.['GH_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
+    });
+  });
+});
+
+describe('Release-Berechtigungen', () => {
+  it('contents: write steht nur in den Release-Jobs', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    const writeJobs = Object.entries(workflow.jobs)
+      .filter(([, job]) => typeof job.permissions === 'object' && job.permissions.contents === 'write')
+      .map(([name]) => name)
+      .sort();
+    expect(writeJobs).toEqual(['develop-release', 'release']);
   });
 });
 

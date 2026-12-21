@@ -16,7 +16,10 @@ files:
 asar: true
 # Update-Quelle fuer electron-updater. Erzeugt beim Packen zusaetzlich die Metadaten
 # (latest.yml / latest-linux.yml + .blockmap), die die App zum Selbst-Update braucht.
-# Das eigentliche Hochladen macht der release-Job der CI (Packen laeuft mit --publish never).
+# Das eigentliche Hochladen macht die CI: der `release`-Job fuer Stable-Tags, der
+# `develop-release`-Job fuer den Develop-Kanal. Der Kanal `dev` (dev.yml / dev-linux.yml)
+# wird nur dort per CLI (`-c.publish.channel=dev`) gesetzt, damit Stable-Builds weiter
+# ausschliesslich latest*.yml erzeugen.
 publish:
   provider: github
   owner: alexanderkochdev
