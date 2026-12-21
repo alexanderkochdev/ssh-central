@@ -9,7 +9,6 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
-import Chip from '@mui/material/Chip';
 import AddIcon from '@mui/icons-material/Add';
 import KeyIcon from '@mui/icons-material/Key';
 import EditIcon from '@mui/icons-material/Edit';
@@ -369,7 +368,6 @@ export function VaultView() {
                       secondary={formatKeySummary(entry)}
                       sx={{ '& .MuiListItemText-secondary': { fontFamily: 'monospace' } }}
                     />
-                    <Chip size="small" label={entry.keyType ?? 'key'} color="secondary" />
                   </ListItemButton>
                 </ListItem>
               </List>

@@ -29,6 +29,8 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
   Secrets.
 - Jede Zeile zeigt Titel (Fallback `vault.untitled`) und eine kurze Sekundärinfo
   (z. B. Benutzername, Key-Typ, Fingerprint). Secrets stehen nie in der Liste.
+- Die Key-Ansicht zeigt kein separates Key-Typ-Badge; der Typ ist höchstens Fallback der
+  Sekundärinfo, wenn kein Fingerprint vorliegt. Die Aktionen stehen rechts in der Zeile.
 - Aktionen je Zeile sind reine Icon-Buttons mit `title`/Tooltip (`action.edit`,
   `action.delete` bzw. typspezifische Kopier-Aktionen).
 - Leerer Zustand über `EmptyState` mit eigenem Titel und Erklärtext.
