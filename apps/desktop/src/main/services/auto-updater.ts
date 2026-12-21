@@ -149,14 +149,11 @@ export class AutoUpdateService {
     }
   }
 
-  getChannel(): UpdateChannel {
-    return this.channel;
-  }
-
   private applyChannel(): void {
-    this.updater.channel = updaterChannelConfig(this.channel).channel;
-    this.updater.allowPrerelease = updaterChannelConfig(this.channel).allowPrerelease;
-    this.updater.allowDowngrade = updaterChannelConfig(this.channel).allowDowngrade;
+    const config = updaterChannelConfig(this.channel);
+    this.updater.channel = config.channel;
+    this.updater.allowPrerelease = config.allowPrerelease;
+    this.updater.allowDowngrade = config.allowDowngrade;
   }
 
   getState(): AutoUpdateState {

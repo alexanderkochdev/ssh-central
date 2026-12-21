@@ -30,6 +30,9 @@ function resolveUpdateChannelDefinition(): SettingDefinition {
 
 const updateChannelDefinition = resolveUpdateChannelDefinition();
 
+/** Obergrenze fuer den Versions-Abruf, damit ein haengender IPC-Aufruf den Platzhalter nicht ewig stehen laesst. */
+const VERSION_FETCH_TIMEOUT_MS = 5000;
+
 interface AppSettingsDialogProps {
   open: boolean;
   onClose: () => void;
@@ -63,21 +66,31 @@ export function AppSettingsDialog({ open, onClose }: AppSettingsDialogProps) {
       return;
     }
     let cancelled = false;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      if (!cancelled) {
+        setVersion(null);
+      }
+    }, VERSION_FETCH_TIMEOUT_MS);
     window.api.app
       .getVersion()
       .then((value) => {
-        if (!cancelled) {
+        clearTimeout(timeout);
+        if (!cancelled && !timedOut) {
           setVersion(value);
         }
       })
       .catch(() => {
         // Version ist nur eine Anzeige - bei einem IPC-Fehler bleibt der Platzhalter stehen.
+        clearTimeout(timeout);
         if (!cancelled) {
           setVersion(null);
         }
       });
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
     };
   }, [open]);
 
@@ -85,8 +98,10 @@ export function AppSettingsDialog({ open, onClose }: AppSettingsDialogProps) {
     const previousChannel = parseUpdateChannel(storedChannel);
     const nextChannel = parseUpdateChannel(draftChannel);
 
+    // Entwurf immer persistieren; der Update-Check laeuft nur bei tatsaechlicher Aenderung.
+    setUser({ updateChannel: nextChannel });
+
     if (shouldCheckForUpdate(previousChannel, nextChannel)) {
-      setUser({ updateChannel: nextChannel });
       setIsChecking(true);
       try {
         const result = await window.api.update.checkNow();

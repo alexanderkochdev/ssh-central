@@ -8,6 +8,7 @@ import {
   USER_SETTINGS_DEFINITIONS,
   VAULT_SETTINGS_DEFAULTS,
   sanitizeSettings,
+  type SettingDefinition,
 } from '@ssh-central/ipc-contracts';
 import { UserSettings } from '../src/main/services/user-settings.js';
 import { VaultSettings } from '../src/main/services/vault-settings.js';
@@ -97,8 +98,28 @@ describe('UserSettings (geräteweit, %APPDATA%/@ssh-local)', () => {
     // Fehlender Wert behaelt den bisherigen (gueltigen) Stand.
     const base: Record<string, unknown> = { ...defaults, updateChannel: 'dev' };
     expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, base, {}).updateChannel).toBe('dev');
-    // Ungueltiger Wert faellt auch aus dev auf stable zurueck.
+    // Ungueltiger Wert faellt auch aus dev auf stable zurueck (fallbackToDefault).
     expect(sanitizeSettings(USER_SETTINGS_DEFINITIONS, base, { updateChannel: 123 }).updateChannel).toBe('stable');
+  });
+
+  it('Sanitizer: ungueltiger Wert anderer Settings behaelt den bisherigen Stand', () => {
+    const definitions: SettingDefinition[] = [
+      {
+        key: 'mode',
+        type: 'select',
+        label: 'settings.updateChannel',
+        default: 'a',
+        options: [
+          { value: 'a', label: 'settings.updateChannel.stable' },
+          { value: 'b', label: 'settings.updateChannel.dev' },
+        ],
+        validate: (value) => (value === 'a' || value === 'b' ? null : 'settings.updateChannel.invalid'),
+      },
+    ];
+    const base: Record<string, unknown> = { mode: 'b', other: 'bleibt' };
+    const result = sanitizeSettings(definitions, base, { mode: 'ungueltig' });
+    expect(result.mode).toBe('b');
+    expect(result.other).toBe('bleibt');
   });
 });
 

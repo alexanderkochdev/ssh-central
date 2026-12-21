@@ -47,8 +47,10 @@ export const settings: Record<string, string> = {
   'settings.clipboardClearSeconds.description':
     'Sekunden, nach denen ein kopiertes Vault-Passwort automatisch aus der Zwischenablage gelöscht wird (0 = nie).',
   'settings.sftpConcurrency.description': 'Anzahl paralleler SFTP-Transfers (1–16).',
-  'settings.maxUploadSpeed.description': 'Obergrenze für alle Uploads zusammen in MB/s (0 = unbegrenzt).',
-  'settings.maxDownloadSpeed.description': 'Obergrenze für alle Downloads zusammen in MB/s (0 = unbegrenzt).',
+  'settings.maxUploadSpeed.description':
+    'Obergrenze für alle Uploads zusammen in MB/s (0 = unbegrenzt).',
+  'settings.maxDownloadSpeed.description':
+    'Obergrenze für alle Downloads zusammen in MB/s (0 = unbegrenzt).',
   'settings.defaultOpener.description': 'Standardprogramm zum Öffnen von Dateien.',
   'settings.language.de': 'Deutsch',
   'settings.language.en': 'Englisch',

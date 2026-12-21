@@ -48,6 +48,11 @@ export interface SettingDefinition {
   step?: number;
   /** Liefert eine Fehlermeldung (i18n-Key) oder null, wenn der Wert gueltig ist. */
   validate?: (value: SettingValue) => string | null;
+  /**
+   * Bei ungueltigem Wert auf `default` zurueckfallen statt den bisherigen Wert zu behalten.
+   * Standard: false (Sanitizer behaelt den bisherigen Wert).
+   */
+  fallbackToDefault?: boolean;
 }
 
 /** Abschnitt im Settings-Tree. Kann verschachtelte Abschnitte UND Settings enthalten. */
@@ -206,6 +211,8 @@ export const USER_SETTINGS_DEFINITIONS: SettingDefinition[] = [
       { value: 'dev', label: 'settings.updateChannel.dev' },
     ],
     validate: (value) => (value === 'stable' || value === 'dev' ? null : 'settings.updateChannel.invalid'),
+    // Ungueltige Kanaele fallen verbindlich auf den Standard 'stable' zurueck.
+    fallbackToDefault: true,
   },
 ];
 
@@ -326,8 +333,11 @@ export function sanitizeSettings(
     }
     const invalid = def.validate?.(value as SettingValue);
     if (invalid) {
-      // Ungueltiger Wert -> auf den Schema-Default zurueckfallen (z.B. updateChannel -> 'stable').
-      result[def.key] = def.default;
+      // Standard: ungueltiger Wert -> bisherigen Wert behalten. Nur ausdruecklich markierte
+      // Settings (fallbackToDefault, z.B. updateChannel) fallen auf ihren Default zurueck.
+      if (def.fallbackToDefault) {
+        result[def.key] = def.default;
+      }
       continue;
     }
     result[def.key] = value;

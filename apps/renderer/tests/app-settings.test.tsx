@@ -124,7 +124,7 @@ describe('AppSettingsDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 
     expect(checkNow).not.toHaveBeenCalled();
-    expect(api.settings.setUser).not.toHaveBeenCalled();
+    expect(api.settings.setUser).toHaveBeenCalledWith({ updateChannel: 'stable' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

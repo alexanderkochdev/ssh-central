@@ -133,14 +133,28 @@ export function isReleaseAllowed(version: string, channel: UpdateChannel): boole
   return parsed.prerelease === null || isDevPrerelease(parsed);
 }
 
+/** Validiert ein einzelnes Release-Objekt aus der unvertrauenswuerdigen API-Antwort. */
+function toReleaseResponse(item: unknown): GitHubReleaseResponse | null {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+  const record = item as Record<string, unknown>;
+  if (typeof record.tag_name !== 'string') {
+    return null;
+  }
+  const release: GitHubReleaseResponse = { tag_name: record.tag_name };
+  if (typeof record.html_url === 'string') {
+    release.html_url = record.html_url;
+  }
+  if (typeof record.prerelease === 'boolean') {
+    release.prerelease = record.prerelease;
+  }
+  return release;
+}
+
 function normalizeReleases(body: unknown): GitHubReleaseResponse[] {
-  if (Array.isArray(body)) {
-    return body as GitHubReleaseResponse[];
-  }
-  if (body && typeof body === 'object') {
-    return [body as GitHubReleaseResponse];
-  }
-  return [];
+  const items = Array.isArray(body) ? body : [body];
+  return items.map(toReleaseResponse).filter((item): item is GitHubReleaseResponse => item !== null);
 }
 
 function selectLatestRelease(releases: GitHubReleaseResponse[], channel: UpdateChannel): GitHubReleaseResponse | null {

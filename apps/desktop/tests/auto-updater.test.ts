@@ -146,7 +146,6 @@ describe('AutoUpdateService (unterstuetzt)', () => {
   it('setChannel("dev") aktiviert Kanal dev + Pre-Releases ohne Downgrade', () => {
     const { service, updater } = makeService();
     service.setChannel('dev');
-    expect(service.getChannel()).toBe('dev');
     expect(updater.channel).toBe('dev');
     expect(updater.allowPrerelease).toBe(true);
     expect(updater.allowDowngrade).toBe(false);
@@ -159,8 +158,7 @@ describe('AutoUpdateService (unterstuetzt)', () => {
 
   it('akzeptiert den Kanal schon im Konstruktor', () => {
     const updater = new FakeUpdater();
-    const service = new AutoUpdateService(updater, () => undefined, true, 'dev');
-    expect(service.getChannel()).toBe('dev');
+    new AutoUpdateService(updater, () => undefined, true, 'dev');
     expect(updater.channel).toBe('dev');
     expect(updater.allowPrerelease).toBe(true);
   });

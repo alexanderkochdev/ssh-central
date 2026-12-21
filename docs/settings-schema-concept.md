@@ -126,7 +126,9 @@ function sanitize(definitions, base, patch) {
 Eigenschaften:
 
 - Unbekannte Keys bleiben erhalten (`{ ...base }`), z.B. komplexe Maps/Listen außerhalb des Schemas.
-- Ungültige Werte fallen **still** auf den alten Wert zurück, statt zu crashen.
+- Ungültige Werte fallen **still** auf den alten Wert zurück, statt zu crashen. Nur mit
+  `fallbackToDefault: true` markierte Settings (z.B. `updateChannel`) fallen stattdessen auf
+  ihren Schema-Default zurück.
 - Strings werden zu Zahlen koerziert (fängt Altdaten und Form-Inputs ab).
 - Identische Logik in jedem Speicher — kein "hier clamps es, dort nicht".
 
@@ -214,8 +216,9 @@ Die konkrete Umsetzung in SSH Central (dieses Muster, angewendet):
 - Setting `updateChannel: 'stable' | 'dev'` (Default `'stable'`) in `UserSettings`
   (geräteweit), nicht in `VaultSettings`.
 - Definition: `type: 'select'` mit den Optionen `stable`/`dev`; `validate` akzeptiert nur diese
-  beiden Werte. Der Sanitizer fällt bei ungültigen oder fehlenden Werten auf den Schema-Default
-  (`'stable'`) zurück.
+  beiden Werte. Über `fallbackToDefault: true` fällt der Sanitizer bei ungültigen Werten auf den
+  Schema-Default (`'stable'`) zurück; fehlende Werte behalten den bisherigen Stand (alle übrigen
+  Settings behalten bei ungültigen Werten generell den bisherigen Wert).
 - Wirkung im Main-Process: `updateChannel` steuert `channel`/`allowPrerelease` von
   electron-updater (`'dev'` -> Kanal `dev`, Pre-Releases erlaubt; `'stable'` -> Kanal `latest`,
   Pre-Releases ignoriert; `allowDowngrade` bleibt immer `false`) sowie den GitHub-Release-Check.
