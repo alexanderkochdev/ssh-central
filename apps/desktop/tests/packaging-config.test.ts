@@ -34,6 +34,7 @@ interface WorkflowStep {
   name?: string;
   uses?: string;
   run?: string;
+  if?: string;
   env?: Record<string, string>;
   with?: Record<string, string>;
 }
@@ -153,6 +154,30 @@ describe('Develop-Pre-Release', () => {
 
   it('nutzt ausschliesslich GITHUB_TOKEN (keine neuen Secrets)', () => {
     expect(publishStep.env?.['GH_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
+  });
+
+  describe('Aufraeumen alter Develop-Pre-Releases', () => {
+    const pruneStep = devJob.steps.find((step) => step.run?.includes('gh release delete'))!;
+
+    it('loescht alte Pre-Releases inklusive Tag und behaelt die neuesten 5', () => {
+      expect(pruneStep).toBeDefined();
+      expect(pruneStep.run).toContain('--cleanup-tag');
+      expect(pruneStep.run).toContain('keep = 5');
+      expect(pruneStep.run).toContain('.slice(keep)');
+    });
+
+    it('laesst Stable-Releases unangetastet (Tag-Muster UND prerelease == true)', () => {
+      // Tag-Muster: nur `v<major>.<minor>.<patch>-dev.<run>`; `vX.Y.Z` passt nie darauf.
+      expect(pruneStep.run).toContain('-dev\\.');
+      expect(pruneStep.run).toContain('release.prerelease === true');
+      expect(pruneStep.run).toContain('v*-dev.*');
+      expect(pruneStep.run).toContain('--json isPrerelease');
+    });
+
+    it('laeuft nur einmal (Linux-Job) und nutzt GITHUB_TOKEN', () => {
+      expect(pruneStep.if).toBe("matrix.os == 'ubuntu-latest'");
+      expect(pruneStep.env?.['GH_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
+    });
   });
 });
 

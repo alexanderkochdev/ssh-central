@@ -8,6 +8,22 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Added
 
+- **CI: Develop-Builds als GitHub-Pre-Release im Update-Kanal `dev`** (#9):
+  - Neuer CI-Job `develop-release` in `.github/workflows/build.yml`: jeder Push auf `develop`
+    setzt im Runner die Version `<version aus package.json>-dev.<GITHUB_RUN_NUMBER>` (kein Commit,
+    SemVer-Pre-Release, kleiner als die nächste stabile Version), baut mit electron-builder für
+    Windows und Linux und veröffentlicht per `--publish always -c.publish.channel=dev
+    -c.publish.releaseType=prerelease` ein Pre-Release (`prerelease: true`, Tag `v<version>`,
+    Titel `Develop <version>`, Notes mit Commit-SHA und Link zum Commit). Kanal-Dateien:
+    `dev.yml` / `dev-linux.yml` + `*.blockmap`; `latest*.yml` (Stable) bleiben unberührt,
+    Artifact-Namen bleiben leerzeichenfrei. `contents: write` nur im Release-Job, Token ist
+    `GITHUB_TOKEN`.
+  - Aufräum-Schritt nach dem Veröffentlichen: löscht alle Develop-Pre-Releases außer den neuesten
+    5 inklusive Tag (`gh release delete --cleanup-tag`) - abgesichert über Tag-Muster
+    `v<x.y.z>-dev.<run>` **und** `prerelease == true`, Stable-Releases werden nie angefasst.
+  - Doku: `docs/releases.md` Abschnitt "Develop-Kanal" (Ablauf, Versionsschema, Kanal-Dateien,
+    Aufräumen, Kanalwahl in der App, Hinweis auf das App-Issue), `AGENTS.md` (Git-Workflow).
+    Regressionstests in `apps/desktop/tests/packaging-config.test.ts`.
 - **SSH-Keys wie Passwörter bearbeiten und kopieren** (#7):
   - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyCopyPrivate`
     in `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyCopyPrivateRequest`, `SshKeyResult`).

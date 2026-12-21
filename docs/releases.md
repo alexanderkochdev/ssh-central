@@ -15,6 +15,7 @@
 |-------|--------------|----------|
 | Checks | CI-Job `build` (Windows + Linux) bei **jedem** Push und PR | typecheck, lint, test+coverage, build |
 | Installer | CI-Job `package` bei jedem **Push** auf `develop`/`main` | `.exe`, `.AppImage`, `.deb` als Workflow-Artifacts |
+| Develop-Pre-Release | CI-Job `develop-release` bei jedem **Push** auf `develop` (nach `build`) | GitHub-**Pre-Release** im Kanal `dev` (`dev.yml` / `dev-linux.yml`) |
 | Release | CI-Job `release` bei einem **Tag-Push** `v*` | GitHub-Release mit Installern + Update-Metadaten |
 | Auto-Update | die installierte App selbst | lädt und installiert neue Versionen |
 
@@ -141,7 +142,96 @@ Falsch hochgeladene Assets entfernen: `gh release delete-asset vx.y.z <name>`.
 
 ---
 
-## 3. Auto-Update beim Endnutzer
+## 3. Develop-Kanal
+
+Jeder Push auf `develop` veröffentlicht nach dem erfolgreichen `build`-Job (Typecheck, Lint,
+Tests) automatisch ein **GitHub-Pre-Release** im Update-Kanal `dev` — damit `develop`-Builds
+nicht mehr nur als (verfallende, nur mit GitHub-Login ladbare) Actions-Artifacts vorliegen,
+sondern für electron-updater sichtbar sind.
+
+### Ablauf (CI-Job `develop-release`)
+
+1. `if: push` auf `refs/heads/develop`, `needs: build`.
+2. Matrix `windows-latest` + `ubuntu-latest` mit `max-parallel: 1`: beide Plattformen schreiben
+   nacheinander **dasselbe** Pre-Release fort (statt es parallel anzulegen).
+3. Version setzen (nur im Runner, **kein** Commit): `<version aus package.json>-dev.<GITHUB_RUN_NUMBER>`
+   in `package.json` und `apps/desktop/package.json`.
+4. `electron-builder --publish always -c.publish.channel=dev -c.publish.releaseType=prerelease`
+   baut und lädt hoch.
+5. `gh release edit` setzt Titel `Develop <version>` und Notes mit Commit-SHA + Link zum Commit
+   (`<server>/<repo>/commit/<sha>`) und stellt `prerelease: true` sicher.
+6. Der Linux-Job räumt danach alte Develop-Pre-Releases auf (siehe unten).
+
+### Versionsschema
+
+`<major>.<minor>.<patch>-dev.<GITHUB_RUN_NUMBER>` — ein SemVer-Pre-Release: eindeutig, streng
+steigend (die Run-Nummer wächst monoton) und **kleiner** als die nächste stabile Version
+(`2.0.0-dev.42` < `2.0.0`). Basis ist die Version aus `package.json` (ein vorhandenes
+Pre-Release-Suffix wird abgeschnitten). Ein Develop-Build kann daher nie ein Stable-Update
+überschreiben; die `package.json` im Repo bleibt unverändert.
+
+### Kanal-Dateien
+
+| Datei | Plattform | Zweck |
+|-------|-----------|-------|
+| `dev.yml` | Windows | Update-Metadaten des Kanals `dev` |
+| `*.blockmap` | Windows + Linux | Delta-Download |
+| `dev-linux.yml` | Linux (AppImage) | Update-Metadaten des Kanals `dev` |
+| `SSH-Central-<version>-dev.<run>-win-x64.exe` | Windows | NSIS-Installer |
+| `SSH-Central-<version>-dev.<run>-linux-x86_64.AppImage` | Linux | AppImage |
+| `SSH-Central-<version>-dev.<run>-linux-amd64.deb` | Linux | Debian-Paket (kein Auto-Update) |
+
+`latest.yml` / `latest-linux.yml` (Stable) werden von Develop-Builds **nie** angefasst: der
+Kanalname wird nur per CLI (`-c.publish.channel=dev`) gesetzt, nicht in `electron-builder.yml`.
+Die Artifact-Namen bleiben leerzeichenfrei (dieselbe Regel wie bei Stable, sonst 404 beim Update).
+
+### Stable-Nutzer sehen nichts
+
+- Das Release ist `prerelease: true`. GitHub liefert Pre-Releases **nicht** unter
+  `/releases/latest` — genau das fragt `ReleaseChecker` ab. Die Update-Erinnerung bleibt für
+  Stable-Nutzer also stumm, und `latest*.yml` zeigt weiterhin auf das letzte stabile Release.
+- `electron-updater` liest ohne Kanal-Konfiguration ausschließlich `latest*.yml`.
+
+### Aufräumen (Schritt "Prune old develop pre-releases")
+
+Nach dem Veröffentlichen bleiben nur die **5 neuesten** Develop-Pre-Releases stehen; alle
+älteren werden inklusive Tag gelöscht (`gh release delete <tag> --cleanup-tag --yes`). Doppelte
+Absicherung, damit nie ein Stable-Release gelöscht wird:
+
+1. **Tag-Muster** `^v<major>.<minor>.<patch>-dev.<run>$` (in der Shell zusätzlich `v*-dev.*`) —
+   `vX.Y.Z` und `vX.Y.Z-rc.1` passen nie darauf.
+2. **`prerelease == true`** — vor jedem Löschen noch einmal frisch über `gh release view`
+   geprüft.
+
+Der Schritt läuft nur einmal (Linux-Job). Er braucht `contents: write`, das wie beim
+`release`-Job nur in den Release-Jobs steht; Token ist `GITHUB_TOKEN`, es gibt keine
+zusätzlichen Secrets.
+
+### Kanal in der App wählen
+
+Die Kanal-Umschaltung in der App (Einstellung "Update-Kanal: Stable / Develop") ist ein
+**separates Issue** (App-Issue zu #9; gemeinsamer Vertrag: Kanalname `dev`). Technisch setzt die
+App dann `autoUpdater.channel = 'dev'` und liest damit `dev.yml` / `dev-linux.yml` aus dem
+neuesten Pre-Release; Stable bleibt der Default. Bis dahin existiert der Kanal nur in der CI —
+die Pre-Releases lassen sich über die GitHub-Releases-Seite manuell installieren.
+
+### Workflow lokal prüfen
+
+```bash
+# Falls installiert: vollstaendiger Workflow-Lint (Aktionen, Shell-Ausdruecke, YAML)
+actionlint .github/workflows/build.yml
+```
+
+Ohne `actionlint` genügt eine YAML-Validierung (z. B. `python3 -c "import yaml, sys;
+yaml.safe_load(open('.github/workflows/build.yml'))"`). Der eigentliche Release-Pfad
+(Pre-Release anlegen, `dev*.yml` hochladen, Aufräumen) lässt sich ohne GitHub nicht vollständig
+prüfen — er wird erst beim nächsten Push auf `develop` real verifiziert. Die Aufräum-Logik
+(Tag-Muster, `prerelease`-Filter, "neueste 5 behalten") ist als Unit-Test in
+`apps/desktop/tests/packaging-config.test.ts` abgesichert.
+
+---
+
+## 4. Auto-Update beim Endnutzer
 
 Zwei Bausteine mit klarer Aufgabenteilung:
 
@@ -252,7 +342,7 @@ Typische Zeilen: `Checking for update`, `Found version …`, `Downloaded …`,
 
 ---
 
-## 4. Wenn die CI rot ist
+## 5. Wenn die CI rot ist
 
 Der `build`-Job schreibt bei einem Fehlschlag eine **Zusammenfassung** in das Job-Summary
 (welcher Schritt gescheitert ist + der lokale Reproduktions-Befehl). Zusätzlich liegen die
@@ -272,7 +362,7 @@ Threshold-Fehlschlag ohne lokalen Re-Run nachvollziehbar ist.
 
 ---
 
-## 5. Coverage-Berichte
+## 6. Coverage-Berichte
 
 `pnpm test:coverage` erzeugt pro Paket `coverage/` (Reporter `text`, `json-summary`, `html`).
 Die Thresholds stehen in der jeweiligen `vitest.config.ts` und sind als **No-Regression-Schwelle**

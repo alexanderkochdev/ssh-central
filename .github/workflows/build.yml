@@ -230,6 +230,56 @@ jobs:
             --notes "${NOTES}" \
             --prerelease
 
+      # Aufraeumen: von den Develop-Pre-Releases bleiben nur die 5 neuesten stehen, aeltere
+      # werden inklusive Tag geloescht (`--cleanup-tag`). Doppelte Absicherung gegen
+      # Stable-Releases: das Tag-Muster (`v*-dev.<run>`) UND `prerelease == true`. Laeuft nur
+      # einmal - im Linux-Job, der wegen `max-parallel: 1` zuletzt veroeffentlicht.
+      - name: Prune old develop pre-releases
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > release-pages.json
+          node -e '
+            const fs = require("node:fs");
+            const keep = 5;
+            // Nur Develop-Pre-Releases: Tag-Muster `v<major>.<minor>.<patch>-dev.<run>` UND
+            // prerelease == true. Stable-Tags (`vX.Y.Z`) passen nie auf das Muster.
+            const tagPattern = /^v\d+\.\d+\.\d+-dev\.\d+$/;
+            const pages = JSON.parse(fs.readFileSync("release-pages.json", "utf8"));
+            const stale = pages
+              .flat()
+              .filter((release) => release.prerelease === true)
+              .filter((release) => tagPattern.test(release.tag_name))
+              .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+              .slice(keep)
+              .map((release) => release.tag_name);
+            fs.writeFileSync("stale-develop-releases.txt", stale.join("\n"));
+            console.log(stale.length ? `Zu loeschen: ${stale.join(", ")}` : "Keine alten Develop-Pre-Releases zu loeschen.");
+          '
+          if [ ! -s stale-develop-releases.txt ]; then
+            exit 0
+          fi
+          while IFS= read -r tag; do
+            [ -z "${tag}" ] && continue
+            case "${tag}" in
+              v*-dev.*) ;;
+              *)
+                echo "Uebersprungen (kein Develop-Tag): ${tag}"
+                continue
+                ;;
+            esac
+            is_prerelease="$(gh release view "${tag}" --json isPrerelease --jq '.isPrerelease')"
+            if [ "${is_prerelease}" != "true" ]; then
+              echo "Uebersprungen (kein Pre-Release): ${tag}"
+              continue
+            fi
+            echo "Loesche Develop-Pre-Release ${tag} (inklusive Tag)"
+            gh release delete "${tag}" --cleanup-tag --yes
+          done < stale-develop-releases.txt
+
   # Bei einem Tag-Push (vX.Y.Z): sammelt die Installer aus den package-Jobs und legt
   # die GitHub-Release mit den Artifacts an. Läuft nach `package` (buildet die Installer).
   release:
