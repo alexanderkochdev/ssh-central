@@ -125,7 +125,7 @@ describe('VaultView (Passwort-Copy-Button)', () => {
     const [notification] = store.getState().notifications.items;
     expect(notification?.type).toBe('success');
     expect(notification?.title).toBe('In die Zwischenablage kopiert – wird nach 10 s geleert.');
-    expect(document.body.textContent).not.toContain(PASSWORD);
+    expect(document.body.innerHTML).not.toContain(PASSWORD);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
@@ -197,5 +197,64 @@ describe('VaultView (Passwort-Copy-Button)', () => {
     expect(api.clipboard.read).not.toHaveBeenCalled();
     expect(clipboardText).toBe(PASSWORD);
     expect(document.body.textContent).not.toContain(PASSWORD);
+  });
+
+  function renderView() {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <VaultView />
+      </Provider>,
+    );
+    return store;
+  }
+
+  it('zeigt Benutzername-Kopieren (Copy-Icon) direkt vor Passwort-Kopieren (Schluessel-Icon)', async () => {
+    renderView();
+    await screen.findByText('GitHub');
+
+    const userNameButton = screen.getByRole('button', { name: 'Benutzername kopieren' });
+    const passwordButton = screen.getByRole('button', { name: 'Passwort kopieren' });
+
+    expect(userNameButton.getAttribute('title')).toBe('Benutzername kopieren');
+    expect(passwordButton.getAttribute('title')).toBe('Passwort kopieren');
+    expect(within(userNameButton).getByTestId('ContentCopyIcon')).toBeTruthy();
+    expect(within(passwordButton).getByTestId('KeyIcon')).toBeTruthy();
+    expect(userNameButton.nextElementSibling).toBe(passwordButton);
+  });
+
+  it('kopiert den Benutzernamen ohne Bestaetigung, ohne Passwortabfrage und ohne Auto-Clear', async () => {
+    const store = renderView();
+    await screen.findByText('GitHub');
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Benutzername kopieren' }));
+    await flushPromises();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.vault.entries.get).not.toHaveBeenCalled();
+    expect(api.clipboard.write).toHaveBeenCalledExactlyOnceWith('octocat');
+    const [notification] = store.getState().notifications.items;
+    expect(notification?.type).toBe('success');
+    expect(notification?.title).toBe('Benutzername in die Zwischenablage kopiert.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(clipboardText).toBe('octocat');
+  });
+
+  it('deaktiviert Benutzername-Kopieren ohne Benutzernamen und schreibt nichts in die Zwischenablage', async () => {
+    api.vault.entries.list = vi.fn().mockResolvedValue([{ ...passwordEntry, userName: '' }]);
+    renderView();
+    await screen.findByText('GitHub');
+
+    const userNameButton = screen.getByRole('button', { name: 'Benutzername kopieren' }) as HTMLButtonElement;
+    expect(userNameButton.disabled).toBe(true);
+    fireEvent.click(userNameButton);
+    await flushPromises();
+
+    expect(api.clipboard.write).not.toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: 'Passwort kopieren' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

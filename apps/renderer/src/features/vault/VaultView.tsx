@@ -129,21 +129,18 @@ export function VaultView() {
     }
   }
 
-  /** Oeffentlicher Key ist kein Secret: Kopieren ohne Bestaetigung und ohne Auto-Clear. */
-  async function performPublicKeyCopy(entry: VaultEntrySummary) {
+  /**
+   * Nicht-geheime Werte (Benutzername, oeffentlicher Key): Kopieren ohne Bestaetigung und ohne Auto-Clear.
+   * Fehlt der Wert, wird die Zwischenablage nicht angefasst.
+   */
+  async function performPlainCopy(value: string | undefined, successTitle: string, missingMessage: string) {
     try {
-      if (!entry.publicKey) {
-        dispatch(
-          pushNotification({
-            type: 'error',
-            title: t('clipboard.copyFailed'),
-            message: t('vault.noPublicKey'),
-          }),
-        );
+      if (!value) {
+        dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: missingMessage }));
         return;
       }
-      await window.api.clipboard.write(entry.publicKey);
-      dispatch(pushNotification({ type: 'success', title: t('clipboard.publicKeyCopied') }));
+      await window.api.clipboard.write(value);
+      dispatch(pushNotification({ type: 'success', title: successTitle }));
     } catch (err) {
       dispatch(
         pushNotification({
@@ -282,8 +279,24 @@ export function VaultView() {
                     disablePadding
                     secondaryAction={
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        <IconButton size="small" title={t('vault.copyPassword')} onClick={() => setCopyTarget(entry)}>
+                        <IconButton
+                          size="small"
+                          title={t('vault.copyUsername')}
+                          aria-label={t('vault.copyUsername')}
+                          disabled={!entry.userName}
+                          onClick={() =>
+                            void performPlainCopy(entry.userName, t('clipboard.usernameCopied'), t('vault.noUsername'))
+                          }
+                        >
                           <ContentCopyIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          title={t('vault.copyPassword')}
+                          aria-label={t('vault.copyPassword')}
+                          onClick={() => setCopyTarget(entry)}
+                        >
+                          <KeyIcon fontSize="small" />
                         </IconButton>
                         <IconButton
                           size="small"
@@ -330,7 +343,9 @@ export function VaultView() {
                       <IconButton
                         size="small"
                         title={t('vault.copyPublicKey')}
-                        onClick={() => void performPublicKeyCopy(entry)}
+                        onClick={() =>
+                          void performPlainCopy(entry.publicKey, t('clipboard.publicKeyCopied'), t('vault.noPublicKey'))
+                        }
                       >
                         <ContentCopyIcon fontSize="small" />
                       </IconButton>
