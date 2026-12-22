@@ -64,6 +64,10 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Changed
 
+- **Passwort-Einträge: Benutzername und Passwort getrennt kopieren**: Wie bei den SSH-Keys kopiert
+  das Copy-Icon jetzt den nicht-geheimen Wert (Benutzername, ohne Bestätigung und ohne Auto-Clear,
+  deaktiviert ohne Benutzernamen) und das Schlüssel-Icon daneben das Passwort (unverändert mit
+  Bestätigung und Clipboard-Guard).
 - **Update-Einstellungen wandern in die Benutzer-Einstellungen** (#15):
   - Installierte Version und Update-Kanal (Stable/Develop inkl. Develop-Warnung) liegen jetzt im
     ausklappbaren Bereich "Updates" der geräteweiten `UserSettingsDialog` und sind damit auch vor
