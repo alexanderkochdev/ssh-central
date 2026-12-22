@@ -57,4 +57,5 @@ export const commands: Record<string, string> = {
   'clipboard.confirmPrivateKeyBodyNever':
     'Der private Key wird als Klartext in die Zwischenablage gelegt und NICHT automatisch wieder gelöscht. Das ist unsicher – kopiere ihn nur, wenn du ihn wirklich brauchst.',
   'clipboard.publicKeyCopied': 'Öffentlicher Key in die Zwischenablage kopiert.',
+  'clipboard.usernameCopied': 'Benutzername in die Zwischenablage kopiert.',
 };

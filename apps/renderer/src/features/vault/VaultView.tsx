@@ -129,6 +129,32 @@ export function VaultView() {
     }
   }
 
+  /** Benutzername ist kein Secret: Kopieren ohne Bestaetigung und ohne Auto-Clear. */
+  async function performUsernameCopy(entry: VaultEntrySummary) {
+    try {
+      if (!entry.userName) {
+        dispatch(
+          pushNotification({
+            type: 'error',
+            title: t('clipboard.copyFailed'),
+            message: t('vault.noUsername'),
+          }),
+        );
+        return;
+      }
+      await window.api.clipboard.write(entry.userName);
+      dispatch(pushNotification({ type: 'success', title: t('clipboard.usernameCopied') }));
+    } catch (err) {
+      dispatch(
+        pushNotification({
+          type: 'error',
+          title: t('clipboard.copyFailed'),
+          message: (err as Error).message,
+        }),
+      );
+    }
+  }
+
   /** Oeffentlicher Key ist kein Secret: Kopieren ohne Bestaetigung und ohne Auto-Clear. */
   async function performPublicKeyCopy(entry: VaultEntrySummary) {
     try {
@@ -282,8 +308,22 @@ export function VaultView() {
                     disablePadding
                     secondaryAction={
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        <IconButton size="small" title={t('vault.copyPassword')} onClick={() => setCopyTarget(entry)}>
+                        <IconButton
+                          size="small"
+                          title={t('vault.copyUsername')}
+                          aria-label={t('vault.copyUsername')}
+                          disabled={!entry.userName}
+                          onClick={() => void performUsernameCopy(entry)}
+                        >
                           <ContentCopyIcon fontSize="small" />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          title={t('vault.copyPassword')}
+                          aria-label={t('vault.copyPassword')}
+                          onClick={() => setCopyTarget(entry)}
+                        >
+                          <KeyIcon fontSize="small" />
                         </IconButton>
                         <IconButton
                           size="small"

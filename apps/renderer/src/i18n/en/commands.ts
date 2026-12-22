@@ -57,4 +57,5 @@ export const commands: Record<string, string> = {
   'clipboard.confirmPrivateKeyBodyNever':
     'The private key will be placed in the clipboard as plain text and will NOT be cleared automatically. This is unsafe - only copy it if you really need it.',
   'clipboard.publicKeyCopied': 'Public key copied to clipboard.',
+  'clipboard.usernameCopied': 'Username copied to clipboard.',
 };

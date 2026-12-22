@@ -98,6 +98,71 @@ describe('VaultView (Passwort-Copy-Button)', () => {
     });
   });
 
+  it('bietet getrennte Buttons fuer Benutzername (Copy-Icon) und Passwort (Schluessel-Icon)', async () => {
+    render(
+      <Provider store={createStore()}>
+        <VaultView />
+      </Provider>,
+    );
+
+    await screen.findByText('GitHub');
+    expect(screen.getByRole('button', { name: 'Benutzername kopieren' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Passwort kopieren' })).toBeTruthy();
+    expect(screen.getByTitle('Benutzername kopieren')).toBeTruthy();
+    expect(screen.getByTitle('Passwort kopieren')).toBeTruthy();
+  });
+
+  it('Copy-Icon kopiert den Benutzernamen direkt und ohne Bestaetigung', async () => {
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <VaultView />
+      </Provider>,
+    );
+
+    await screen.findByText('GitHub');
+    expect(document.body.textContent).not.toContain(PASSWORD);
+
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Benutzername kopieren' }));
+    await flushPromises();
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(api.vault.entries.get).not.toHaveBeenCalled();
+    expect(api.clipboard.write).toHaveBeenCalledWith('octocat');
+    expect(clipboardText).toBe('octocat');
+    expect(document.body.textContent).not.toContain(PASSWORD);
+
+    const [notification] = store.getState().notifications.items;
+    expect(notification?.type).toBe('success');
+    expect(notification?.title).toBe('Benutzername in die Zwischenablage kopiert.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+  });
+
+  it('deaktiviert den Benutzername-Button, wenn kein Benutzername vorhanden ist', async () => {
+    api.vault.entries.list = vi.fn().mockResolvedValue([{ ...passwordEntry, userName: undefined }]);
+    const store = createStore();
+    render(
+      <Provider store={store}>
+        <VaultView />
+      </Provider>,
+    );
+
+    await screen.findByText('GitHub');
+    const button = screen.getByRole('button', { name: 'Benutzername kopieren' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+
+    fireEvent.click(button);
+    await flushPromises();
+
+    expect(api.clipboard.write).not.toHaveBeenCalled();
+    expect(store.getState().notifications.items).toHaveLength(0);
+    expect(document.body.textContent).not.toContain(PASSWORD);
+  });
+
   it('kopiert das Passwort ueber den Clipboard-Guard, zeigt Feedback und leert automatisch', async () => {
     const store = createStore();
     render(

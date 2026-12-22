@@ -37,6 +37,7 @@ export const vault: Record<string, string> = {
   'vault.publicKey': 'Öffentlicher Key',
   'vault.newPassphraseKeep': 'Neue Passphrase (leer = beibehalten)',
   'vault.passphraseRemove': 'Passphrase entfernen',
+  'vault.copyUsername': 'Benutzername kopieren',
   'vault.copyPassword': 'Passwort kopieren',
   'vault.copyPublicKey': 'Öffentlichen Key kopieren',
   'vault.copyPrivateKey': 'Privaten Key kopieren',
@@ -44,6 +45,7 @@ export const vault: Record<string, string> = {
   'vault.keyDeleteBody':
     'Der Key "{title}" wird dauerhaft aus dem Tresor entfernt. Hosts, die ihn referenzieren, können sich danach nicht mehr verbinden.',
   'vault.noPublicKey': 'Kein öffentlicher Key vorhanden.',
+  'vault.noUsername': 'Kein Benutzername vorhanden.',
   'vault.noPassword': 'Kein Passwort vorhanden.',
   'vault.noPrivateKey': 'Kein privater Key vorhanden.',
   'vault.importKeyFile': 'Privaten Key aus Datei wählen…',

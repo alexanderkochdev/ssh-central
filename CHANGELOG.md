@@ -8,6 +8,11 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Added
 
+- **Passwörter: getrennte Kopier-Aktionen für Benutzername und Passwort** (#19):
+  Copy-Icon kopiert den Benutzernamen ohne Bestätigung (deaktiviert, wenn kein Benutzername
+  vorhanden ist), das Schlüssel-Icon daneben kopiert das Passwort weiterhin über den
+  Bestätigungsdialog und Clipboard-Guard mit automatischem Leeren. Tooltips und aria-labels
+  in DE und EN.
 - **CI: Develop-Builds als GitHub-Pre-Release im Update-Kanal `dev`** (#9):
   - Neuer CI-Job `develop-release` in `.github/workflows/build.yml`: jeder Push auf `develop`
     setzt im Runner die Version `<major>.<minor>.<patch+1>-dev.<GITHUB_RUN_NUMBER>` (kein Commit,

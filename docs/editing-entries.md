@@ -79,7 +79,7 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 - **Secrets** (Passwort, private Key, Passphrase) werden nur nach expliziter Bestätigung im
   `CopyPasswordConfirmDialog` kopiert. Der Dialog nennt Eintragsnamen, Clear-Frist und die
   Konsequenzen; `kind: 'privateKey'` wählt die passenden Texte.
-- **Keine Secrets** (öffentlicher Key, Fingerprint) werden ohne Bestätigung über
+- **Keine Secrets** (öffentlicher Key, Fingerprint, Benutzername) werden ohne Bestätigung über
   `window.api.clipboard.write` kopiert und nicht automatisch geleert.
 - Das Secret wird erst nach der Bestätigung über den Main-Process kopiert. Passwörter
   werden dafür per `vault:entryGet` abgefragt und im Renderer über den Clipboard-Guard
@@ -128,7 +128,7 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
 | Liste mit Suche/Filter/Sortierung | Ja                        | Ja                                | Ja (Titel, Benutzername, Key-Typ, Fingerprint)                                                            |
 | Bearbeiten                        | Ja (`HostFormDialog`)     | Ja (`PasswordEntryDialog`)        | Ja (`KeyEditDialog`: Titel, Passphrase, privater Key per Einfügen/Datei-Import; Notizen bleiben erhalten) |
 | Löschen                           | Ja (ohne Dialog)          | Ja (ohne Dialog)                  | Ja (mit Bestätigungsdialog)                                                                               |
-| Kopieren ohne Bestätigung         | -                         | -                                 | Öffentlicher Key                                                                                          |
+| Kopieren ohne Bestätigung         | -                         | Benutzername                      | Öffentlicher Key                                                                                          |
 | Kopieren mit Bestätigung          | -                         | Passwort                          | Privater Key                                                                                              |
 | Clipboard-Guard                   | -                         | Ja (`clipboardClearSeconds`)      | Ja (`clipboardClearSeconds`)                                                                              |
 | Secret-Kopieren im Main           | -                         | `vault:entryGet` + Renderer-Guard | `vault:keyCopyPrivate` (Main-Guard, Secret bleibt im Main)                                                |
