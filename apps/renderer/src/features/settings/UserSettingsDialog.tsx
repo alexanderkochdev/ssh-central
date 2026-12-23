@@ -12,6 +12,8 @@ import { UpdatesSection } from '../../components/settings/UpdatesSection.js';
 interface UserSettingsDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Oeffnet den Bereich "Updates" direkt aufgeklappt. */
+  updatesExpanded?: boolean;
 }
 
 /**
@@ -19,7 +21,7 @@ interface UserSettingsDialogProps {
  * Login-Screen. Rendert den USER_SETTINGS_SECTIONS-Baum ueber die generische SettingsRenderer
  * und haengt den speziellen, ausklappbaren Bereich "Updates" an.
  */
-export function UserSettingsDialog({ open, onClose }: UserSettingsDialogProps) {
+export function UserSettingsDialog({ open, onClose, updatesExpanded }: UserSettingsDialogProps) {
   const { t } = useTranslation();
   const user = useSettingsStore((s) => s.user);
   const setUser = useSettingsStore((s) => s.setUser);
@@ -34,7 +36,7 @@ export function UserSettingsDialog({ open, onClose }: UserSettingsDialogProps) {
           onChange={(key, value) => setUser({ [key]: value } as Partial<UserSettingsValues>)}
           t={t}
         />
-        <UpdatesSection active={open} />
+        <UpdatesSection active={open} defaultExpanded={updatesExpanded} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('action.close')}</Button>

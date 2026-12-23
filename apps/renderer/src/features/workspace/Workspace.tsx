@@ -15,9 +15,7 @@ import { VaultView } from '../vault/VaultView.js';
 import { ChangePasswordDialog } from '../vault/ChangePasswordDialog.js';
 import { UserSettingsDialog } from '../settings/UserSettingsDialog.js';
 import { VaultSettingsDialog } from '../settings/VaultSettingsDialog.js';
-import { PluginsDialog } from '../plugins/PluginsDialog.js';
 import { PluginPanel } from '../plugins/PluginPanel.js';
-import { PluginDialogHost } from '../plugins/PluginDialogHost.js';
 import { SystemBar } from '../../components/SystemBar.js';
 import { CommandPalette } from '../command-palette/CommandPalette.js';
 import { MultiCommandDialog } from '../command-runner/MultiCommandDialog.js';
@@ -42,13 +40,13 @@ export function Workspace() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [userSettingsOpen, setUserSettingsOpen] = useState(false);
   const [vaultSettingsOpen, setVaultSettingsOpen] = useState(false);
-  const [pluginsOpen, setPluginsOpen] = useState(false);
   const lock = useVaultStore((state) => state.lock);
   // WICHTIG: stabile Referenz selektieren und Tabs per useMemo ableiten - ein Selektor,
   // der ein neues Array erzeugt, wuerde eine Endlos-Render-Schleife ausloesen.
   const showSystemBar = useSettingsStore((s) => s.user.showSystemBar);
   const plugins = usePluginsStore((s) => s.plugins);
   const loadPlugins = usePluginsStore((s) => s.load);
+  const openPlugins = usePluginsStore((s) => s.openDialog);
   const pluginTabs = useMemo(
     () =>
       plugins
@@ -60,6 +58,16 @@ export function Workspace() {
   useEffect(() => {
     void loadPlugins();
   }, [loadPlugins]);
+
+  // Beim Sperren schliesst die Plugin-Verwaltung wie jeder andere Dialog des Workspace.
+  useEffect(
+    () => () => {
+      const { closeDialog, cancelPreview } = usePluginsStore.getState();
+      closeDialog();
+      cancelPreview();
+    },
+    [],
+  );
 
   // Randfall: Wird ein Plugin deaktiviert/deinstalliert, waehrend sein Tab aktiv ist,
   // springt der View zurueck zu 'hosts', statt auf einem toten 'plugin:...'-View zu haengen.
@@ -136,7 +144,7 @@ export function Workspace() {
         <MenuItem
           onClick={() => {
             setMenuAnchor(null);
-            setPluginsOpen(true);
+            openPlugins();
           }}
         >
           {t('plugins.title')}
@@ -150,8 +158,6 @@ export function Workspace() {
       <UserSettingsDialog open={userSettingsOpen} onClose={() => setUserSettingsOpen(false)} />
       <VaultSettingsDialog open={vaultSettingsOpen} onClose={() => setVaultSettingsOpen(false)} />
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
-      <PluginsDialog open={pluginsOpen} onClose={() => setPluginsOpen(false)} />
-      <PluginDialogHost />
       <CommandPalette />
       <MultiCommandDialog />
     </Box>

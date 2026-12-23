@@ -22,7 +22,7 @@ export const settings: Record<string, string> = {
   'settings.version.installed': 'Installierte Version',
   'settings.version.unknown': 'Unbekannt',
   'settings.section.updates': 'Updates',
-  'settings.section.updates.description': 'Installierte Version und Update-Kanal.',
+  'settings.section.updates.description': 'Installierte Version, Update-Kanal und Zugriff auf private Plugin-Repos.',
   'settings.updateChannel': 'Update-Kanal',
   'settings.updateChannel.description': 'Kanal, aus dem Updates geladen werden.',
   'settings.updateChannel.stable': 'Stable',
