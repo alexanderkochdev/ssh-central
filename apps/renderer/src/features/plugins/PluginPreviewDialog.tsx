@@ -35,6 +35,11 @@ export function PluginPreviewDialog() {
     <Dialog open onClose={cancelPreview} fullWidth maxWidth="sm" aria-label={title}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {data.replacesUnknownSource && (
+          <Alert severity="error" variant="filled">
+            {t('plugins.preview.replacesUnknownSource').replace('{new}', data.repo)}
+          </Alert>
+        )}
         {data.replacesRepo && (
           <Alert severity="error" variant="filled">
             {t('plugins.preview.replacesRepo').replace('{old}', data.replacesRepo).replace('{new}', data.repo)}

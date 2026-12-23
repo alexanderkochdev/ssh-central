@@ -209,6 +209,10 @@ export class PluginManager {
   private readonly lifecycle = new SerialQueue();
   /** Storage- und Secret-Zugriffe je Plugin; der Austausch des Ordners reiht sich hier ein. */
   private readonly storageQueue = new SerialQueue();
+  /** Sicherungen, deren neue Version in diesem Prozess erfolgreich geladen wurde. */
+  private readonly committedSwaps = new Set<string>();
+  /** Steigt mit jedem Austausch: aeltere Instanzen verlieren damit den Zugriff auf die Daten. */
+  private readonly dataEpochs = new Map<string, number>();
   /** Verwaltungsdateien: gleichzeitige Schreibvorgaenge teilen sich sonst eine tmp-Datei. */
   private readonly fileQueue = new SerialQueue();
 
@@ -314,7 +318,11 @@ export class PluginManager {
   }
 
   private async recoverPlugins(): ReturnType<typeof recoverSwaps> {
-    const result = await recoverSwaps(this.pluginsDir, (name, rights) => this.restoreRights(name, rights));
+    const result = await recoverSwaps(
+      this.pluginsDir,
+      (name, rights) => this.restoreRights(name, rights),
+      this.committedSwaps,
+    );
     for (const name of result.restored) {
       purgeRequireCache(resolvePluginDir(this.pluginsDir, name), requireShim.cache);
     }
@@ -405,6 +413,7 @@ export class PluginManager {
       await this.rollBack(swap);
       throw new PluginLoadError(name, err);
     }
+    this.committedSwaps.add(swap.backupDir);
     await commitSwap(swap).catch((err) => log.error(`[plugins] Abschluss von "${name}" fehlgeschlagen:`, err));
   }
 
@@ -490,9 +499,13 @@ export class PluginManager {
     });
   }
 
-  /** Beendet ein einzelnes Plugin und entfernt alle seine Registrierungen. */
+  /**
+   * Beendet ein einzelnes Plugin vor Austausch oder Entfernen: Registrierungen verschwinden, und
+   * keine bisherige Instanz erreicht danach noch die Daten.
+   */
   private unloadPlugin(name: string, state: 'unloaded' | 'revoked' = 'unloaded'): void {
     this.disposePlugin(name, state);
+    this.dataEpochs.set(name, this.dataEpoch(name) + 1);
     const dropByPrefix = (map: Map<string, unknown>, prefix: string): void => {
       for (const key of [...map.keys()]) {
         if (key.startsWith(prefix)) map.delete(key);
@@ -507,6 +520,10 @@ export class PluginManager {
     dropByPrefix(this.pendingPermissionPrompts, `${name}:`);
     this.tabFocusListeners.delete(name);
     this.permissionListeners.delete(name);
+  }
+
+  private dataEpoch(name: string): number {
+    return this.dataEpochs.get(name) ?? 0;
   }
 
   /** Haelt die Reihenfolge der Plugins stabil: sie bestimmt auch die Reihenfolge der Hooks. */
@@ -710,16 +727,29 @@ export class PluginManager {
     });
   }
   /**
-   * Serialisiert Zugriffe auf Storage und Secrets. Kommt der Zugriff von einem Plugin, zaehlt
-   * genau diese Instanz: eine beendete darf die Daten ihrer Nachfolgerin nicht mehr anfassen.
-   * Was `dispose()` selbst noch ausloest, laeuft durch; nach einem Rollback verfaellt auch das.
+   * Serialisiert Zugriffe auf Storage und Secrets. Was vor einem Austausch angefragt wurde, laeuft
+   * vor ihm durch; nur Zugriffe einer zurueckgerollten Version verfallen auch in der Warteschlange.
    */
   private async withStorage<T>(name: string, caller: LoadedPlugin | undefined, task: () => Promise<T>): Promise<T> {
-    if (caller) requireActive(caller);
+    if (caller) this.requireDataAccess(caller);
     return this.storageQueue.run(name, () => {
-      if (caller?.state === 'revoked') requireActive(caller);
+      if (caller?.state === 'revoked') throw inactiveError(caller);
       return task();
     });
+  }
+
+  /**
+   * Beim blossen Neuladen darf eine beendete Instanz noch speichern, denn ein asynchrones `dispose()`
+   * ist dann oft nicht fertig. Ab Austausch oder Entfernen gehoeren die Daten der naechsten Version;
+   * das gilt auch, wenn jemand die Dateien von Hand getauscht hat.
+   */
+  private requireDataAccess(plugin: LoadedPlugin): void {
+    const { name, version, state, dataEpoch } = plugin;
+    const current = this.loaded.filter((entry) => entry.name === name);
+    const isSameVersion = current.length === 0 || current.some((entry) => entry.version === version);
+    if (dataEpoch !== this.dataEpoch(name) || (state !== 'active' && !isSameVersion)) {
+      throw inactiveError(plugin);
+    }
   }
   storageDir(name: string): string {
     return join(resolvePluginDir(this.pluginsDir, name), 'data');
@@ -919,7 +949,10 @@ export class PluginManager {
         consents[manifest.name] = { requested: [...manifest.requestedPermissions] };
       }
     }
-    await this.writeConsent(consents);
+    // Nicht schreibbar (Platte voll, nur lesbar): der Wert gilt trotzdem fuer diese Sitzung.
+    await this.writeConsent(consents).catch((err) =>
+      log.error('[plugins] consent.json konnte nicht angelegt werden:', err),
+    );
   }
 
   // ------------------------------------------------------------ intern
@@ -1016,6 +1049,7 @@ export class PluginManager {
       requestedPermissions: manifest.requestedPermissions,
       approved: false,
       state: 'active',
+      dataEpoch: this.dataEpoch(manifest.name),
       session: new Map(),
     };
     plugin.approved = this.hasConsent(plugin.name, plugin.requestedPermissions);
@@ -1139,7 +1173,7 @@ export class PluginManager {
         set: (k, v) => this.storageSet(name, k, v, plugin),
         delete: (k) => this.storageDelete(name, k, plugin),
         dir: async () => {
-          requireActive(plugin);
+          this.requireDataAccess(plugin);
           return this.storageDir(name);
         },
         clear: () => this.clearPluginData(name, plugin),
@@ -1518,8 +1552,12 @@ export class PluginManager {
 /** Wirft, wenn diese Instanz beendet, ersetzt, zurueckgerollt oder ihre Freigabe entzogen wurde. */
 function requireActive(plugin: LoadedPlugin): void {
   if (plugin.state !== 'active' || !plugin.approved) {
-    throw new Error(`Plugin "${plugin.name}" ist nicht mehr aktiv.`);
+    throw inactiveError(plugin);
   }
+}
+
+function inactiveError({ name }: LoadedPlugin): Error {
+  return new Error(`Plugin "${name}" ist nicht mehr aktiv.`);
 }
 
 /** Validiert externe Plugin-Argumente zur Laufzeit (TypeScript-Typen sind nur Compile-Zeit). */

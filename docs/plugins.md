@@ -37,8 +37,11 @@ Andere Hosts als `github.com` und Vorabversionen werden nicht unterstützt.
 installiert, warnt die Vorschau. Wer fortfährt, ersetzt den Code und bekommt Updates künftig nur noch
 aus dem neuen Repo. Erteilte Berechtigungen und Optionen werden dabei zurückgesetzt. Gespeicherte Daten
 und Secrets bleiben erhalten, der neue Code kann sie also lesen. Willst du das nicht, deinstalliere das
-Plugin vorher. Zurückgesetzt wird auch, wenn für das installierte Plugin keine Quelle bekannt war; dann
-erscheint keine Warnung.
+Plugin vorher.
+
+**Warnung „bisherige Quelle unbekannt“:** Sie erscheint, wenn das Plugin schon installiert ist, aber kein
+Repo dazu bekannt ist (z. B. nach einer ZIP-Installation ohne Repo-Angabe). Es gelten dieselben Folgen
+wie bei einer anderen Quelle. Fahre nur fort, wenn du weißt, dass es dasselbe Plugin ist.
 
 ## Updates
 

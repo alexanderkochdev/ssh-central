@@ -256,5 +256,7 @@ export interface LoadedPlugin {
   dispose?: () => void;
   /** `revoked`: beim Laden gescheitert, auch bereits eingereihte Storage-Zugriffe verfallen. */
   state: 'active' | 'unloaded' | 'revoked';
+  /** Stand beim Laden; nach einem Austausch ist er veraltet und der Datenzugriff gesperrt. */
+  dataEpoch: number;
   session: Map<string, unknown>;
 }

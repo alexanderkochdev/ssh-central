@@ -260,6 +260,157 @@ describe('Absturz waehrend des Ladens (M3)', () => {
   });
 });
 
+describe('Abgeschlossene Installationen bleiben (N1, N2, N6)', () => {
+  /** Laesst Umbenennen, Schreiben und Loeschen aller Sicherungsdateien scheitern. */
+  function blockBackupFiles(operations: ('rename' | 'writeFile' | 'rm')[]): () => void {
+    const spies = operations.map((operation) => {
+      const original = promises[operation] as (...args: unknown[]) => Promise<unknown>;
+      let isCommitting = false;
+      return vi.spyOn(promises, operation as 'rm').mockImplementation((async (...args: unknown[]) => {
+        const [first, second] = args.map(String);
+        // Der Austausch selbst (Ziel -> Sicherung, erste Begleitdatei) muss gelingen.
+        isCommitting ||= existsSync(join(dir, 'geladen'));
+        if (isCommitting && [first, second].some((path) => path?.includes('.backup-'))) {
+          throw Object.assign(new Error('gesperrt'), { code: 'ENOSPC' });
+        }
+        return original(...args);
+      }) as typeof promises.rm);
+    });
+    return () => spies.forEach((spy) => spy.mockRestore());
+  }
+  const markLoaded = (): string => `require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'geladen'))}, '');`;
+
+  it('eine Neuinstallation ueberlebt eine nicht loeschbare Begleitdatei', async () => {
+    const manager = makePluginManager(dir);
+    await manager.loadAll();
+    const unblock = blockBackupFiles(['rm']);
+    await manager.installPackage(zip({ register: markLoaded() }), { approval: 'grant' });
+    await manager.storageSet('demo', 'k', 'daten');
+    await manager.loadAll();
+    expect(await runningVersion(manager)).toBe('2.0.0');
+    unblock();
+
+    const restarted = await restart();
+    expect(await runningVersion(restarted)).toBe('2.0.0');
+    expect(await restarted.storageGet('demo', 'k')).toBe('daten');
+    expect(await leftovers()).toEqual([]);
+  });
+
+  it.each([
+    ['Neuinstallation', false],
+    ['Update', true],
+  ])('bleibt in dieser Sitzung bestehen, wenn gar kein Vermerk gelingt: %s', async (_label, hasPrevious) => {
+    const manager = hasPrevious ? await start({}) : makePluginManager(dir);
+    await manager.loadAll();
+    const unblock = blockBackupFiles(['rename', 'writeFile', 'rm']);
+    await manager.installPackage(zip({ register: markLoaded() }), { approval: 'grant' });
+    await manager.loadAll();
+    expect(await runningVersion(manager)).toBe('2.0.0');
+    unblock();
+
+    // Sobald die Dateien wieder frei sind, holt derselbe Prozess den Abschluss nach.
+    await manager.loadAll();
+    expect(await leftovers()).toEqual([]);
+    expect(await runningVersion(await restart())).toBe('2.0.0');
+  });
+
+  it.each(['{', '{"name":"../x"}', 'null'])(
+    'behaelt eine Sicherung mit unlesbarer Begleitdatei %j',
+    async (content) => {
+      await seedPlugin(dir, {});
+      await cp(join(dir, 'demo'), join(dir, '.backup-1'), { recursive: true });
+      await writeFile(join(dir, '.backup-1.json'), content);
+      await seedPlugin(dir, { version: '2.0.0' });
+
+      const manager = await restart();
+      expect(await runningVersion(manager)).toBe('2.0.0');
+      expect(await leftovers()).toEqual(['.backup-1', '.backup-1.json']);
+      await manager.uninstall('demo');
+      expect(await leftovers()).toEqual([]);
+    },
+  );
+
+  it('holt eine Sicherung mit unlesbarer Begleitdatei zurueck, wenn das Plugin fehlt', async () => {
+    await seedPlugin(dir, {});
+    await rename(join(dir, 'demo'), join(dir, '.backup-1'));
+    await writeFile(join(dir, '.backup-1.json'), '{');
+    expect(await runningVersion(await restart())).toBe('1.0.0');
+  });
+});
+
+it('startet auch, wenn consent.json nicht geschrieben werden kann (N3)', async () => {
+  await seedPlugin(dir, {}, false);
+  await writeFile(join(dir, 'permissions.json'), '{"demo":["hosts"]}');
+  const original = promises.writeFile;
+  vi.spyOn(promises, 'writeFile').mockImplementation(async (path, ...rest) => {
+    if (String(path).includes('consent.json')) throw Object.assign(new Error('voll'), { code: 'ENOSPC' });
+    return original(path, ...rest);
+  });
+  const manager = makePluginManager(dir);
+  await manager.loadAll();
+  expect(await runningVersion(manager)).toBe('1.0.0');
+});
+
+describe('Speichern in dispose (N4)', () => {
+  /** Speichert beim Beenden erst nach einem await; `__saved` meldet den Ausgang. */
+  const code = `module.exports = {
+    register(api) { api.ipc.handle('probe', async () => '1.0.0'); },
+    async dispose(api) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      globalThis.__saved = await Promise.all([
+        api.storage.set('k', 'spaet'), api.secrets.list(), api.storage.dir(),
+      ]).then(() => 'gespeichert', () => 'abgelehnt');
+    },
+  };`;
+  const saved = globalThis as { __saved?: string };
+  const outcome = async (): Promise<string> => {
+    await vi.waitFor(() => expect(saved.__saved).toBeDefined());
+    const value = saved.__saved!;
+    delete saved.__saved;
+    return value;
+  };
+
+  it('gelingt beim normalen Neuladen auch nach einem await', async () => {
+    const manager = await start({ code });
+    await manager.loadAll();
+    expect(await outcome()).toBe('gespeichert');
+    expect(await manager.storageGet('demo', 'k')).toBe('spaet');
+  });
+
+  it('erreicht nach Update, Deinstallation oder Tausch der Dateien keine Daten mehr', async () => {
+    const manager = await start({ code });
+    await manager.storageSet('demo', 'k', 'alt');
+    await manager.installPackage(zip({}));
+    expect(await outcome()).toBe('abgelehnt');
+    expect(await manager.storageGet('demo', 'k')).toBe('alt');
+
+    await manager.installPackage(zip({ version: '3.0.0', code }));
+    const reloading = manager.loadAll();
+    await manager.installPackage(zip({ version: '4.0.0' }));
+    await reloading;
+    expect(await outcome()).toBe('abgelehnt');
+
+    await manager.installPackage(zip({ version: '5.0.0', code }));
+    await seedPlugin(dir, { version: '6.0.0' });
+    await manager.loadAll();
+    expect(await outcome()).toBe('abgelehnt');
+
+    await manager.installPackage(zip({ version: '7.0.0', code }));
+    await manager.uninstall('demo');
+    expect(await outcome()).toBe('abgelehnt');
+    expect(existsSync(join(dir, 'demo'))).toBe(false);
+  });
+
+  it('erhaelt beim Neuladen trotzdem keine Berechtigungen mehr', async () => {
+    const manager = await start({ register: KEEP_API });
+    await manager.grantPermission('demo', 'hosts');
+    const old = globals.__api!;
+    await manager.loadAll();
+    await expect(old.storage.set('k', 'v')).resolves.toBeUndefined();
+    await expect(old.services.hosts.list()).rejects.toThrow();
+  });
+});
+
 it('ein deinstalliertes Plugin kehrt nicht aus einer Sicherung zurueck (M4)', async () => {
   const manager = await start({});
   await cp(join(dir, 'demo'), join(dir, '.backup-rest'), { recursive: true });
@@ -365,6 +516,7 @@ describe('Quellenwechsel (S1)', () => {
     const installer = remote(manager, release({ permissions: ['hosts', 'exec'] }));
     const preview = await installer.prepare({ kind: 'install', url: 'acme/demo' });
     expect(preview.addedPermissions).toEqual(['hosts', 'exec']);
+    expect(preview.replacesUnknownSource).toBe(!('repository' in manifest));
     expect((await installer.commit(preview.ticket))[0]).toMatchObject({
       permissions: [],
       options: { autoApprovePermissions: false },
@@ -379,7 +531,7 @@ describe('Quellenwechsel (S1)', () => {
     await manager.grantPermission('demo', 'hosts');
     const installer = remote(manager, release({ permissions: ['hosts'] }));
     const preview = await installer.prepare({ kind: 'install', url: 'acme/demo' });
-    expect(preview.addedPermissions).toEqual([]);
+    expect(preview).toMatchObject({ addedPermissions: [], replacesUnknownSource: false });
     expect((await installer.commit(preview.ticket))[0]!.permissions).toEqual(['hosts']);
   });
 });
@@ -466,6 +618,16 @@ describe('Sperre je Plugin-ID', () => {
     gate = held;
     open();
     expect((await update).version).toBe('2.0.0');
+  });
+});
+
+it('meldet auch einen Bestand mit unlesbarem Manifest als unbekannte Quelle (N5)', async () => {
+  await seedPlugin(dir, {});
+  await writeFile(join(dir, 'demo', 'package.json'), '{kaputt');
+  const installer = remote(await restart(), release({}));
+  expect(await installer.prepare({ kind: 'install', url: 'acme/demo' })).toMatchObject({
+    currentVersion: null,
+    replacesUnknownSource: true,
   });
 });
 

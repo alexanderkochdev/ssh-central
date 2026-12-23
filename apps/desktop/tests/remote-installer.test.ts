@@ -76,6 +76,7 @@ describe('Installation per URL', () => {
       requestedPermissions: ['hosts'],
       addedPermissions: ['hosts'],
       replacesRepo: null,
+      replacesUnknownSource: false,
     });
     expect(preview.sizeBytes).toBeGreaterThan(0);
     expect(manager.list()).toEqual([]);

@@ -6,7 +6,9 @@ import type { PluginInfo, PluginInstallPreview, PluginPrepareRequest } from '@ss
 import { isNewerVersion } from '../services/release-checker.js';
 import { selectAsset, sha256, type GitHubReleaseClient, type PluginRelease } from './github-releases.js';
 import type { ValidatedManifest } from './plugin-manifest.js';
+import { resolvePluginDir } from './plugin-id.js';
 import { PluginLoadError, type InstalledPlugin, type PluginManager } from './plugin-manager.js';
+import { entryExists } from './plugin-swap.js';
 import { isSameRepo, parsePluginUrl } from './plugin-repo.js';
 import { removePath } from './fs-retry.js';
 import { PluginRemoteError } from './remote-error.js';
@@ -170,6 +172,8 @@ export class RemotePluginInstaller {
       requestedPermissions: manifest.requestedPermissions,
       addedPermissions: manifest.requestedPermissions.filter((permission) => !known.includes(permission)),
       replacesRepo: current?.repo && !isSameRepo(current.repo, release.repo) ? current.repo : null,
+      // Ein Ordner ohne lesbares Manifest ist nicht gelistet, seine Daten uebernimmt der neue Code trotzdem.
+      replacesUnknownSource: !current?.repo && (await entryExists(resolvePluginDir(this.pluginsDir, name))),
     };
   }
 
