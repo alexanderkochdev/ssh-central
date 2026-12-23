@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PluginRemoteErrorCode } from '@ssh-central/ipc-contracts';
 import { parseVersion } from '../services/release-checker.js';
-import { IDLE_TIMEOUT_MS, requestGitHub, type GitHubResponse, type HttpPort } from './github-http.js';
+import { IDLE_TIMEOUT_MS, TOTAL_TIMEOUT_MS, requestGitHub, type GitHubResponse, type HttpPort } from './github-http.js';
 import { isValidPluginId } from './plugin-id.js';
 import { PluginRemoteError } from './remote-error.js';
 
@@ -35,6 +35,7 @@ export class GitHubReleaseClient {
     private readonly http: HttpPort,
     private readonly readToken: TokenReader,
     private readonly idleTimeoutMs = IDLE_TIMEOUT_MS,
+    private readonly totalTimeoutMs = TOTAL_TIMEOUT_MS,
   ) {}
 
   /** Neuestes stabiles Release oder das Release zu einem ausdruecklich genannten Tag. */
@@ -88,7 +89,12 @@ export class GitHubReleaseClient {
   }
 
   private send(path: string, accept: string, token: string | null, maxBytes: number): Promise<GitHubResponse> {
-    return requestGitHub(this.http, { url: `${API}${path}`, accept, token, maxBytes }, this.idleTimeoutMs);
+    return requestGitHub(
+      this.http,
+      { url: `${API}${path}`, accept, token, maxBytes },
+      this.idleTimeoutMs,
+      this.totalTimeoutMs,
+    );
   }
 }
 
