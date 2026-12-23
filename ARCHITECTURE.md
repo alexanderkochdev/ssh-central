@@ -104,19 +104,19 @@ Regeln:
 
 Zentrale `interface` je Domäne, implementiert vom Main und von `window.api` (Preload):
 
-| Domäne    | Kanal         | Request → Response                                                                                                                                      |
-| --------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vault     | `vault:*`     | `unlock`, `lock`, `status`, `create`, `changeMasterPassword`, `listEntries`, `entryGet` (Passwort für Clipboard-Guard), `getSecret`                     |
-| SSH       | `ssh:*`       | `connect`, `disconnect`, `listSessions`, `resize`, `exec` (nicht-interaktives Kommando für Multi-Host Runner)                                           |
-| SFTP      | `sftp:*`      | `open`, `list`, `mkdir`, `rename`, `remove`, `upload`, `download`, `cancel`                                                                             |
-| FS        | `fs:*`        | `listLocal`, `mkdirLocal`, `stat`, `listOpeners`, `pathForFile` (Pfad einer per OS-Drag&Drop übergebenen Datei, `webUtils`)                             |
-| Settings  | `settings:*`  | `get`, `set` (User + Vault), Push `settings:changed`                                                                                                    |
-| Dialog    | `dialog:*`    | `pickFolder`, `pickFile`, `saveFile` ("Herunterladen zu ...") — native Electron-Dialoge, an das aufrufende Fenster gebunden                             |
-| System    | `system:*`    | `getStats` (CPU, RAM, GPU, Speicher für die Statusleiste)                                                                                               |
-| Clipboard | `clipboard:*` | `write`, `read` (über Electron-Main, damit Leeren auch ohne Renderer-Fokus zuverlässig ist)                                                             |
-| Update    | `update:*`    | `check` (GitHub-Release-Check, nicht-blockierend), `open` (Release-Seite im Browser), `download`/`install`/`state` (In-App-Update via electron-updater) |
-| Plugins   | `plugins:*`   | `list`, `install`, `uninstall`, `enable`, `disable`, `grantPermission`, `options` (Auto-Freigabe), IPC-Bridge                                           |
-| Fenster   | `window:*`    | `open` (Terminal/SFTP), `openPanel`, `setTitle` (Session-Name im Fenstertitel)                                                                          |
+| Domäne    | Kanal         | Request → Response                                                                                                                                                                                       |
+| --------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vault     | `vault:*`     | `unlock`, `lock`, `status`, `create`, `changeMasterPassword`, `listEntries`, `entryGet` (Passwort für Clipboard-Guard), `getSecret`                                                                      |
+| SSH       | `ssh:*`       | `connect`, `disconnect`, `listSessions`, `resize`, `exec` (nicht-interaktives Kommando für Multi-Host Runner)                                                                                            |
+| SFTP      | `sftp:*`      | `open`, `list`, `mkdir`, `rename`, `remove`, `upload`, `download`, `cancel`                                                                                                                              |
+| FS        | `fs:*`        | `listLocal`, `mkdirLocal`, `stat`, `listOpeners`, `pathForFile` (Pfad einer per OS-Drag&Drop übergebenen Datei, `webUtils`)                                                                              |
+| Settings  | `settings:*`  | `get`, `set` (User + Vault), Push `settings:changed`                                                                                                                                                     |
+| Dialog    | `dialog:*`    | `pickFolder`, `pickFile`, `saveFile` ("Herunterladen zu ...") — native Electron-Dialoge, an das aufrufende Fenster gebunden                                                                              |
+| System    | `system:*`    | `getStats` (CPU, RAM, GPU, Speicher für die Statusleiste)                                                                                                                                                |
+| Clipboard | `clipboard:*` | `write`, `read` (über Electron-Main, damit Leeren auch ohne Renderer-Fokus zuverlässig ist)                                                                                                              |
+| Update    | `update:*`    | `check` (GitHub-Release-Check, nicht-blockierend), `open` (Release-Seite im Browser), `download`/`install`/`state` (In-App-Update via electron-updater)                                                  |
+| Plugins   | `plugins:*`   | `list`, `install` (ZIP), `uninstall`, `setEnabled`, `approval:*`, `permissions:*`, `options:set`, `remote:prepare`/`commit`/`cancel` (GitHub), `updates:check`, `token:status`/`set`/`clear`, IPC-Bridge |
+| Fenster   | `window:*`    | `open` (Terminal/SFTP), `openPanel`, `setTitle` (Session-Name im Fenstertitel)                                                                                                                           |
 
 Ereignisse (Main → Renderer) laufen über `vault:event`, `ssh:event`, `sftp:event`,
 `settings:changed`, `update:state`. Terminal-/SFTP-Datenströme über `MessageChannel`.
@@ -134,7 +134,7 @@ apps/desktop/src/
 │   ├── ipc/
 │   │   ├── router.ts               # Zentraler IPC-Router (alle Domänen)
 │   │   ├── vault.ipc.ts, ssh.ipc.ts, sftp.ipc.ts, fs.ipc.ts
-│   │   ├── hosts.ipc.ts, plugins.ipc.ts
+│   │   ├── hosts.ipc.ts, plugins.ipc.ts, plugin-remote.ipc.ts
 │   │   └── types.ts
 │   ├── services/
 │   │   ├── settings-provider.ts    # Abstrakte Basis (Validierung + atomare Persistenz)
@@ -148,9 +148,18 @@ apps/desktop/src/
 │   └── plugin/
 │       ├── plugin-manager.ts       # Laden, Hooks, Events, Tabs, IPC, Secrets, Storage, Permissions, Freigaben
 │       ├── plugin-id.ts            # Plugin-ID-Format + Pfad-Containment (Traversal-Schutz)
+│       ├── plugin-manifest.ts      # Manifest lesen und jedes Feld validieren
+│       ├── plugin-swap.ts          # Austausch des Plugin-Ordners mit Sicherung + Aufräumen beim Start
+│       ├── require-cache.ts, serial-queue.ts  # Neuer Code ohne Neustart, serialisierte Vorgänge
+│       ├── plugin-repo.ts, plugin-sources.ts  # GitHub-Links auswerten, Quelle je Plugin (sources.json)
+│       ├── github-http.ts, electron-http.ts   # Anfragen mit geprüften Weiterleitungen
+│       ├── github-releases.ts      # Release + Asset wählen, Download, SHA-256
+│       ├── github-token-store.ts   # Token für private Repos (safeStorage)
+│       ├── remote-installer.ts     # prepare → commit/cancel mit Tickets
+│       ├── plugin-update-checker.ts # Neueste Version je Plugin
 │       ├── plugin-protocol.ts      # plugin://-Protocol (serviert Plugin-UI, injiziert Bridge)
 │       ├── types.ts                # PluginApi, PluginManifest, Typen
-│       └── unzip.ts                # ZIP-Extraktion mit Zip-Slip-Schutz
+│       └── unzip.ts                # ZIP-Extraktion mit Zip-Slip-Schutz und Größengrenzen
 ├── preload/
 │   └── index.ts            # contextBridge → window.api
 apps/renderer/src/
@@ -158,7 +167,7 @@ apps/renderer/src/
 ├── App.tsx                 # Shell: Routing + Settings-Initialisierung
 ├── store/                  # zustand Stores (vault, hosts, settings, plugins, …)
 ├── components/
-│   └── settings/           # SettingComponent, SettingSectionComponent, SettingsRenderer
+│   └── settings/           # SettingComponent, SettingSectionComponent, SettingsRenderer, UpdatesSection, PluginTokenSection
 ├── features/
 │   ├── vault/              # VaultGate (Login/Unlock), VaultView, ChangePasswordDialog
 │   ├── hosts/              # Host-Liste + Manager (+ "Befehl ausführen" → Multi-Host Runner); HostFormDialog + SftpBookmarksEditor (SFTP-Lesezeichen)
@@ -167,7 +176,7 @@ apps/renderer/src/
 │   ├── settings/           # UserSettingsDialog, VaultSettingsDialog
 │   ├── command-palette/    # Globale Command Palette (Strg+P), palette-utils (testbar)
 │   ├── command-runner/     # MultiCommandDialog (paralleles Kommando auf N Hosts), format.ts
-│   └── plugins/            # PluginsDialog, PluginPanel, PluginDialogHost
+│   └── plugins/            # PluginHost (App-Ebene: Dialoge, Start-Check), PluginsDialog, PluginPreviewDialog, PluginUpdateNotice, PluginPanel
 └── i18n/                   # de/ + en/ Woerterbuecher, useTranslation()
 lib/
 └── clipboard-guard.ts      # Auto-Clear der Zwischenablage (Default 10 s, konfigurierbar) für kopierte Vault-Secrets
@@ -196,9 +205,9 @@ packages/
 - **Plugins** laufen im Main-Process (trusted, nativer Erweiterungscode mit Node-Rechten) und werden
   try/catch-isoliert geladen; sie erweitern Logik, registrieren UI-Tabs (sandboxed iframe) und greifen
   nur mit erteilter Permission auf Host-Fähigkeiten zu. Details: `docs/plugin-development.md`.
-  - **Plugin-Code wird erst nach ausdrücklicher Freigabe geladen** (`consent.json`). Ein neues oder
-    aktualisiertes Plugin mit geänderter Berechtigungs-Menge bleibt inaktiv, bis der Benutzer im
-    Plugin-Dialog zustimmt (`plugins:approval:approve` / `:deny`). Manifest-Deklarationen sind nur
+  - **Plugin-Code wird erst nach ausdrücklicher Freigabe geladen** (`consent.json`). Die
+    Zustimmung erfolgt in der Vorschau (Installation per Link, Update mit neuen Rechten) oder bei
+    ZIP-Installationen im Plugin-Dialog (`plugins:approval:approve` / `:deny`). Manifest-Deklarationen sind nur
     eine Anfrage und erteilen keine Rechte.
   - **Least Privilege**: wirksame Rechte = vom Benutzer erteilte Rechte (`permissions.json`);
     unbekannte Berechtigungswerte werden abgewiesen, parallele Anfragen teilen sich einen Dialog.
@@ -218,3 +227,11 @@ packages/
     Pfade werden mit `path.relative`-Containment geprüft (gilt für `plugins/<id>`, Secrets, Storage,
     `main` und `sshCentral.ui.entry`). ZIP-Installationen laufen über Staging + atomaren Austausch
     mit Rollback, damit eine ungültige Installation keine bestehende beschädigt.
+  - **Installation und Updates über GitHub**: `remote:prepare` lädt und prüft das Release ohne
+    Code-Ausführung und liefert eine Vorschau mit Ticket, `remote:commit` installiert genau dieses
+    Paket. `dispose` → Austausch → Laden läuft ohne Neustart; ein synchroner Ladefehler stellt die alte
+    Version wieder her. Die Sicherung `.backup-*` mit ihrer Begleitdatei (bisherige Rechte) wird erst nach
+    erfolgreichem Laden entwertet: Liegt sie beim Start noch da, war das Update unfertig und die alte
+    Version wird samt Rechten zurückgeholt. Der Start-Check läuft einmal im Hauptfenster (`PluginHost`), auch bei gesperrtem
+    Tresor. Der GitHub-Token bleibt im Main-Process. Design:
+    [docs/design/plugin-updates.md](docs/design/plugin-updates.md).

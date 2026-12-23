@@ -35,6 +35,7 @@ sich im CHANGELOG.
 - S3/Cloud-Vault-Sync mit Ende-zu-Ende-Verschlüsselung
 - macOS-Support
 - Weitere Host-Fähigkeiten im Plugin-System (z. B. SCP, dynamische Tunnel)
+- Signierte Plugin-Pakete (Schutz auch bei einem gekaperten GitHub-Konto) und Prozess-Isolation für Plugins
 
 ## Git-Workflow
 

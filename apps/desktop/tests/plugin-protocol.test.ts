@@ -3,11 +3,11 @@ import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const protocolMock = vi.hoisted(() => ({ handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() }));
+const protocolMock = vi.hoisted(() => ({ handle: vi.fn() }));
 vi.mock('electron', () => ({ protocol: protocolMock }));
 vi.mock('electron-log', () => ({ default: { warn: vi.fn() } }));
 
-import { registerPluginProtocol, registerPluginSchemePrivileges } from '../src/main/plugin/plugin-protocol.js';
+import { registerPluginProtocol } from '../src/main/plugin/plugin-protocol.js';
 
 let dir: string | undefined;
 
@@ -15,7 +15,6 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ssh-plugins-'));
   await mkdir(join(dir, 'sample'), { recursive: true });
   protocolMock.handle.mockReset();
-  protocolMock.registerSchemesAsPrivileged.mockReset();
 });
 
 afterEach(async () => {
@@ -31,11 +30,6 @@ function getHandler(): (request: { url: string }) => Promise<Response> {
 }
 
 describe('plugin:// protocol', () => {
-  it('registriert das Schema (registerPluginSchemePrivileges)', () => {
-    registerPluginSchemePrivileges();
-    expect(protocolMock.registerSchemesAsPrivileged).toHaveBeenCalled();
-  });
-
   it('serviert HTML und injiziert die sshCentral-Bridge', async () => {
     await writeFile(join(dir!, 'sample', 'index.html'), '<html><head></head><body>Hello</body></html>', 'utf8');
     const handler = getHandler();

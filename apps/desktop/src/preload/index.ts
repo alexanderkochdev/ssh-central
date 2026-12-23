@@ -167,6 +167,13 @@ const api: SshCentralApi = {
     deny: (request) => ipcRenderer.invoke(IpcChannels.pluginsDeny, request),
     storageClear: (plugin) => ipcRenderer.invoke(IpcChannels.pluginsStorageClear, plugin),
     getLogs: (plugin) => ipcRenderer.invoke(IpcChannels.pluginsLogs, plugin),
+    prepareRemote: (request) => ipcRenderer.invoke(IpcChannels.pluginsRemotePrepare, request),
+    commitRemote: (ticket) => ipcRenderer.invoke(IpcChannels.pluginsRemoteCommit, ticket),
+    cancelRemote: (ticket) => ipcRenderer.invoke(IpcChannels.pluginsRemoteCancel, ticket),
+    checkUpdates: () => ipcRenderer.invoke(IpcChannels.pluginsUpdatesCheck),
+    tokenStatus: () => ipcRenderer.invoke(IpcChannels.pluginsTokenStatus),
+    setToken: (token) => ipcRenderer.invoke(IpcChannels.pluginsTokenSet, token),
+    clearToken: () => ipcRenderer.invoke(IpcChannels.pluginsTokenClear),
   },
   onEvent: (channel, handler) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: unknown) => handler(payload);

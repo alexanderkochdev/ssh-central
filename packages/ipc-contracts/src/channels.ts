@@ -148,6 +148,15 @@ export const IpcChannels = {
   pluginsDeny: 'plugins:approval:deny',
   pluginsLogs: 'plugins:logs',
 
+  // Plugin-Installation per URL, Updates und GitHub-Token fuer private Repos
+  pluginsRemotePrepare: 'plugins:remote:prepare',
+  pluginsRemoteCommit: 'plugins:remote:commit',
+  pluginsRemoteCancel: 'plugins:remote:cancel',
+  pluginsUpdatesCheck: 'plugins:updates:check',
+  pluginsTokenStatus: 'plugins:token:status',
+  pluginsTokenSet: 'plugins:token:set',
+  pluginsTokenClear: 'plugins:token:clear',
+
   // Plugin Host-Faehigkeiten (P3)
   pluginsTerminalOpen: 'plugins:terminal:open',
   pluginsTerminalWrite: 'plugins:terminal:write',

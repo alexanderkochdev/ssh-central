@@ -2,6 +2,7 @@ import { protocol } from 'electron';
 import log from 'electron-log/main';
 import { promises as fs } from 'node:fs';
 import { normalize, join, isAbsolute, sep, extname } from 'node:path';
+import { PLUGIN_SCHEME_PRIVILEGES } from './plugin/plugin-protocol.js';
 
 const SCHEME = 'app';
 const HOST = 'bundle';
@@ -33,14 +34,16 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 /**
- * Registriert die Privilegien für das custom `app://`-Schema.
+ * Registriert die Privilegien fuer `app://` und `plugin://` in EINEM Aufruf: ein zweiter Aufruf
+ * von `registerSchemesAsPrivileged` ersetzt den ersten. Waere `app://` nicht mehr "secure",
+ * fehlten dem Renderer z. B. `crypto.randomUUID` und `navigator.clipboard`.
  * MUSS vor `app.whenReady()` aufgerufen werden.
  *
  * In manchen electron-vite-/Electron-Kontexten ist `electron.protocol` beim fruehen
  * Modul-Load noch nicht verfuegbar. Im Dev-Modus brauchen wir es nicht (Renderer laeuft
  * ueber http:// und HMR) - deshalb wird hier defensiv abgebrochen statt zu crashen.
  */
-export function registerAppSchemePrivileges(): void {
+export function registerSchemePrivileges(): void {
   if (!protocol || typeof protocol.registerSchemesAsPrivileged !== 'function') {
     log.warn('[main] protocol not available yet - scheme registration skipped (dev-mode ok)');
     return;
@@ -48,13 +51,9 @@ export function registerAppSchemePrivileges(): void {
   protocol.registerSchemesAsPrivileged([
     {
       scheme: SCHEME,
-      privileges: {
-        standard: true,
-        secure: true,
-        supportFetchAPI: true,
-        corsEnabled: true,
-      },
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
     },
+    PLUGIN_SCHEME_PRIVILEGES,
   ]);
 }
 

@@ -5,6 +5,8 @@ import { TerminalWindow } from './features/terminal/TerminalWindow.js';
 import { SftpWindow } from './features/sftp/SftpWindow.js';
 import { NotificationBridge } from './components/NotificationBridge.js';
 import { NotificationsContainer } from './components/NotificationsContainer.js';
+import { PluginHost } from './features/plugins/PluginHost.js';
+import { PluginUpdateNotice } from './features/plugins/PluginUpdateNotice.js';
 import { UpdateDialog } from './features/update/UpdateDialog.js';
 import { useVaultStore } from './store/vault-store.js';
 import { useSettingsStore } from './store/settings-store.js';
@@ -94,7 +96,10 @@ export default function App() {
     <>
       <NotificationBridge />
       {status === 'unlocked' ? <Workspace /> : <VaultGate />}
-      <NotificationsContainer />
+      <NotificationsContainer>
+        <PluginUpdateNotice />
+      </NotificationsContainer>
+      <PluginHost />
       <UpdateDialog result={updateResult} onClose={() => setUpdateResult(null)} />
     </>
   );

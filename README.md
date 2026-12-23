@@ -71,18 +71,31 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
 - **Schema-getriebenes Settings-System** — `UserSettings` (geräteweit) + `VaultSettings`
   (pro `.kdbx`, portabel), rendern über generische UI-Bausteine. Das wiederverwendbare
   Muster (Definition, UI-Contract, Sanitizer): [docs/settings-schema-concept.md](docs/settings-schema-concept.md).
-- **Plugins** — ZIP-installierbare Plugins (UI, IPC, Dialoge, Secrets, Persistenz,
-  Berechtigungen, Host-Fähigkeiten inkl. `ssh.exec`, persistenter Shell-Sessions und
-  SFTP-Dateioperationen), entwickelt mit dem
-  [Plugin-SDK](docs/plugin-development.md) (`@ssh-central/plugin-sdk`). Plugin-Code wird erst
-  nach ausdrücklicher Freigabe geladen; Berechtigungen werden je Plugin einzeln erteilt
-  (optional automatisch).
+- **Plugins per Link** — GitHub-Link eines Plugins einfügen, Vorschau bestätigen, fertig. Neue
+  Versionen meldet die App beim Start und installiert sie auf Klick ohne Neustart. Private Repos
+  funktionieren mit einem Lese-Token, ZIP-Dateien weiterhin auch. Plugin-Code läuft erst nach
+  ausdrücklicher Zustimmung. Anleitung: [docs/plugins.md](docs/plugins.md).
+- **Plugin-SDK** — eigene Plugins mit UI, IPC, Dialogen, Secrets, Persistenz und Host-Fähigkeiten
+  (`ssh.exec`, persistente Shell-Sessions, SFTP) entwickeln und mit einem fertigen
+  GitHub-Actions-Workflow veröffentlichen: [docs/plugin-development.md](docs/plugin-development.md)
+  (`@ssh-central/plugin-sdk`).
 - **i18n** — Vollständige DE/EN-Unterstützung.
 - **Performance** — Streaming über `MessageChannel`, virtualisierte Listen, native Module,
   ressourcenschonender Main-Process.
 
 Siehe [docs/roadmap.md](docs/roadmap.md) für die Roadmap und [docs/security.md](docs/security.md)
 für das Security-Design. Build, Release und Auto-Update: [docs/releases.md](docs/releases.md).
+
+---
+
+## Plugin installieren
+
+1. Link des Plugin-Repos auf GitHub kopieren.
+2. In SSH Central im 3-Punkte-Menü **Plugins** öffnen, den Link einfügen und **Installieren** wählen.
+3. Vorschau prüfen und **Installieren und aktivieren** wählen.
+
+Plugins laufen mit allen Rechten deines Benutzerkontos. Installiere nur, was du für vertrauenswürdig
+hältst. Private Repos, Updates und Fehlerbehebung: [docs/plugins.md](docs/plugins.md).
 
 ---
 

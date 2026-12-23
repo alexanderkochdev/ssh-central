@@ -32,15 +32,21 @@ import { collectSystemStats, setPingTarget } from './services/system-stats.js';
 import { registerIpc } from './ipc/router.js';
 import type { AppServices } from './ipc/types.js';
 import { createMainWindow } from './windows.js';
-import { registerAppProtocol, registerAppSchemePrivileges } from './protocol.js';
+import { registerAppProtocol, registerSchemePrivileges } from './protocol.js';
 import { SessionWindowManager } from './session-windows.js';
 import { PluginManager, type PluginServices } from './plugin/plugin-manager.js';
-import { registerPluginSchemePrivileges, registerPluginProtocol } from './plugin/plugin-protocol.js';
+import { registerPluginProtocol } from './plugin/plugin-protocol.js';
 import { createPluginDialogBroker } from './ipc/plugins.ipc.js';
+import { registerPluginRemoteIpc } from './ipc/plugin-remote.ipc.js';
+import { electronHttp } from './plugin/electron-http.js';
+import { GitHubReleaseClient } from './plugin/github-releases.js';
+import { GitHubTokenStore } from './plugin/github-token-store.js';
+import { PluginUpdateChecker } from './plugin/plugin-update-checker.js';
+import { RemotePluginInstaller } from './plugin/remote-installer.js';
+import { electronSafeStorage } from './services/safe-storage.js';
 
 // MUSS vor app.whenReady() erfolgen (privilegierte Schema-Registrierung).
-registerAppSchemePrivileges();
-registerPluginSchemePrivileges();
+registerSchemePrivileges();
 log.initialize();
 
 // Unbehandelte Fehler im Main-Process festhalten (elektron-log).
@@ -323,7 +329,9 @@ app.whenReady().then(async () => {
     emitToUi: (push) => emit(IpcChannels.pluginsIpcEvent, push),
   };
   plugins = new PluginManager(join(userData, 'plugins'), pluginServices);
-  await plugins.loadAll();
+  await plugins.recoverInterruptedInstalls();
+  // Plugins sind optional: ein unlesbarer Plugin-Ordner darf den Start nicht verhindern.
+  await plugins.loadAll().catch((err) => log.error('[main] Plugins konnten nicht geladen werden:', err));
 
   registerIpc(
     services,
@@ -341,6 +349,20 @@ app.whenReady().then(async () => {
         vaultSettings?.get().clipboardClearSeconds ?? VAULT_SETTINGS_DEFAULTS.clipboardClearSeconds,
     },
   );
+
+  // Plugin-Installation und -Updates ueber GitHub-Releases.
+  const pluginManager = plugins;
+  const pluginToken = new GitHubTokenStore(join(userData, 'plugin-github-token.json'), electronSafeStorage);
+  const pluginReleases = new GitHubReleaseClient(electronHttp, () => pluginToken.read());
+  registerPluginRemoteIpc({
+    installer: new RemotePluginInstaller(pluginManager, pluginReleases, join(userData, 'plugins')),
+    updates: new PluginUpdateChecker(
+      () => pluginManager.list(),
+      pluginReleases,
+      (name) => pluginManager.isMisplaced(name),
+    ),
+    token: pluginToken,
+  });
 
   // Neue Terminal-/SFTP-Fenster öffnen (unbegrenzt parallel).
   ipcMain.on(IpcChannels.windowOpen, (_event, request: { kind: 'terminal' | 'sftp'; id: string }) => {

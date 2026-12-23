@@ -45,18 +45,11 @@ const BRIDGE_SCRIPT = `<script>
 })();
 </script>`;
 
-export function registerPluginSchemePrivileges(): void {
-  if (!protocol || typeof protocol.registerSchemesAsPrivileged !== 'function') {
-    log.warn('[plugin] scheme registration skipped (dev-mode ok)');
-    return;
-  }
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: SCHEME,
-      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false },
-    },
-  ]);
-}
+/** Wird zusammen mit `app://` in `registerSchemePrivileges` angemeldet. */
+export const PLUGIN_SCHEME_PRIVILEGES = {
+  scheme: SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false },
+};
 
 /** Gecachtes plugin://-Asset (entweder HTML mit CSP/Bridge oder Rohbytes). */
 interface CachedAsset {

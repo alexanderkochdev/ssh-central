@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
@@ -9,8 +10,13 @@ import StopIcon from '@mui/icons-material/Stop';
 import { useAppDispatch, useAppSelector } from '../store/index.js';
 import { cancelSftpTransfers, removeNotification } from '../store/notificationsSlice.js';
 
+interface NotificationsContainerProps {
+  /** Dauerhafte Hinweise unter den Toasts; sie zaehlen nicht zur Begrenzung der Toasts. */
+  children?: ReactNode;
+}
+
 /** Stapel von Notifications unten rechts (im Haupt- bzw. SFTP-Fenster). */
-export function NotificationsContainer() {
+export function NotificationsContainer({ children }: NotificationsContainerProps) {
   const items = useAppSelector((s) => s.notifications.items);
   const dispatch = useAppDispatch();
 
@@ -34,9 +40,9 @@ export function NotificationsContainer() {
           elevation={4}
           sx={{
             p: 1.5,
-            color: n.type === 'error' ? 'error.contrastText' : n.type === 'success' ? 'success.contrastText' : 'inherit',
-            bgcolor:
-              n.type === 'error' ? 'error.main' : n.type === 'success' ? 'success.main' : 'background.paper',
+            color:
+              n.type === 'error' ? 'error.contrastText' : n.type === 'success' ? 'success.contrastText' : 'inherit',
+            bgcolor: n.type === 'error' ? 'error.main' : n.type === 'success' ? 'success.main' : 'background.paper',
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -55,11 +61,10 @@ export function NotificationsContainer() {
             </IconButton>
           </Box>
           {n.message && <Typography variant="caption">{n.message}</Typography>}
-          {n.type === 'progress' && (
-            <LinearProgress variant="determinate" value={n.progress ?? 0} sx={{ mt: 1 }} />
-          )}
+          {n.type === 'progress' && <LinearProgress variant="determinate" value={n.progress ?? 0} sx={{ mt: 1 }} />}
         </Paper>
       ))}
+      {children}
     </Box>
   );
 }

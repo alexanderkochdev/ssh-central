@@ -7,7 +7,7 @@ const protocolMock = vi.hoisted(() => ({ handle: vi.fn(), registerSchemesAsPrivi
 vi.mock('electron', () => ({ protocol: protocolMock }));
 vi.mock('electron-log/main', () => ({ default: { warn: vi.fn() } }));
 
-import { registerAppProtocol, registerAppSchemePrivileges, rendererUrl } from '../src/main/protocol.js';
+import { registerAppProtocol, registerSchemePrivileges, rendererUrl } from '../src/main/protocol.js';
 
 let dir: string | undefined;
 
@@ -34,9 +34,14 @@ describe('app:// protocol', () => {
     expect(rendererUrl()).toBe('app://bundle/index.html');
   });
 
-  it('registerAppSchemePrivileges registriert das Schema', () => {
-    registerAppSchemePrivileges();
-    expect(protocolMock.registerSchemesAsPrivileged).toHaveBeenCalled();
+  it('meldet app:// und plugin:// in genau einem Aufruf als sicher an', () => {
+    registerSchemePrivileges();
+    // Ein zweiter Aufruf wuerde den ersten in Electron ersetzen.
+    expect(protocolMock.registerSchemesAsPrivileged).toHaveBeenCalledTimes(1);
+    expect(protocolMock.registerSchemesAsPrivileged).toHaveBeenCalledWith([
+      expect.objectContaining({ scheme: 'app', privileges: expect.objectContaining({ secure: true }) }),
+      expect.objectContaining({ scheme: 'plugin', privileges: expect.objectContaining({ secure: true }) }),
+    ]);
   });
 
   it('serviert index.html mit CSP und html-Mime', async () => {

@@ -27,6 +27,8 @@ export interface PluginManifest {
   version: string;
   description?: string;
   main?: string;
+  type?: unknown;
+  repository?: unknown;
   sshCentral?: {
     enabled?: boolean;
     tabs?: PluginTabDef[];
@@ -244,11 +246,17 @@ export interface LoadedPlugin {
   tabs: PluginTabDef[];
   hasUi: boolean;
   uiEntry?: string;
+  /** GitHub-Repo aus dem Manifest (gilt nur ohne gepinnte Quelle). */
+  manifestRepo: string | null;
   /** Vom Manifest angeforderte Berechtigungen (KEINE Zustimmung, nur Information). */
   requestedPermissions: PluginPermission[];
   /** true, wenn der Benutzer das Plugin fuer genau diese Berechtigungs-Menge freigegeben hat. */
   approved: boolean;
   /** Beim Deaktivieren/Entfernen aufzurufende dispose-Funktion. */
   dispose?: () => void;
+  /** `revoked`: beim Laden gescheitert, auch bereits eingereihte Storage-Zugriffe verfallen. */
+  state: 'active' | 'unloaded' | 'revoked';
+  /** Stand beim Laden; nach einem Austausch ist er veraltet und der Datenzugriff gesperrt. */
+  dataEpoch: number;
   session: Map<string, unknown>;
 }

@@ -5,7 +5,7 @@
 > (`build` + `pack`) zum Erzeugen installierbarer Plugin-ZIPs.
 
 SSH Central ist ein Open-Source-SSH-Client & SFTP-Dateimanager. Plugins erweitern ihn
-per ZIP-Installation: eigene UI-Tabs, IPC-Bridge, Dialoge, verschluesselte Secrets,
+und werden per GitHub-Link oder ZIP installiert: eigene UI-Tabs, IPC-Bridge, Dialoge, verschluesselte Secrets,
 Persistenz, Berechtigungen sowie Host-Faehigkeiten (Terminal, nicht-interaktives `exec`,
 komplettes SFTP inkl. Verzeichnis-/Datei-Operationen, Fenster). Plugins laufen mit vollen
 Node-Rechten im Main-Process — damit sind auch eigene Netzwerk-Server (z. B. ein
@@ -91,7 +91,7 @@ export default definePlugin({
     });
   },
   dispose(api) {
-    // Aufraeumen beim Deaktivieren/Entfernen.
+    // Aufraeumen beim Deaktivieren, Entfernen und vor jedem Update: Ports, Timer, Verbindungen.
   },
 });
 ```
@@ -103,6 +103,7 @@ export default definePlugin({
   "name": "my-plugin",
   "version": "0.1.0",
   "main": "dist/index.cjs",
+  "repository": { "type": "git", "url": "https://github.com/owner/my-plugin" },
   "scripts": {
     "build": "ssh-central-plugin build-pack",
   },
@@ -122,6 +123,17 @@ Ergebnis:
 
 - `dist/index.cjs` — gebuendeltes Plugin (CommonJS).
 - `<name>-<version>.zip` — installierbares Plugin-ZIP (in SSH Central installieren).
+
+### 5. Plugin veroeffentlichen
+
+Ein GitHub-Release mit Tag `v<version>` anlegen und das ZIP anhaengen. Nutzer installieren das Plugin
+dann mit dem Link zum Repo und bekommen neue Versionen als Hinweis in der App. Tag und `version` muessen
+exakt uebereinstimmen, Pre-Releases werden nicht angeboten. Fertiger GitHub-Actions-Workflow und alle
+Regeln:
+[Plugin veroeffentlichen](https://github.com/alexanderkochdev/ssh-central/blob/main/docs/plugin-development.md#11-plugin-veröffentlichen).
+
+Updates laufen ohne Neustart: `dispose` muss alles freigeben, und Daten in `api.storage` bleiben erhalten
+(bei geaendertem Format migrieren).
 
 ---
 
@@ -259,13 +271,14 @@ Ein Plugin hat **standardmaessig keine Rechte** — weder wirksam noch freigegeb
 
 1. **Angefragt** sind nur die im Manifest genannten Faehigkeiten
    (`sshCentral.permissions`) — das ist **keine** Zustimmung.
-2. **Genehmigt** wird ausschliesslich vom Benutzer: das Plugin muss im Plugin-Dialog erst
-   **freigegeben** werden, sonst wird der Plugin-Code gar nicht geladen.
+2. **Genehmigt** wird ausschliesslich vom Benutzer: er stimmt in der Vorschau einer Installation
+   per Link zu oder gibt ein per ZIP installiertes Plugin im Plugin-Dialog **frei**. Vorher wird der
+   Plugin-Code nicht geladen.
 3. **Wirksam** sind die genehmigten Rechte; beim ersten Verwenden einer Faehigkeit erscheint
    zusaetzlich ein Berechtigungs-Dialog.
 
-Bei einem Update mit **zusaetzlichen** Berechtigungen erlischt die Freigabe und der Benutzer
-muss erneut zustimmen. Unbekannte Berechtigungswerte werden abgewiesen.
+Bei einem Update mit **zusaetzlichen** Berechtigungen muss der Benutzer erneut zustimmen: in der App vor
+der Installation, bei einem ZIP durch eine neue Freigabe. Unbekannte Berechtigungswerte werden abgewiesen.
 
 ```jsonc
 // Manifest: angeforderte Faehigkeiten
@@ -300,7 +313,7 @@ Typ: `PluginPermission = 'hosts' | 'exec' | 'terminal' | 'sftp' | 'windows' | 's
 
 ---
 
-## Veröffentlichen (für Plugin-SDK-Maintainer)
+## SDK veröffentlichen (für Plugin-SDK-Maintainer)
 
 Voraussetzung: Login bei npm (`npm login` / `npm whoami`).
 

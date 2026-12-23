@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { SETTING_DEFINITIONS_BY_KEY, type SettingDefinition, type SettingSection } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { UpdateDialog } from '../../features/update/UpdateDialog.js';
+import { PluginTokenSection } from './PluginTokenSection.js';
 import { SettingSectionComponent } from './SettingSectionComponent.js';
 import { isDevelopChannel } from './app-settings.js';
 import { useInstalledVersion } from './useInstalledVersion.js';
@@ -32,16 +33,17 @@ const updatesSection: SettingSection = {
 interface UpdatesSectionProps {
   /** True, solange der umgebende User-Settings-Dialog offen ist. */
   active: boolean;
+  defaultExpanded?: boolean;
 }
 
 /**
  * Einklappbarer Bereich "Updates" der geraeteweiten User-Settings: installierte Version,
- * Update-Kanal (Stable/Develop) und Develop-Warnung. Nach dem Speichern mit geaendertem
+ * Update-Kanal (Stable/Develop), Develop-Warnung und GitHub-Token fuer private Plugin-Repos. Nach dem Speichern mit geaendertem
  * Kanal wird einmalig ein Update-Check im neuen Kanal ausgeloest; das Ergebnis erscheint
  * im bestehenden `UpdateDialog`. Funktioniert ohne entsperrten Vault, da alle Daten in den
  * Geraete-Settings liegen.
  */
-export function UpdatesSection({ active }: UpdatesSectionProps) {
+export function UpdatesSection({ active, defaultExpanded }: UpdatesSectionProps) {
   const { t } = useTranslation();
   const {
     draftChannel,
@@ -62,6 +64,7 @@ export function UpdatesSection({ active }: UpdatesSectionProps) {
         values={{ updateChannel: draftChannel }}
         onChange={(_key, value) => setDraftChannel(value)}
         t={t}
+        defaultExpanded={defaultExpanded}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 40 }}>
           <Typography variant="body2" sx={{ fontWeight: 500, flex: 1 }}>
@@ -91,6 +94,8 @@ export function UpdatesSection({ active }: UpdatesSectionProps) {
             {t('action.save')}
           </Button>
         </Box>
+
+        <PluginTokenSection />
       </SettingSectionComponent>
       {updateResult ? <UpdateDialog result={updateResult} onClose={clearUpdateResult} /> : null}
     </>

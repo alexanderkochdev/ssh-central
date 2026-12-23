@@ -39,11 +39,12 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 
 - Plugins sind **nativer Erweiterungscode** und laufen im Main-Process mit den Rechten der
   Anwendung. Es gibt **keine** Prozess-Sandbox für Plugin-Logik.
-- Vor der ersten Ausführung ist eine **ausdrückliche Freigabe** nötig (`consent.json`). Ohne
-  Freigabe wird der Code nicht geladen.
+- Vor der ersten Ausführung ist eine **ausdrückliche Freigabe** nötig (`consent.json`): in der
+  Vorschau einer Installation per Link oder im Plugin-Dialog. Ohne Freigabe wird der Code nicht
+  geladen.
 - SDK-Berechtigungen (`hosts`, `exec`, `terminal`, `sftp`, `windows`, `settings`) begrenzen nur
   die Plugin-API. Manifest-Deklarationen sind eine Anfrage, keine Zustimmung; zusätzliche Rechte
-  bei Updates erfordern eine erneute Freigabe. Pro Plugin kann der Benutzer im Plugin-Dialog
+  bei Updates erfordern eine erneute Zustimmung. Pro Plugin kann der Benutzer im Plugin-Dialog
   „Berechtigungen automatisch erlauben“ aktivieren (`options.json`): dann wird der
   zusaetzliche Berechtigungs-Dialog uebersprungen und die Permission direkt erteilt — die
   Code-Freigabe bleibt davon unberuehrt. Netzwerkzugriffe (z. B. ein MCP-HTTPServer)
@@ -55,6 +56,36 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
   Keystore vorhanden (oder meldet Linux `basic_text`), schlägt das Speichern fehl statt
   ungeschützt zu persistieren.
 - Details: [plugins.md](plugins.md), [plugin-development.md](plugin-development.md).
+
+### Installation und Updates über GitHub
+
+- **Zwei Schritte:** `prepare` lädt und prüft, ohne Plugin-Code auszuführen. `commit` installiert genau
+  das geprüfte Paket (Ticket, einmalig, 15 Minuten gültig, Prüfsumme wird erneut verglichen).
+- **Feste Quelle:** Das Repo wird je Plugin in `sources.json` gemerkt. Ein Update kann es nicht ändern.
+  Bei einer Installation aus einem anderen Repo oder über einen Bestand unbekannter Herkunft warnt die
+  Vorschau; erteilte Berechtigungen und Optionen werden dann zurückgesetzt. Gespeicherte Daten und
+  Secrets bleiben erhalten und sind für den neuen Code lesbar.
+- **Prüfungen:** SHA-256 gegen den von GitHub gemeldeten Wert (fehlt er: Abbruch), gültiges Manifest,
+  Version gleich Release-Tag, bei Updates gleiche ID und höhere Version. Grenzen: 50 MiB Download,
+  200 MiB und 5000 Dateien entpackt.
+- **Netzwerk:** nur HTTPS zu `api.github.com`, `github.com` und `*.githubusercontent.com`; höchstens
+  fünf Weiterleitungen, jede einzeln geprüft.
+- **Token für private Repos:** per Electron `safeStorage` verschlüsselt in
+  `<userData>/plugin-github-token.json`. Ohne sicheren Keystore (auch `basic_text`) wird das Speichern
+  abgelehnt. Er geht nur an `api.github.com` und nur, wenn ein Repo anonym nicht lesbar ist. Der
+  Renderer überträgt ihn einmal beim Speichern und erhält danach nur den Status `configured`.
+- **Fehler:** Der Renderer bekommt nur Fehlercodes, keine Rohmeldungen.
+
+**Restrisiken:**
+
+- Die Prüfsumme schützt vor Übertragungsfehlern und vertauschten Dateien, **nicht** vor einem gekaperten
+  GitHub-Konto des Autors. Plugin-Pakete sind nicht signiert.
+- Plugins laufen mit den Rechten der App und könnten den Token auslesen. Empfohlen ist deshalb ein
+  Fine-grained Token mit `Contents: Read-only` nur für die nötigen Repos.
+- Ein solcher Token kann den Quellcode der Repos lesen. Er ist kein Mittel, private Plugins ohne
+  Einblick in den Quellcode an Dritte zu verteilen.
+- Die Plugin-Verwaltung ist auch bei gesperrtem Tresor erreichbar. Der Tresor schützt seine Inhalte,
+  nicht die Installation der App vor jemandem mit Zugriff auf das Benutzerkonto.
 
 ## SSH & Terminal
 

@@ -38,6 +38,8 @@ export interface PluginInfo {
   approved: boolean;
   /** Pro-Plugin-Optionen (z.B. Berechtigungen automatisch erlauben). */
   options: PluginOptions;
+  /** GitHub-Repo (`owner/repo`), aus dem Updates kommen; `null` ohne bekannte Quelle. */
+  repo: string | null;
 }
 
 // ------------------------------------------------------------ Tabs / UI
@@ -202,6 +204,72 @@ export interface PluginSetEnabledRequest {
 export interface PluginApprovalRequest {
   name: string;
   requestedPermissions?: PluginPermission[];
+}
+
+// ------------------------------------------------------------ Installation per URL / Updates
+
+export type PluginRemoteErrorCode =
+  | 'invalidUrl'
+  | 'notFoundOrPrivate'
+  | 'tokenRejected'
+  | 'rateLimited'
+  | 'network'
+  | 'noRelease'
+  | 'noAsset'
+  | 'ambiguousAsset'
+  | 'tooLarge'
+  | 'digestMissing'
+  | 'digestMismatch'
+  | 'invalidPackage'
+  | 'versionMismatch'
+  | 'idMismatch'
+  | 'notNewer'
+  | 'noSource'
+  | 'ticketExpired'
+  | 'busy'
+  | 'loadFailed'
+  | 'keystoreUnavailable'
+  | 'unknown';
+
+/** Fehler kommen nur als Code an; Rohmeldungen bleiben im Main-Process. */
+export type PluginRemoteResult<T> = { ok: true; value: T } | { ok: false; code: PluginRemoteErrorCode };
+
+export type PluginPrepareRequest = { kind: 'install'; url: string } | { kind: 'update'; name: string };
+
+/** Geladenes und geprueftes, aber noch nicht installiertes Paket. */
+export interface PluginInstallPreview {
+  /** Einmalig, verfaellt nach 15 Minuten. */
+  ticket: string;
+  name: string;
+  version: string;
+  description?: string;
+  /** Installierte Version oder `null` bei einer Neuinstallation. */
+  currentVersion: string | null;
+  repo: string;
+  releaseUrl: string;
+  sizeBytes: number;
+  requestedPermissions: PluginPermission[];
+  /** Gegenueber der installierten Version neu angefragte Berechtigungen (Neuinstallation: alle). */
+  addedPermissions: PluginPermission[];
+  /** Bisherige Quelle, falls sie von `repo` abweicht. */
+  replacesRepo: string | null;
+  /** Das Plugin ist bereits installiert, seine Herkunft aber unbekannt. */
+  replacesUnknownSource: boolean;
+}
+
+export interface PluginUpdateStatus {
+  name: string;
+  current: string;
+  repo: string | null;
+  latest: string | null;
+  available: boolean;
+  releaseUrl?: string;
+  error?: PluginRemoteErrorCode;
+}
+
+/** Status des GitHub-Tokens fuer private Repos; der Wert selbst verlaesst den Main-Process nie. */
+export interface PluginTokenStatus {
+  configured: boolean;
 }
 
 // ------------------------------------------------------------ Logging (US-9.2)
