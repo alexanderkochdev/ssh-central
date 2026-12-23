@@ -56,6 +56,7 @@ function preview(patch: Partial<PluginInstallPreview> = {}): PluginInstallPrevie
     requestedPermissions: ['hosts', 'exec'],
     addedPermissions: ['hosts', 'exec'],
     replacesRepo: null,
+    replacesUnknownSource: false,
     ...patch,
   };
 }
@@ -248,6 +249,39 @@ describe('Installation per Link', () => {
     expect(warning.textContent).toContain('Berechtigungen und Optionen werden zurückgesetzt');
     expect(warning.textContent).toContain('Daten und Secrets bleiben erhalten');
     expect(within(dialog).getByText(/Bereits installiert: v1\.0\.0/)).toBeTruthy();
+  });
+
+  it('warnt genauso deutlich, wenn die bisherige Quelle unbekannt ist', async () => {
+    mockApi({
+      plugins: [plugin({ repo: null })],
+      prepared: preview({ currentVersion: '1.0.0', replacesUnknownSource: true }),
+    });
+    await openPluginsDialog();
+    await submitLink();
+
+    const dialog = await screen.findByRole('dialog', { name: 'Plugin installieren?' });
+    const warning = within(dialog).getByText(/Quelle unbekannt/);
+    expect(warning.textContent).toContain('acme/demo');
+    expect(warning.textContent).toContain('Berechtigungen und Optionen werden zurückgesetzt');
+    expect(warning.textContent).toContain('Daten und Secrets bleiben erhalten');
+    expect(within(dialog).queryByText(/andere Quelle/)).toBeNull();
+  });
+
+  it('wartet bei erneutem Versuch auf den noch laufenden Download desselben Links', async () => {
+    const api = mockApi();
+    let finish: (value: unknown) => void = () => undefined;
+    api.prepareRemote.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await openPluginsDialog();
+    await submitLink();
+    act(() => usePluginsStore.getState().closeDialog());
+    act(() => usePluginsStore.getState().openDialog());
+    await userEvent.click(button('Installieren'));
+    expect(api.prepareRemote).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish({ ok: true, value: preview({ ticket: 'verworfen' }) }));
+    expect(await screen.findByRole('dialog', { name: 'Plugin installieren?' })).toBeTruthy();
+    expect(api.prepareRemote).toHaveBeenCalledTimes(2);
+    expect(api.cancelRemote).toHaveBeenCalledWith('verworfen');
   });
 
   it('behaelt die Vorschau bei "busy", damit das Ticket weiter nutzbar ist', async () => {

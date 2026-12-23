@@ -102,6 +102,8 @@ export const plugins: Record<string, string> = {
     'Bereits installiert: v{version}. Die Version wird ersetzt, gespeicherte Plugin-Daten bleiben erhalten.',
   'plugins.preview.replacesRepo':
     'Achtung, andere Quelle: Dieses Plugin ist bereits aus {old} installiert. Wenn du fortfährst, wird es durch den Code aus {new} ersetzt und bekommt Updates nur noch von dort. Erteilte Berechtigungen und Optionen werden zurückgesetzt, gespeicherte Daten und Secrets bleiben erhalten und sind für den neuen Code lesbar. Fahre nur fort, wenn du den Wechsel erwartest.',
+  'plugins.preview.replacesUnknownSource':
+    'Achtung, bisherige Quelle unbekannt: Dieses Plugin ist bereits installiert, aber nicht nachweislich aus {new}. Wenn du fortfährst, wird es durch den Code von dort ersetzt und bekommt Updates nur noch aus diesem Repo. Erteilte Berechtigungen und Optionen werden zurückgesetzt, gespeicherte Daten und Secrets bleiben erhalten und sind für den neuen Code lesbar. Fahre nur fort, wenn du weißt, dass es dasselbe Plugin ist.',
   'plugins.preview.permissions': 'Das Plugin möchte:',
   'plugins.preview.addedPermissions': 'Das Plugin möchte zusätzlich:',
   'plugins.preview.noPermissions': 'Keine besonderen Berechtigungen.',

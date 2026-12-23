@@ -253,6 +253,8 @@ export interface PluginInstallPreview {
   addedPermissions: PluginPermission[];
   /** Bisherige Quelle, falls sie von `repo` abweicht. */
   replacesRepo: string | null;
+  /** Das Plugin ist bereits installiert, seine Herkunft aber unbekannt. */
+  replacesUnknownSource: boolean;
 }
 
 export interface PluginUpdateStatus {

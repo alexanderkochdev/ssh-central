@@ -96,6 +96,8 @@ export const plugins: Record<string, string> = {
     'Already installed: v{version}. This version will be replaced, stored plugin data is kept.',
   'plugins.preview.replacesRepo':
     'Warning, different source: this plugin is already installed from {old}. If you continue, it will be replaced by the code from {new} and will only receive updates from there. Granted permissions and options are reset, stored data and secrets are kept and can be read by the new code. Continue only if you expect this change.',
+  'plugins.preview.replacesUnknownSource':
+    'Warning, previous source unknown: this plugin is already installed, but there is no proof that it came from {new}. If you continue, it will be replaced by the code from there and will only receive updates from that repo. Granted permissions and options are reset, stored data and secrets are kept and can be read by the new code. Continue only if you know that it is the same plugin.',
   'plugins.preview.permissions': 'The plugin wants to:',
   'plugins.preview.addedPermissions': 'The plugin additionally wants to:',
   'plugins.preview.noPermissions': 'No special permissions.',
