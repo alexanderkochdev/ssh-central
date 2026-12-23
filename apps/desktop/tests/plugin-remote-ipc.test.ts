@@ -103,6 +103,23 @@ describe('Plugin-Remote-IPC', () => {
     expect(requests).toEqual([]);
   });
 
+  it('verraet auch bei Kanaelen ohne Ergebnistyp keine Rohmeldungen', async () => {
+    const fail = async (): Promise<never> => {
+      throw new Error('EACCES: /home/geheim/token.json');
+    };
+    const broken = { cancel: fail, check: fail, status: fail, clear: fail };
+    registerPluginRemoteIpc({ installer: broken, updates: broken, token: broken } as never);
+    for (const channel of [
+      IpcChannels.pluginsRemoteCancel,
+      IpcChannels.pluginsUpdatesCheck,
+      IpcChannels.pluginsTokenStatus,
+      IpcChannels.pluginsTokenClear,
+    ]) {
+      await expect(invoke(channel, 'ticket')).rejects.toThrow(/^Plugin-Update: unknown$/);
+    }
+    expect(JSON.stringify(mocks.lines)).not.toContain('geheim');
+  });
+
   it('prueft Tickets zur Laufzeit', async () => {
     for (const ticket of [undefined, 42, {}, 'unbekannt', '__proto__']) {
       expect(await invoke(IpcChannels.pluginsRemoteCommit, ticket)).toEqual({ ok: false, code: 'ticketExpired' });

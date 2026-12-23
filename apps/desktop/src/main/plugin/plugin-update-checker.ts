@@ -13,6 +13,7 @@ export class PluginUpdateChecker {
   constructor(
     private readonly listPlugins: () => PluginInfo[],
     private readonly releases: Pick<GitHubReleaseClient, 'release'>,
+    private readonly isMisplaced: (name: string) => boolean = () => false,
   ) {}
 
   /** Gleichzeitige Aufrufe teilen sich eine Abfrage (das anonyme Rate-Limit ist knapp). */
@@ -40,6 +41,7 @@ export class PluginUpdateChecker {
   private async checkOne({ name, version: current, repo }: PluginInfo): Promise<PluginUpdateStatus> {
     const status: PluginUpdateStatus = { name, current, repo, latest: null, available: false };
     if (!repo) return status;
+    if (this.isMisplaced(name)) return { ...status, error: 'invalidPackage' };
     try {
       const { version: latest, releaseUrl } = await this.releases.release(repo);
       return { ...status, latest, releaseUrl, available: isNewerVersion(current, latest) };

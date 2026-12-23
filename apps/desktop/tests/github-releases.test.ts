@@ -77,6 +77,11 @@ describe('Release abfragen', () => {
     await expect(client({ [LATEST]: response }).client.release('acme/demo')).rejects.toMatchObject({ code });
   });
 
+  it('lehnt ein anderes als das angefragte Release ab', async () => {
+    const routes = releaseRoutes({ version: '1.0.0', zip, release: { tag_name: 'v2.0.0' } });
+    await expect(client(routes).client.release('acme/demo', 'v1.0.0')).rejects.toMatchObject({ code: 'unknown' });
+  });
+
   it('unterscheidet fehlendes Release, fehlenden Zugriff und abgelehnten Token', async () => {
     const repo = `${API}/repos/acme/demo`;
     const onlyWithToken: FakeRoute = (request) => (hasToken(request) ? {} : { status: 404 });
@@ -194,6 +199,19 @@ describe('Download pruefen', () => {
       const target = new GitHubReleaseClient(port, async () => null, 20);
       await expect(target.release('acme/demo')).rejects.toMatchObject({ code: 'network' });
     }
+  });
+
+  it('bricht auch stetig tropfende Downloads nach der Gesamtzeit ab', async () => {
+    async function* dripping(): AsyncGenerator<Uint8Array> {
+      for (let index = 0; index < 100; index += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        yield new Uint8Array(1);
+      }
+    }
+    const routes = releaseRoutes({ version: '1.0.0', zip });
+    routes[`${CDN}/acme/demo/100`] = { bytes: dripping() };
+    const target = new GitHubReleaseClient(fakeHttp(routes).http, async () => null, 1000, 60);
+    await expect(fetchZip(target)).rejects.toMatchObject({ code: 'network' });
   });
 
   it('meldet Verbindungsfehler als network', async () => {

@@ -25,15 +25,15 @@ export function registerPluginRemoteIpc({ installer, updates, token }: PluginRem
     }),
   );
   ipcMain.handle(IpcChannels.pluginsRemoteCancel, async (_event, ticket: unknown) => {
-    if (typeof ticket === 'string') await installer.cancel(ticket);
+    if (typeof ticket === 'string') await withoutDetails('cancel', () => installer.cancel(ticket));
   });
-  ipcMain.handle(IpcChannels.pluginsUpdatesCheck, () => updates.check());
+  ipcMain.handle(IpcChannels.pluginsUpdatesCheck, () => withoutDetails('check', () => updates.check()));
 
-  ipcMain.handle(IpcChannels.pluginsTokenStatus, () => token.status());
+  ipcMain.handle(IpcChannels.pluginsTokenStatus, () => withoutDetails('token:status', () => token.status()));
   ipcMain.handle(IpcChannels.pluginsTokenSet, (_event, value: unknown) =>
     toResult('token:set', () => token.set(value)),
   );
-  ipcMain.handle(IpcChannels.pluginsTokenClear, () => token.clear());
+  ipcMain.handle(IpcChannels.pluginsTokenClear, () => withoutDetails('token:clear', () => token.clear()));
 }
 
 function parsePrepareRequest(value: unknown): PluginPrepareRequest {
@@ -55,9 +55,23 @@ async function toResult<T>(action: string, task: () => Promise<T>): Promise<Plug
       log.warn(`[plugins] ${action} abgelehnt: ${err.code}`);
       return { ok: false, code: err.code };
     }
-    // Fremde Meldungen koennten Eingaben enthalten: nur Typ und Systemcode protokollieren.
-    const { name, code } = err as NodeJS.ErrnoException;
-    log.error(`[plugins] ${action} fehlgeschlagen: ${name} ${code ?? ''}`);
+    logWithoutDetails(action, err);
     return { ok: false, code: 'unknown' };
   }
+}
+
+/** Fuer Kanaele ohne Ergebnistyp: Electron reicht Fehlermeldungen sonst im Klartext an den Renderer. */
+async function withoutDetails<T>(action: string, task: () => Promise<T>): Promise<T> {
+  try {
+    return await task();
+  } catch (err) {
+    logWithoutDetails(action, err);
+    throw new PluginRemoteError('unknown');
+  }
+}
+
+/** Fremde Meldungen koennten Eingaben oder Pfade enthalten: nur Typ und Systemcode protokollieren. */
+function logWithoutDetails(action: string, err: unknown): void {
+  const { name, code } = err as NodeJS.ErrnoException;
+  log.error(`[plugins] ${action} fehlgeschlagen: ${name} ${code ?? ''}`);
 }

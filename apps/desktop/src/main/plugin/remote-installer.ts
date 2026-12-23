@@ -8,7 +8,7 @@ import { selectAsset, sha256, type GitHubReleaseClient, type PluginRelease } fro
 import type { ValidatedManifest } from './plugin-manifest.js';
 import { PluginLoadError, type InstalledPlugin, type PluginManager } from './plugin-manager.js';
 import { isSameRepo, parsePluginUrl } from './plugin-repo.js';
-import { removeDir } from './plugin-swap.js';
+import { removePath } from './fs-retry.js';
 import { PluginRemoteError } from './remote-error.js';
 import { ZipLimitError } from './unzip.js';
 
@@ -56,6 +56,7 @@ export class RemotePluginInstaller {
     return this.locked(request.name, async () => {
       const installed = this.find(request.name);
       if (!installed?.repo) throw new PluginRemoteError('noSource');
+      if (this.plugins.isMisplaced(installed.name)) throw new PluginRemoteError('invalidPackage');
       const release = await this.releases.release(installed.repo);
       if (!isNewerVersion(installed.version, release.version)) throw new PluginRemoteError('notNewer');
       const { data, manifest } = await this.fetchPackage(release, installed.name);
@@ -121,6 +122,7 @@ export class RemotePluginInstaller {
   ): Promise<PluginInstallPreview> {
     const { name, version } = manifest;
     const current = this.find(name);
+    if (this.plugins.isMisplaced(name)) throw new PluginRemoteError('invalidPackage');
     if (kind === 'update') {
       // Waehrend des Downloads kann das Plugin entfernt oder per ZIP ersetzt worden sein.
       if (!current?.repo || !isSameRepo(current.repo, release.repo)) throw new PluginRemoteError('noSource');
@@ -136,7 +138,7 @@ export class RemotePluginInstaller {
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(packagePath(dir), data);
     } catch (err) {
-      await removeDir(dir).catch(() => {});
+      await removePath(dir).catch(() => {});
       throw err;
     }
     const ticket = randomUUID();
@@ -149,11 +151,13 @@ export class RemotePluginInstaller {
       repo: release.repo,
       sha256: sha256(data),
       dir,
-      installed: current ? { version: current.version, repo: current.repo } : null,
+      installed: current ?? null,
       expiresAt: Date.now() + TICKET_TTL_MS,
       expiry,
     });
-    const known = current?.requestedPermissions ?? [];
+    // Aus einer anderen oder unbekannten Quelle uebernimmt die Installation keine Rechte.
+    const isSameSource = current?.repo && isSameRepo(current.repo, release.repo);
+    const known = isSameSource ? current.requestedPermissions : [];
     return {
       ticket,
       name,
@@ -184,7 +188,7 @@ export class RemotePluginInstaller {
   }
 
   private async discard(install: PendingInstall): Promise<void> {
-    await removeDir(install.dir).catch((err) => log.warn('[plugins] Staging nicht entfernbar:', err));
+    await removePath(install.dir).catch((err) => log.warn('[plugins] Staging nicht entfernbar:', err));
   }
 
   private async locked<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -211,5 +215,11 @@ async function readVerified(install: PendingInstall): Promise<Buffer> {
 }
 
 function isSameState(expected: InstalledPlugin | null, actual: InstalledPlugin | null): boolean {
-  return expected?.version === actual?.version && (expected?.repo ?? null) === (actual?.repo ?? null);
+  if (!expected || !actual) return !expected && !actual;
+  return (
+    expected.version === actual.version &&
+    expected.repo === actual.repo &&
+    expected.approved === actual.approved &&
+    expected.requestedPermissions.join() === actual.requestedPermissions.join()
+  );
 }

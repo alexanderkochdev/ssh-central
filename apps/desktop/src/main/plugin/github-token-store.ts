@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import { dirname } from 'node:path';
 import type { PluginTokenStatus } from '@ssh-central/ipc-contracts';
 import { isInsecureStorageBackend } from '../services/safe-storage.js';
+import { removePath, writeFileAtomic } from './fs-retry.js';
 import { PluginRemoteError } from './remote-error.js';
 
 /** Sichtbares ASCII: schliesst Zeilenumbrueche und damit eingeschleuste Header aus. */
@@ -28,14 +29,12 @@ export class GitHubTokenStore {
     if (!safe) throw new PluginRemoteError('keystoreUnavailable');
     const encrypted = safe.encryptString(token).toString('base64');
     await fs.mkdir(dirname(this.filePath), { recursive: true });
-    const tmp = `${this.filePath}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify({ token: encrypted }), { encoding: 'utf8', mode: 0o600 });
-    await fs.rename(tmp, this.filePath);
+    await writeFileAtomic(this.filePath, JSON.stringify({ token: encrypted }), 0o600);
     return { configured: true };
   }
 
   async clear(): Promise<PluginTokenStatus> {
-    await fs.rm(this.filePath, { force: true });
+    await removePath(this.filePath);
     return { configured: false };
   }
 

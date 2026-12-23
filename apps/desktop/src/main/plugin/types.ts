@@ -27,6 +27,7 @@ export interface PluginManifest {
   version: string;
   description?: string;
   main?: string;
+  type?: unknown;
   repository?: unknown;
   sshCentral?: {
     enabled?: boolean;

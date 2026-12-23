@@ -138,11 +138,13 @@ describe('Aufraeumen nach einem Absturz', () => {
     expect(await leftovers()).toEqual([]);
   });
 
-  it('loescht die Sicherung, wenn das Plugin vorhanden ist', async () => {
+  it('eine unfertige Sicherung ersetzt auch ein vorhandenes Plugin', async () => {
     await seedPlugin(pluginsDir, { version: '1.0.0' });
     await cp(join(pluginsDir, 'demo'), join(pluginsDir, '.backup-1'), { recursive: true });
+    const rights = { consent: [], permissions: null, options: null, repo: null, secrets: null };
+    await writeFile(join(pluginsDir, '.backup-1.json'), JSON.stringify({ name: 'demo', hadPrevious: true, rights }));
     await seedPlugin(pluginsDir, { version: '2.0.0' });
-    expect(await runningVersion(await recover())).toBe('2.0.0');
+    expect(await runningVersion(await recover())).toBe('1.0.0');
     expect(await leftovers()).toEqual([]);
   });
 

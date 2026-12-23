@@ -356,7 +356,11 @@ app.whenReady().then(async () => {
   const pluginReleases = new GitHubReleaseClient(electronHttp, () => pluginToken.read());
   registerPluginRemoteIpc({
     installer: new RemotePluginInstaller(pluginManager, pluginReleases, join(userData, 'plugins')),
-    updates: new PluginUpdateChecker(() => pluginManager.list(), pluginReleases),
+    updates: new PluginUpdateChecker(
+      () => pluginManager.list(),
+      pluginReleases,
+      (name) => pluginManager.isMisplaced(name),
+    ),
     token: pluginToken,
   });
 
