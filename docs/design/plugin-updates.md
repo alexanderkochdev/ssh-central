@@ -23,11 +23,11 @@ ohne Quellcode-Zugriff (ein Contents-Token kann den Quellcode lesen).
 
 Reproduziert gegen `PluginManager`:
 
-| Fehler | Soll |
-|---|---|
+| Fehler                                               | Soll                                                                                   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `data/` (Plugin-Storage) wird beim Ersetzen gelöscht | `data/` der alten Installation wird übernommen; ein `data/` aus dem ZIP wird verworfen |
-| Alter Code läuft weiter (`require`-Cache) | Vor dem Laden werden alle Cache-Einträge unterhalb des Plugin-Ordners entfernt |
-| Deaktiviertes Plugin wird durch das Update aktiv | Der vom Nutzer gesetzte `enabled`-Zustand bleibt erhalten |
+| Alter Code läuft weiter (`require`-Cache)            | Vor dem Laden werden alle Cache-Einträge unterhalb des Plugin-Ordners entfernt         |
+| Deaktiviertes Plugin wird durch das Update aktiv     | Der vom Nutzer gesetzte `enabled`-Zustand bleibt erhalten                              |
 
 Zusätzlich: Das laufende Plugin wird vor dem Austausch beendet (`dispose`). Wirft die neue Version
 beim Laden synchron einen Fehler, wird die alte wiederhergestellt und geladen und der Fehler
@@ -104,29 +104,71 @@ App-Start gelöscht. Pro Plugin läuft höchstens ein Vorgang; Installationen la
 
 ```ts
 type PluginRemoteErrorCode =
-  | 'invalidUrl' | 'notFoundOrPrivate' | 'tokenRejected' | 'rateLimited' | 'network'
-  | 'noRelease' | 'noAsset' | 'ambiguousAsset' | 'tooLarge' | 'digestMissing' | 'digestMismatch'
-  | 'invalidPackage' | 'versionMismatch' | 'idMismatch' | 'notNewer' | 'noSource'
-  | 'ticketExpired' | 'busy' | 'loadFailed' | 'keystoreUnavailable' | 'unknown';
+  | 'invalidUrl'
+  | 'notFoundOrPrivate'
+  | 'tokenRejected'
+  | 'rateLimited'
+  | 'network'
+  | 'noRelease'
+  | 'noAsset'
+  | 'ambiguousAsset'
+  | 'tooLarge'
+  | 'digestMissing'
+  | 'digestMismatch'
+  | 'invalidPackage'
+  | 'versionMismatch'
+  | 'idMismatch'
+  | 'notNewer'
+  | 'noSource'
+  | 'ticketExpired'
+  | 'busy'
+  | 'loadFailed'
+  | 'keystoreUnavailable'
+  | 'unknown';
 type PluginRemoteResult<T> = { ok: true; value: T } | { ok: false; code: PluginRemoteErrorCode };
 
 type PluginPrepareRequest = { kind: 'install'; url: string } | { kind: 'update'; name: string };
 interface PluginInstallPreview {
-  ticket: string; name: string; version: string; description?: string;
-  currentVersion: string | null; repo: string; releaseUrl: string; sizeBytes: number;
-  requestedPermissions: PluginPermission[]; addedPermissions: PluginPermission[];
+  ticket: string;
+  name: string;
+  version: string;
+  description?: string;
+  currentVersion: string | null;
+  repo: string;
+  releaseUrl: string;
+  sizeBytes: number;
+  requestedPermissions: PluginPermission[];
+  addedPermissions: PluginPermission[];
   /** Bisherige Quelle, falls sie von `repo` abweicht. */
   replacesRepo: string | null;
 }
 interface PluginUpdateStatus {
-  name: string; current: string; repo: string | null; latest: string | null;
-  available: boolean; releaseUrl?: string; error?: PluginRemoteErrorCode;
+  name: string;
+  current: string;
+  repo: string | null;
+  latest: string | null;
+  available: boolean;
+  releaseUrl?: string;
+  error?: PluginRemoteErrorCode;
 }
 ```
 
 Kanäle: `plugins:remote:prepare`, `plugins:remote:commit` (→ `PluginInfo[]`),
 `plugins:remote:cancel`, `plugins:updates:check` (→ `PluginUpdateStatus[]`),
 `plugins:token:status` / `:set` / `:clear`. `PluginInfo` erhält `repo: string | null`.
+
+## Präzisierungen aus der Umsetzung
+
+- Eine Installation per Link aktiviert auch ein bereits installiertes, deaktiviertes Plugin.
+- Tags mit Pre-Release-Anteil (`v1.2.0-beta.1`) und als Pre-Release markierte Releases ergeben
+  `noRelease`, auch wenn der Link das Release direkt nennt.
+- Scheitert eine Neuinstallation beim Laden, wird das Plugin wieder entfernt.
+- `busy` beim `commit` entwertet das Ticket nicht; jeder andere Fehler schon.
+- Plugin-Dialog, Vorschau und Rückfragen der Plugins hängen am Hauptfenster statt am Workspace, damit der
+  Start-Hinweis auch bei gesperrtem Tresor funktioniert. Beim Sperren schließt der Plugin-Dialog.
+- Der Start-Check bleibt auch bei `noRelease` und Fehlern des Autors (z. B. `versionMismatch`) still. Der
+  Plugin-Dialog zeigt sie beim jeweiligen Plugin.
+- Nach dem Speichern eines Tokens prüft die App sofort alle Plugins, damit ein falscher Token auffällt.
 
 ## Doku
 

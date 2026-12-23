@@ -8,6 +8,16 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Added
 
+- **Plugins per GitHub-Link installieren**: Link einfügen, Vorschau bestätigen, fertig. Die App lädt das
+  neueste stabile Release, prüft es und zeigt vor der Installation Version, Repo, Größe und angefragte
+  Berechtigungen in Alltagssprache. Warnung, wenn ein Plugin aus einem anderen Repo ersetzt würde.
+- **Plugin-Updates in der App**: einmaliger Check beim Start mit Hinweis unten rechts (auch bei
+  gesperrtem Tresor), „Nach Updates suchen“ im Plugin-Dialog, Installation auf Klick ohne Neustart.
+  Zusätzliche Berechtigungen werden vorher angezeigt.
+- **Plugins aus privaten Repos**: GitHub-Token in den Benutzer-Einstellungen unter „Updates“,
+  verschlüsselt über den System-Keystore.
+- **Doku**: Nutzer-Anleitung [docs/plugins.md](docs/plugins.md); Veröffentlichung von Plugins mit fertigem
+  GitHub-Actions-Workflow in [docs/plugin-development.md](docs/plugin-development.md).
 - **CI: Develop-Builds als GitHub-Pre-Release im Update-Kanal `dev`** (#9):
   - Neuer CI-Job `develop-release` in `.github/workflows/build.yml`: jeder Push auf `develop`
     setzt im Runner die Version `<major>.<minor>.<patch+1>-dev.<GITHUB_RUN_NUMBER>` (kein Commit,
@@ -90,6 +100,24 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Kopier-Aktionen, Bestätigungspflicht, Clipboard-Guard, Validierung, i18n, Command Palette)
   inklusive Aktionsmatrix je Eintragstyp und Vorgabe für künftige Typen. Verweise aus
   `README.md` (Features) und `AGENTS.md` (Konventionen, Code map).
+
+### Fixed
+
+- **Ersetzen eines installierten Plugins** (betraf jede ZIP-Installation über ein vorhandenes Plugin):
+  - Gespeicherte Plugin-Daten (`data/`) gingen verloren. Sie bleiben jetzt erhalten.
+  - Der alte Code lief bis zum Neustart weiter. Die alte Version wird jetzt beendet und die neue geladen.
+  - Ein deaktiviertes Plugin wurde wieder aktiv. Der gewählte Zustand bleibt jetzt erhalten.
+- Lässt sich eine neue Plugin-Version nicht laden, wird die vorherige wiederhergestellt. Reste
+  abgebrochener Installationen räumt der nächste App-Start auf.
+- Rückfragen von Plugins erscheinen auch bei gesperrtem Tresor, statt unbeantwortet zu bleiben.
+
+### Security
+
+- Pakete von GitHub werden vor der Installation gegen die SHA-256-Prüfsumme von GitHub geprüft; die
+  Update-Quelle ist je Plugin festgelegt. Kein Schutz vor einem gekaperten GitHub-Konto.
+- Plugin-Archive sind auf 200 MiB und 5000 Dateien begrenzt (Schutz vor ZIP-Bomben).
+- Der GitHub-Token wird nur an `api.github.com` gesendet und nie an den Renderer zurückgegeben. Ohne
+  sicheren Keystore wird er nicht gespeichert.
 
 ## [1.6.0] - 2026-12-16
 

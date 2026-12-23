@@ -48,8 +48,8 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 
 ## Plugin-System
 
-- Private Plugins (ZIP-Installation) erweitern/ueberschreiben Main-Logik. Siehe
-  `docs/plugins.md` (Kurzfassung) und `docs/plugin-development.md` (vollstaendige,
+- Plugins (Installation per GitHub-Link oder ZIP) erweitern/ueberschreiben Main-Logik. Siehe
+  `docs/plugins.md` (Nutzer-Anleitung) und `docs/plugin-development.md` (vollstaendige,
   LLM-taugliche Entwickler-Doku mit kompletter API-Referenz).
 - Kern: `apps/desktop/src/main/plugin/` (`plugin-manager.ts` laedt Plugins aus `userData/plugins`,
   verdrahtet Hooks; `plugin-id.ts` validiert IDs + Pfad-Containment; `unzip.ts` entpackt ZIPs mit
@@ -59,7 +59,8 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Freigabe vor Ausfuehrung**: Plugin-Code wird erst nach Zustimmung geladen (`consent.json`);
   `approve(name)`/`deny(name)` + IPC `plugins:approval:approve`/`:deny`. Manifest-`permissions`
   sind nur eine Anfrage; wirksam sind ausschliesslich erteilte Rechte. Updates mit zusaetzlichen
-  Berechtigungen verlangen erneute Zustimmung.
+  Berechtigungen verlangen erneute Zustimmung (App-Update: in der Vorschau; ZIP: Freigabe erlischt).
+  Eine Installation per Link erteilt die Code-Freigabe und aktiviert das Plugin.
 - **Option „Berechtigungen automatisch erlauben“** (pro Plugin, `options.json`, Default aus,
   IPC `plugins:options:set`, Schalter je Plugin im `PluginsDialog`): ueberspringt `askPermission`
   und erteilt die angefragte Permission direkt — die Code-Freigabe (`consent.json`) bleibt
@@ -68,6 +69,19 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   keine reservierten Namen); `main`/`ui.entry` und alle Verwaltungsziele sind auf das
   Plugin-Verzeichnis begrenzt. Installation laeuft ueber Staging + atomaren Austausch mit
   Rollback. Regressionstests: `apps/desktop/tests/plugin-security.test.ts`.
+- **Installation/Updates ueber GitHub-Releases** (Design: `docs/design/plugin-updates.md`):
+  - Module in `main/plugin/`: `plugin-repo.ts` (Links/`repository` auswerten), `plugin-sources.ts`
+    (gepinnte Quelle, `sources.json`), `github-http.ts` + `electron-http.ts` (Weiterleitungen selbst
+    pruefen), `github-releases.ts` (Release, Asset, SHA-256), `github-token-store.ts`,
+    `remote-installer.ts` (Tickets), `plugin-update-checker.ts`, `plugin-swap.ts` (Austausch +
+    Aufraeumen), `require-cache.ts`, `serial-queue.ts`. IPC: `ipc/plugin-remote.ipc.ts`.
+  - Kanaele: `plugins:remote:prepare|commit|cancel`, `plugins:updates:check`,
+    `plugins:token:status|set|clear`. Der Renderer bekommt nur `PluginRemoteErrorCode`.
+  - Regeln: `prepare` fuehrt nie Plugin-Code aus. Jedes Ticket wird eingeloest oder mit `cancelRemote`
+    verworfen; nur bei `busy` bleibt es gueltig. Der Token geht nur an `api.github.com`, nie in Logs
+    oder IPC-Antworten. Updates kommen nur aus der gepinnten Quelle.
+  - Jeder Installationsweg geht durch `PluginManager.installPackage` (behaelt `data/`, Aktiv-Zustand und
+    Optionen; synchroner Ladefehler -> alter Stand). Keinen zweiten Weg daneben bauen.
 - API (`register(api)`): `hooks.resolveConnectionConfig`, `events.on` (global oder typisiert
   pro Channel), `tabs.register`, `services.hosts.list/get` (`'hosts'`), `ssh.exec` (`'exec'`,
   optional `stdin`, Output-Limit 256 KiB), `ssh.listSessions` + `ssh.openSession`/`ssh.run`/
@@ -76,8 +90,14 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   `'sftp'`), `windows.*`, `settings.getAll` (`'settings'`), `log`.
   Plugins sind **CommonJS**-Module und laufen mit Node-Rechten im Main (eigene Netzwerk-Server
   moeglich). Referenz: `docs/plugin-development.md`.
-- Renderer: `store/plugins-store.ts`, `features/plugins/PluginsDialog.tsx` + `PluginPanel.tsx`,
-  Tab-Erweiterung in `Workspace.tsx`. IPC-Kanaele: `plugins:*` in `ipc-contracts`.
+- Renderer: gesamter Zustand in `store/plugins-store.ts` (Liste, Vorgang, Vorschau, Updates, Hinweise).
+  `features/plugins/PluginHost.tsx` haengt in `App.tsx` und damit auch bei gesperrtem Tresor: Start-Check,
+  `PluginsDialog`, `PluginPreviewDialog`, `PluginDialogHost`. `PluginUpdateNotice` liegt als Kind im
+  `NotificationsContainer`, NICHT im Notification-Slice (dessen 5er-Grenze wuerde ihn verdraengen).
+  `PluginTokenSection` steht im Bereich "Updates" der User-Settings. Plugin-Tabs: `PluginPanel.tsx` +
+  `Workspace.tsx`. IPC-Kanaele: `plugins:*` in `ipc-contracts`.
+  Fehler- und Berechtigungstexte sind in `i18n/{de,en}/plugins.ts` per `Record<...>` erschoepfend: ein
+  neuer Code ohne Text bricht den Typecheck.
 
 ## Git-Workflow
 

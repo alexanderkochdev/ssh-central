@@ -31,7 +31,7 @@ SSH Central ist eine Electron-Anwendung mit drei Zonen:
 ### Kern-Entscheidungen
 
 - **Logic (B1 — trusted Main):** Plugin-Logik läuft **im Main-Process** mit vollen Node-Rechten.
-  Das ist für private, vertrauenswürdige Plugins der pragmatische Standard — und **keine
+  Das ist für vertrauenswürdige Plugins der pragmatische Standard — und **keine
   Sandbox**: ein bösartiges Plugin kann alles, was der Benutzer darf. SDK-Berechtigungen
   begrenzen nur die Plugin-API (siehe 3.2). Ergänzend wird jede Plugin-Interaktion in try/catch
   isoliert (Crash-Isolation), damit ein fehlerhaftes Plugin die App nicht zum Absturz bringt.
@@ -73,10 +73,11 @@ my-plugin/
 
 ```jsonc
 {
-  "name": "my-plugin", // Pflicht. Eindeutige ID (npm-Konvention).
+  "name": "my-plugin", // Pflicht. Eindeutige ID (Format siehe Feldreferenz).
   "version": "0.1.0", // Pflicht. SemVer.
   "description": "Kurzbeschreibung", // Optional.
   "main": "index.js", // Optional. Einstiegsmodul, Default "index.js".
+  "repository": "https://github.com/owner/my-plugin", // Empfohlen. Update-Quelle (Abschnitt 11).
   "sshCentral": {
     "enabled": true, // Optional. false = deaktiviert (aber installiert).
     "tabs": [
@@ -102,16 +103,17 @@ my-plugin/
 
 Feldreferenz:
 
-| Feld                       | Typ              | Status | Bedeutung                                                                                                                      |
-| -------------------------- | ---------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `name`                     | string           | 🟢     | Plugin-ID **und** Ordnername: 1–64 Zeichen, nur `a-z0-9-_`, erstes/letztes Zeichen alphanumerisch, kein Scope (`@scope/name`). |
-| `version`                  | string           | 🟢     | SemVer, in der Liste angezeigt.                                                                                                |
-| `description`              | string           | 🟢     | Kurzbeschreibung.                                                                                                              |
-| `main`                     | string           | 🟢     | Einstiegsmodul (CommonJS), Default `index.js`. Muss INNERHALB des Plugin-Ordners liegen.                                       |
-| `sshCentral.enabled`       | boolean          | 🟢     | `false` = nicht laden.                                                                                                         |
-| `sshCentral.tabs`          | `PluginTabDef[]` | 🟢     | Text-Tabs; bei `ui.entry` werden sie zu echten UI-Seiten (🟢).                                                                 |
-| `sshCentral.ui.entry`      | string           | 🟢     | Relativer HTML-Pfad der Plugin-Seite (innerhalb des Plugin-Ordners).                                                           |
-| `sshCentral.permissions.*` | boolean          | 🟢     | **Angeforderte** Fähigkeiten. Die App zeigt sie als „angefragt“; erteilt wird nur nach Zustimmung.                             |
+| Feld                       | Typ                 | Status | Bedeutung                                                                                                                      |
+| -------------------------- | ------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                     | string              | 🟢     | Plugin-ID **und** Ordnername: 1–64 Zeichen, nur `a-z0-9-_`, erstes/letztes Zeichen alphanumerisch, kein Scope (`@scope/name`). |
+| `version`                  | string              | 🟢     | SemVer, in der Liste angezeigt.                                                                                                |
+| `description`              | string              | 🟢     | Kurzbeschreibung.                                                                                                              |
+| `main`                     | string              | 🟢     | Einstiegsmodul (CommonJS), Default `index.js`. Muss INNERHALB des Plugin-Ordners liegen.                                       |
+| `repository`               | string \| `{ url }` | 🟢     | GitHub-Repo, aus dem Updates kommen, solange keine Quelle durch eine Installation per Link feststeht (siehe Abschnitt 11).     |
+| `sshCentral.enabled`       | boolean             | 🟢     | `false` = nicht laden.                                                                                                         |
+| `sshCentral.tabs`          | `PluginTabDef[]`    | 🟢     | Text-Tabs; bei `ui.entry` werden sie zu echten UI-Seiten (🟢).                                                                 |
+| `sshCentral.ui.entry`      | string              | 🟢     | Relativer HTML-Pfad der Plugin-Seite (innerhalb des Plugin-Ordners).                                                           |
+| `sshCentral.permissions.*` | boolean             | 🟢     | **Angeforderte** Fähigkeiten. Die App zeigt sie als „angefragt“; erteilt wird nur nach Zustimmung.                             |
 
 ### Einstiegsmodul (CommonJS)
 
@@ -152,10 +154,10 @@ Drei strikt getrennte Begriffe:
 - **AS-0.2 Least Privilege**: Ein Plugin hat standardmäßig **keine** Rechte.
   - Manifest-Deklarationen sind **keine Zustimmung**; sie erscheinen in der UI lediglich als
     „angefragt“.
-- **Freigabe des Codes**: Vor der ersten Ausführung muss der Benutzer das Plugin im Plugin-Dialog
-  freigeben (`plugins:approval:approve`). Ohne Freigabe wird das Modul gar nicht geladen
+- **Freigabe des Codes**: Vor der ersten Ausführung muss der Benutzer zustimmen: in der Vorschau einer
+  Installation per Link oder nach einer ZIP-Installation im Plugin-Dialog (`plugins:approval:approve`). Ohne Freigabe wird das Modul gar nicht geladen
   (`loadAll` überspringt es), unabhängig von den Berechtigungen. Grund: Plugin-Logik läuft mit
-  Node-Rechten im Main-Process (siehe 14).
+  Node-Rechten im Main-Process (siehe 15).
 - **US-8.1** Beim ersten Verwenden einer Fähigkeit erscheint zusätzlich ein Berechtigungs-Prompt
   (Was? Wofür?); bei Zustimmung wird dauerhaft erteilt, sonst wird der Aufruf abgelehnt.
   Parallele Anfragen für dieselbe Berechtigung teilen sich einen Dialog. Pro Plugin lässt sich
@@ -167,9 +169,11 @@ Drei strikt getrennte Begriffe:
   umgesetzt** (offener Punkt; aktuell existiert nur das allgemeine Plugin-Log über `api.log`).
 - **Unbekannte Berechtigungswerte** (z. B. manipulierte `permissions.json` oder ein Fremdwert im
   Manifest) werden abgewiesen bzw. beim Lesen verworfen.
-- **Updates**: Gespeichert wird die bei der Freigabe angeforderte Menge. Ändert ein Update diese
-  Menge (neue Berechtigung), gilt die Freigabe als erloschen; das Plugin bleibt inaktiv, bis der
-  Benutzer erneut zustimmt. **Zusätzliche Rechte werden nie automatisch gewährt.**
+- **Updates**: Gespeichert wird die bei der Freigabe angeforderte Menge. Kommt bei einem Update in der
+  App eine Berechtigung hinzu, zeigt die App sie und installiert erst nach Zustimmung. Bei einem ZIP
+  erlischt die Freigabe stattdessen; das Plugin bleibt inaktiv, bis der Benutzer erneut zustimmt.
+  Weniger Berechtigungen brauchen keine Zustimmung. Übersicht in
+  [Abschnitt 11](#geänderte-berechtigungen).
 - **Ablehnung** (`deny`) entzieht zusätzlich alle erteilten Rechte und bleibt über Neustarts
   wirksam (kein Manifest-Default hebt sie auf).
 - **Migration** bestehender Installationen: Existieren bereits erteilte Rechte in
@@ -506,18 +510,24 @@ api.log.info(`fontSize=${user.terminalFontSize}, autoLock=${vault.autoLockMinute
 ## 10. Gruppe 7 — Lebenszyklus & Administration (US-7) 🟢
 
 - **US-7.1** 🟢 Aktivieren/Deaktivieren per UI (ohne Entfernen).
-- **US-7.2** 🟢 Version + Zustand in der Liste; 🟢 Update = ZIP ersetzen.
+- **US-7.2** 🟢 Version, Zustand und Quelle in der Liste; 🟢 Updates aus GitHub-Releases per Klick
+  (siehe [Abschnitt 11](#11-plugin-veröffentlichen)) oder per ZIP. Daten, Aktiv-Zustand und Optionen
+  bleiben erhalten.
 - **US-7.3** 🟢 `dispose()`-Hook zum Aufräumen.
 - **US-7.4** 🟢 Fehlerhaftes Plugin isoliert melden (Crash-Isolation).
 
 ### Lebenszyklus
 
 ```
-install (ZIP, Staging + Validierung)
+install per Link (Download + Prüfung, KEIN Code-Run)
+        → Vorschau → „Installieren und aktivieren“ → load → register(api) → [aktiv]
+install per ZIP (Staging + Validierung)
         → gelistet (nicht freigegeben, KEIN Code-Run)
         → approve()  → load → register(api) → [aktiv] → dispose() → uninstall
                                     └── enabled=false → wird nicht geladen
         → deny()     → bleibt inaktiv, Rechte werden entzogen
+update  → dispose() der alten Version → Austausch → load → register(api)
+                                    └── wirft synchron → alte Version kommt zurück
 ```
 
 ### `dispose()` (US-7.3) 🟢
@@ -528,10 +538,14 @@ module.exports = {
     /* ... */
   },
   dispose(api) {
-    // Aufräumen: Listener entfernen, Timer stoppen, Ressourcen freigeben.
+    // Aufräumen: Listener entfernen, Timer stoppen, Ports und Ressourcen freigeben.
   },
 };
 ```
+
+`dispose` läuft beim Deaktivieren, Entfernen und vor jedem Update. Auch wenn sich ein **anderes** Plugin
+ändert (z. B. Freigabe oder Umschalten), kann die App alle Plugins beenden und neu registrieren.
+`register` und `dispose` müssen deshalb mehrfach im selben Prozess laufen können.
 
 ### Crash-Isolation (US-7.4) 🟢
 
@@ -540,7 +554,177 @@ Fehler werden dem Plugin-Log zugeordnet und lassen die App weiterlaufen.
 
 ---
 
-## 11. Gruppe 9 — Observability & Fehlerbehandlung (US-9) 🟢
+## 11. Plugin veröffentlichen
+
+Nutzer installieren ein Plugin mit dem Link zu seinem GitHub-Repo und bekommen neue Versionen als
+Hinweis in der App. Dafür genügt ein GitHub-Release mit dem Plugin-ZIP.
+
+### Regeln
+
+| Was          | Regel                                                                                                                                        |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository` | GitHub-Repo im Manifest: `https://github.com/owner/repo`, `git+https://…`, `github:owner/repo` oder `{ "url": … }`.                          |
+| Release-Tag  | `vX.Y.Z` und **exakt** gleich `version` im Manifest (`v1.2.0` zu `1.2.0`).                                                                   |
+| Asset        | `<id>-<version>.zip`, so wie `ssh-central-plugin pack` es erzeugt. Ein einzelnes anders benanntes ZIP geht auch, mehrere uneindeutige nicht. |
+| Release-Art  | Als „Latest“ markiertes, stabiles Release. Entwürfe, Pre-Releases und Tags wie `v1.2.0-beta.1` werden nicht installiert.                     |
+| Größe        | Höchstens 50 MiB, entpackt 200 MiB und 5000 Dateien.                                                                                         |
+| Plugin-ID    | `name` bleibt über alle Versionen gleich, sonst lehnt die App das Update ab.                                                                 |
+| Prüfsumme    | Liefert GitHub beim Hochladen selbst. Fehlt sie (ältere Assets), das ZIP neu hochladen.                                                      |
+
+`repository` bestimmt die Update-Quelle für Nutzer, die per ZIP installiert haben. Wer per Link
+installiert, bekommt Updates aus genau diesem Repo; eine spätere Änderung des Feldes ändert daran
+nichts. Nach einem Umzug auf ein anderes Repo müssen Nutzer das Plugin einmal über den neuen Link
+installieren.
+
+```jsonc
+// package.json (Ausschnitt)
+{
+  "name": "my-plugin",
+  "version": "1.2.0",
+  "main": "dist/index.cjs",
+  "repository": { "type": "git", "url": "https://github.com/owner/my-plugin" },
+  "scripts": { "build": "ssh-central-plugin build-pack" },
+  "devDependencies": { "@ssh-central/plugin-sdk": "^2.0.0" },
+}
+```
+
+### Automatisch veröffentlichen (GitHub Actions)
+
+Diese Datei als `.github/workflows/release.yml` in das Plugin-Repo legen. Voraussetzung sind das
+`build`-Skript von oben und eine eingecheckte `package-lock.json`.
+
+```yaml
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Tag und Plugin-Version vergleichen
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zu version $version in package.json."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: '*.zip'
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+
+      - name: Release mit ZIP anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" ./*.zip --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+```
+
+Schreibrechte hat nur der zweite Job. Er führt keinen Code aus dem Repo oder aus npm-Paketen aus.
+
+Eine neue Version erscheint damit so:
+
+```bash
+npm version 1.2.0            # setzt version, legt Commit und Tag v1.2.0 an
+git push --follow-tags       # startet den Workflow
+```
+
+### Baustein für die README deines Plugins
+
+```md
+## Installation
+
+1. In [SSH Central](https://github.com/alexanderkochdev/ssh-central) im Menü **Plugins** öffnen.
+2. Diesen Link in das Feld **GitHub-Link** einfügen: `https://github.com/owner/my-plugin`
+3. Vorschau prüfen und **Installieren und aktivieren** wählen.
+
+Neue Versionen meldet SSH Central beim Start.
+```
+
+### Updates laufen ohne Neustart
+
+SSH Central beendet die alte Version, tauscht den Ordner aus und lädt die neue im selben Prozess.
+Daraus folgt für dein Plugin:
+
+- **`dispose` muss alles freigeben:** Server und Ports, Timer, Datei-Watcher, Kindprozesse, offene
+  Verbindungen. Was übrig bleibt, läuft neben der neuen Version weiter. Die App wartet **nicht** auf ein
+  Promise aus `dispose`. Beende Server deshalb sofort (bei `http.Server` `close()` und
+  `closeAllConnections()`) und versuche es in der neuen Version kurz erneut, falls der Port noch belegt
+  ist (`EADDRINUSE`).
+- **CommonJS als Bundle:** Vor dem Laden entfernt die App alle Module aus dem Plugin-Ordner aus dem
+  `require`-Cache. Per `import()` geladene ES-Module und native Addons (`.node`) lassen sich so nicht
+  ersetzen, dort liefe bis zum Neustart der alte Code. `ssh-central-plugin build` erzeugt ein passendes
+  Bundle.
+- **Startfehler synchron werfen:** Wirft das Modul oder `register` synchron, stellt die App die
+  vorherige Version wieder her. Bei einer Neuinstallation entfernt sie das Plugin. Fehler in Promises
+  bemerkt sie nicht.
+- **Daten überleben das Update:** `api.storage` (samt `api.storage.dir()`) und `api.secrets` bleiben
+  erhalten. Ändert sich dein Datenformat, brauchst du eine Migration. Speichere dazu eine
+  Schema-Version mit. Alle anderen Dateien im Plugin-Ordner werden ersetzt.
+
+```js
+async function migrate(api) {
+  const schema = Number((await api.storage.get('schema')) ?? '1');
+  if (schema < 2) {
+    // Daten aus Version 1 umwandeln ...
+    await api.storage.set('schema', '2');
+  }
+}
+```
+
+### Geänderte Berechtigungen
+
+| Änderung in `sshCentral.permissions` | Update in der App                                   | Neue Version per ZIP                                   |
+| ------------------------------------ | --------------------------------------------------- | ------------------------------------------------------ |
+| unverändert                          | ein Klick                                           | läuft weiter                                           |
+| Berechtigung kommt hinzu             | App zeigt sie und fragt vor der Installation        | Freigabe erlischt, Nutzer muss erneut freigeben        |
+| Berechtigung entfällt                | ein Klick, eine erteilte Berechtigung wird entzogen | läuft weiter, eine erteilte Berechtigung wird entzogen |
+
+Die Zustimmung zum Update erteilt die neue Berechtigung noch nicht: Beim ersten Zugriff fragt die App
+wie gewohnt, außer der Nutzer hat „Berechtigungen automatisch erlauben“ aktiviert. Frage nur an, was du
+brauchst, und erkläre neue Berechtigungen in den Release-Notes.
+
+### Private Plugins
+
+Private Repos funktionieren genauso. Jeder Nutzer braucht dann einen eigenen GitHub-Token mit
+`Contents: Read-only`, siehe [plugins.md](plugins.md#plugins-aus-privaten-repos). Ein solcher Token kann
+auch den Quellcode lesen. Für die Weitergabe an Dritte ohne Einblick in den Quellcode ist das kein Weg;
+dafür bleibt nur, das ZIP direkt weiterzugeben. Auch darin ist der gebündelte Code lesbar.
+
+---
+
+## 12. Gruppe 9 — Observability & Fehlerbehandlung (US-9) 🟢
 
 - **US-9.1** 🟢 `api.log.*` (präfixt mit `[plugin:<name>]`).
 - **US-9.2** 🟢 Plugin-Logs getrennt von App-Logs, filterbar nach Plugin-ID (Plugin-Log-Ansicht im Verwaltungsdialog).
@@ -557,9 +741,9 @@ api.log: {
 
 ---
 
-## 12. Vollständige PluginApi (Zusammenfassung, 🟢)
+## 13. Vollständige PluginApi (Zusammenfassung, 🟢)
 
-Die komplette API ist implementiert (Details in Abschnitt 4–11). Überblick:
+Die komplette API ist implementiert (Details in Abschnitt 4–12). Überblick:
 
 ```ts
 interface PluginApi {
@@ -643,7 +827,7 @@ interface PluginApi {
 
 ---
 
-## 13. Umsetzung (P0–P3, alle umgesetzt)
+## 14. Umsetzung (P0–P3, alle umgesetzt)
 
 | Phase  | Gruppen    | Inhalt                                   | Status                                                                 |
 | ------ | ---------- | ---------------------------------------- | ---------------------------------------------------------------------- |
@@ -657,7 +841,7 @@ Plugin-Log-Ansicht (US-9.2).
 
 ---
 
-## 14. Sicherheit (Komplettbetrachtung)
+## 15. Sicherheit (Komplettbetrachtung)
 
 **Wichtig — was hier NICHT versprochen wird:** Plugin-Logik ist **nicht** isoliert. Sie läuft
 als nativer Erweiterungscode im Electron-Main-Process mit den Rechten der Anwendung. Wer ein
@@ -670,9 +854,10 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
     laufenden synchronen Code nicht abbrechen. Dafür wäre echte Prozess-Isolation nötig
     (offene Folgearbeit, z. B. `utilityProcess` mit RPC-Bridge).
   - try/catch ist Fehlerbehandlung, keine Sicherheitsgrenze.
-- **Freigabe vor Ausführung:** Plugin-Code wird erst nach der Zustimmung im Plugin-Dialog
-  geladen (`consent.json`). Neue oder zusätzlich berechtigte Versionen bleiben inaktiv, bis
-  erneut zugestimmt wurde.
+- **Freigabe vor Ausführung:** Plugin-Code wird erst nach der Zustimmung geladen (`consent.json`).
+  Zusätzlich berechtigte Versionen laufen erst nach erneuter Zustimmung.
+- **Pakete von GitHub:** Prüfung gegen die SHA-256-Prüfsumme von GitHub, feste Update-Quelle je Plugin.
+  Das schützt nicht vor einem gekaperten GitHub-Konto des Autors.
 - **UI:** Sandboxed iframe (eigener Prozess + Origin + CSP). Kein direkter Zugriff auf
   App-Zustand oder Secrets.
 - **Secrets:** Nur Main, per Electron `safeStorage` verschlüsselt pro Plugin, nie in Logs/IPC.
@@ -685,11 +870,11 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
   auf das Plugin-Verzeichnis begrenzt (kein Traversal, keine absoluten/UNC-Pfade, keine
   reservierten Verwaltungsziele). Installation über Staging + atomaren Austausch mit Rollback.
 - **Dialoge:** Rate-limited gegen Spam.
-- **Installation:** ZIP-Extraktion mit Zip-Slip-Schutz.
+- **Installation:** ZIP-Extraktion mit Zip-Slip-Schutz und Grenzen (200 MiB, 5000 Dateien).
 
 ---
 
-## 15. Best Practices & Fehlerbehebung
+## 16. Best Practices & Fehlerbehebung
 
 - Registrierung ist pro `register`-Aufruf idempotent (wird bei jedem Load neu gesammelt).
 - `resolveConnectionConfig`-Handler MUSS ein Promise zurückgeben; Tab-Provider MUSS async sein.
@@ -697,20 +882,22 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
 - Beim Überschreiben der Config (`next()` nicht aufrufen) bist du für alle Felder verantwortlich.
 - UI-Plugins: Alles Interaktive über `window.sshCentral`/IPC, nie DOM der Host-App anfassen.
 
-| Symptom                             | Lösung                                                                                                                                                 |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Plugin erscheint nicht              | `register` fehlt / `main`-Pfad falsch / `enabled:false`                                                                                                |
-| Plugin listet, läuft aber nicht     | Noch **nicht freigegeben** (Plugin-Dialog → „Freigeben“) oder Manifest ungültig (ID-Format, `main` außerhalb des Ordners)                              |
-| Nach einem Update plötzlich inaktiv | Update fordert zusätzliche Berechtigungen an → erneut freigeben                                                                                        |
-| UI-Tab zeigt "Bad request"          | Provider lieferte eine relative URL; diese wird seit dem Fix automatisch gegen `plugin://` aufgelöst. Stelle sicher, dass die Seite unter `ui/` liegt. |
-| UI-Tab zeigt keinen Inhalt          | `ui.entry`-Pfad fehlt oder `tabs.register` nicht aufgerufen                                                                                            |
-| IPC wird nicht empfangen            | Kanal nicht mit `api.ipc.handle/on` registriert                                                                                                        |
-| Secret erscheint im Log             | Nicht via `api.log` ausgeben                                                                                                                           |
-| Host-Fähigkeit abgelehnt            | Permission nicht erteilt (US-8)                                                                                                                        |
+| Symptom                                 | Lösung                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Plugin erscheint nicht                  | `register` fehlt / `main`-Pfad falsch / `enabled:false`                                                                                                |
+| Plugin listet, läuft aber nicht         | Noch **nicht freigegeben** (Plugin-Dialog → „Freigeben“) oder Manifest ungültig (ID-Format, `main` außerhalb des Ordners)                              |
+| Nach einem ZIP-Update plötzlich inaktiv | Das Update fordert zusätzliche Berechtigungen an → erneut freigeben                                                                                    |
+| Nach einem Update läuft alter Code      | `dispose` gibt nicht alles frei oder Code wird per `import()`/als natives Addon geladen (Abschnitt 11)                                                 |
+| Update wird nicht angeboten             | Release ist Entwurf oder Pre-Release, der Tag ist nicht höher als die installierte Version oder die Quelle fehlt                                       |
+| UI-Tab zeigt "Bad request"              | Provider lieferte eine relative URL; diese wird seit dem Fix automatisch gegen `plugin://` aufgelöst. Stelle sicher, dass die Seite unter `ui/` liegt. |
+| UI-Tab zeigt keinen Inhalt              | `ui.entry`-Pfad fehlt oder `tabs.register` nicht aufgerufen                                                                                            |
+| IPC wird nicht empfangen                | Kanal nicht mit `api.ipc.handle/on` registriert                                                                                                        |
+| Secret erscheint im Log                 | Nicht via `api.log` ausgeben                                                                                                                           |
+| Host-Fähigkeit abgelehnt                | Permission nicht erteilt (US-8)                                                                                                                        |
 
 ---
 
-## 16. Quellcode-Referenz (Monorepo)
+## 17. Quellcode-Referenz (Monorepo)
 
 | Datei                                                     | Inhalt                                                                                         |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -720,6 +907,10 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
 | `apps/desktop/src/main/plugin/shell-session.ts`           | Persistente Shell-Sessions (Marker-basiertes `run`, Output-Limit, Ctrl+C bei Timeout)          |
 | `apps/desktop/src/main/plugin/plugin-protocol.ts`         | `plugin://`-Protocol (serviert Plugin-UI, injiziert Bridge)                                    |
 | `apps/desktop/src/main/plugin/unzip.ts`                   | Sichere ZIP-Extraktion                                                                         |
+| `apps/desktop/src/main/plugin/remote-installer.ts`        | Installation und Update aus GitHub-Releases (prepare/commit/cancel mit Tickets)                |
+| `apps/desktop/src/main/plugin/github-releases.ts`         | Release lesen, Asset wählen, Prüfsumme prüfen                                                  |
+| `apps/desktop/src/main/plugin/plugin-repo.ts`             | Links und `repository` auswerten                                                               |
+| `apps/desktop/src/main/plugin/plugin-swap.ts`             | Austausch des Plugin-Ordners mit Sicherung                                                     |
 | `apps/desktop/src/main/ipc/plugins.ipc.ts`                | IPC-Handler + Dialog-Broker                                                                    |
 | `apps/renderer/src/features/plugins/PluginPanel.tsx`      | UI-Tab (iframe + Bridge)                                                                       |
 | `apps/renderer/src/features/plugins/PluginDialogHost.tsx` | Plugin-Dialoge anzeigen                                                                        |
@@ -727,4 +918,4 @@ ggf. entschlüsselter Vault). Nur Plugins aus vertrauenswürdigen Quellen instal
 | `apps/desktop/tests/plugin-security.test.ts`              | Pfad-Härtung, Freigabe-/Berechtigungs-Modell, Secret-Storage                                   |
 | `apps/desktop/tests/plugin-shell.test.ts`                 | Shell-Session-Helfer (Marker-Parsing, Truncation, Timeout, Session-Ende)                       |
 | `examples/sample-plugin/`                                 | Lauffähiges Beispiel-Plugin (UI + IPC + Dialoge + Secrets)                                     |
-| `docs/plugins.md`                                         | Kurzfassung                                                                                    |
+| `docs/plugins.md`                                         | Nutzer-Anleitung                                                                               |
