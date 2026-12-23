@@ -548,6 +548,20 @@ module.exports = {
 ändert (z. B. Freigabe oder Umschalten), kann die App alle Plugins beenden und neu registrieren.
 `register` und `dispose` müssen deshalb mehrfach im selben Prozess laufen können.
 
+**Speichern in `dispose`** (`api.storage`, `api.secrets`): Die App wartet nicht auf ein Promise aus
+`dispose`. Was noch gespeichert wird, hängt davon ab, warum das Plugin endet:
+
+| Anlass                                   | Aufruf direkt in `dispose`, vor dem ersten `await` | Aufruf nach einem `await`                                                   |
+| ---------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------- |
+| Neuladen, Deaktivieren (gleiche Version) | wird gespeichert                                   | wird gespeichert, solange kein Update und keine Deinstallation begonnen hat |
+| Update                                   | wird vor dem Austausch gespeichert                 | wird abgelehnt (Promise wirft)                                              |
+| Deinstallieren                           | entfällt, die Daten werden gelöscht                | wird abgelehnt                                                              |
+| Neue Version scheitert beim Start        | verfällt, der alte Datenstand kommt zurück         | wird abgelehnt                                                              |
+
+Beim Beenden der App läuft `dispose` nicht. Speichere Wichtiges deshalb sofort bei der Änderung und nutze
+`dispose` höchstens für einen letzten, direkt gestarteten Schreibvorgang. Fange Fehler dieser Aufrufe ab.
+Funktionen mit Berechtigung (`api.ssh`, `api.sftp`, …) sind nach `dispose` immer gesperrt.
+
 ### Crash-Isolation (US-7.4) 🟢
 
 Alle Plugin-Calls (register, Hooks, Events, IPC-Handler) sind intern in try/catch gekapselt.

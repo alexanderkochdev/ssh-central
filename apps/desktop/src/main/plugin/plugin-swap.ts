@@ -96,9 +96,8 @@ export async function beginSwap(
 }
 
 /** Schliesst den Austausch ab. Danach stellt auch ein Absturz die alte Version nicht mehr her. */
-export async function commitSwap(swap: PluginSwap): Promise<void> {
-  if (swap.record.hadPrevious) await commitBackup(swap.pluginsDir, swap.backupDir, swap.record);
-  else await removePath(recordPath(swap.backupDir));
+export function commitSwap({ pluginsDir, backupDir, record }: PluginSwap): Promise<void> {
+  return commitBackup(pluginsDir, backupDir, record);
 }
 
 /**
@@ -137,6 +136,8 @@ interface FoundBackup {
   backupDir: string;
   hasDir: boolean;
   record: SwapRecord | null;
+  /** Begleitdatei vorhanden, aber nicht auswertbar: der Stand ist unbekannt. */
+  isUnreadable: boolean;
   name: string;
   changedAt: number;
 }
@@ -144,10 +145,14 @@ interface FoundBackup {
 /**
  * Setzt unfertige Installationen zurueck. Rechte zuerst: bricht auch das ab, laeuft es beim
  * naechsten Mal von vorn. Ein unlesbarer Eintrag haelt die uebrigen nicht auf.
+ *
+ * `committed` nennt Sicherungen, deren neue Version in diesem Prozess bereits laeuft. Sie gelten
+ * als abgeschlossen, auch wenn das auf der Platte nicht vermerkt werden konnte.
  */
 export async function recoverSwaps(
   pluginsDir: string,
   restoreRights: (name: string, rights: PluginRights) => Promise<void>,
+  committed: ReadonlySet<string>,
 ): Promise<RecoveryResult> {
   const result: RecoveryResult = { restored: [], blocked: new Set() };
   const settled = new Set<string>();
@@ -156,7 +161,11 @@ export async function recoverSwaps(
     const { backupDir, hasDir, record, name } = backup;
     try {
       const target = resolvePluginDir(pluginsDir, name);
-      if (settled.has(name) || (await isFinished(backup, target))) {
+      if (backup.isUnreadable && (await entryExists(target))) {
+        log.warn(`[plugins] Begleitdatei unlesbar, Sicherung bleibt liegen: ${backupDir}`);
+        continue;
+      }
+      if (settled.has(name) || committed.has(backupDir) || (await isFinished(backup, target))) {
         if (!result.blocked.has(name)) await commitBackup(pluginsDir, backupDir, record);
         continue;
       }
@@ -197,10 +206,10 @@ async function findBackups(pluginsDir: string): Promise<FoundBackup[]> {
     const backupDir = join(pluginsDir, base);
     try {
       const hasDir = names.includes(base);
-      const record = await readRecord(backupDir);
+      const { record, isUnreadable } = await readRecord(backupDir);
       const changedAt = record?.createdAt ?? (hasDir ? (await fs.lstat(backupDir)).ctimeMs : 0);
       const name = record?.name ?? (await readValidatedManifest(backupDir))?.name;
-      if (name) found.push({ backupDir, hasDir, record, name, changedAt });
+      if (name) found.push({ backupDir, hasDir, record, isUnreadable, name, changedAt });
       // Ohne ID ist kein Ziel bestimmbar; im Zweifel bleibt die Sicherung liegen.
       else log.warn(`[plugins] Sicherung ohne Manifest bleibt liegen: ${base}`);
     } catch (err) {
@@ -210,15 +219,23 @@ async function findBackups(pluginsDir: string): Promise<FoundBackup[]> {
   return found.sort((a, b) => b.changedAt - a.changedAt);
 }
 
-/** Entwertet eine Sicherung, bevor sie geloescht wird: das Loeschen selbst darf scheitern. */
+/**
+ * Entwertet eine Sicherung, bevor sie geloescht wird: das Loeschen selbst darf scheitern, ohne dass
+ * die Wiederherstellung den Austausch spaeter fuer unfertig haelt.
+ */
 async function commitBackup(pluginsDir: string, backupDir: string, record: SwapRecord | null): Promise<void> {
-  if (await entryExists(backupDir)) {
+  const hasDir = await entryExists(backupDir);
+  if (record && !record.committed && (hasDir || !record.hadPrevious)) {
+    await writeRecord({ backupDir, record: { ...record, committed: true } }).catch((err) =>
+      log.error('[plugins] Abschluss der Installation nicht vermerkbar:', err),
+    );
+  }
+  if (hasDir) {
     const discarded = join(pluginsDir, `.staged-${randomUUID()}`);
     try {
       await renameWithRetry(backupDir, discarded);
     } catch (err) {
-      log.warn('[plugins] Sicherung gesperrt, wird beim naechsten Start entfernt:', err);
-      if (record) await writeRecord({ backupDir, record: { ...record, committed: true } });
+      log.warn('[plugins] Sicherung gesperrt, wird spaeter entfernt:', err);
       return;
     }
     await removeQuietly(discarded);
@@ -234,18 +251,18 @@ async function writeRecord({ backupDir, record }: Pick<PluginSwap, 'backupDir' |
   await writeFileAtomic(recordPath(backupDir), JSON.stringify(record), 0o600);
 }
 
-async function readRecord(backupDir: string): Promise<SwapRecord | null> {
+async function readRecord(backupDir: string): Promise<Pick<FoundBackup, 'record' | 'isUnreadable'>> {
   let raw: Partial<SwapRecord> | null;
   try {
     raw = JSON.parse(await fs.readFile(recordPath(backupDir), 'utf8'));
-  } catch {
-    return null;
+  } catch (err) {
+    return { record: null, isUnreadable: (err as NodeJS.ErrnoException).code !== 'ENOENT' };
   }
-  if (!isValidPluginId(raw?.name)) return null;
+  if (!isValidPluginId(raw?.name)) return { record: null, isUnreadable: true };
   const { consent, permissions, options, repo, secrets } = raw.rights ?? {};
   const known = (list: unknown): PluginPermission[] | null =>
     Array.isArray(list) ? list.filter(isPluginPermission) : null;
-  return {
+  const record: SwapRecord = {
     name: raw.name,
     hadPrevious: raw.hadPrevious !== false,
     committed: raw.committed === true,
@@ -258,6 +275,7 @@ async function readRecord(backupDir: string): Promise<SwapRecord | null> {
       secrets: typeof secrets === 'string' ? secrets : null,
     },
   };
+  return { record, isUnreadable: false };
 }
 
 function recordWithoutRights(name: string, hadPrevious: boolean): SwapRecord {

@@ -331,7 +331,8 @@ app.whenReady().then(async () => {
   };
   plugins = new PluginManager(join(userData, 'plugins'), pluginServices);
   await plugins.recoverInterruptedInstalls();
-  await plugins.loadAll();
+  // Plugins sind optional: ein unlesbarer Plugin-Ordner darf den Start nicht verhindern.
+  await plugins.loadAll().catch((err) => log.error('[main] Plugins konnten nicht geladen werden:', err));
 
   registerIpc(
     services,
