@@ -366,10 +366,17 @@ describe('Speichern in dispose (N4)', () => {
     },
   };`;
   const saved = globalThis as { __saved?: string; __hold?: Promise<void> };
+  let release = (): void => {};
+  /** Haelt das naechste Speichern an, bis `outcome` es freigibt: sicher NACH dem Vorgang. */
+  const hold = (): void => {
+    saved.__hold = new Promise((resolve) => (release = resolve));
+  };
   const outcome = async (): Promise<string> => {
+    release();
     await vi.waitFor(() => expect(saved.__saved).toBeDefined());
     const value = saved.__saved!;
     delete saved.__saved;
+    delete saved.__hold;
     return value;
   };
 
@@ -383,26 +390,26 @@ describe('Speichern in dispose (N4)', () => {
   it('erreicht nach Update, Deinstallation oder Tausch der Dateien keine Daten mehr', async () => {
     const manager = await start({ code });
     await manager.storageSet('demo', 'k', 'alt');
+    hold();
     await manager.installPackage(zip({}));
     expect(await outcome()).toBe('abgelehnt');
     expect(await manager.storageGet('demo', 'k')).toBe('alt');
 
     await manager.installPackage(zip({ version: '3.0.0', code }));
+    hold();
     const reloading = manager.loadAll();
     await manager.installPackage(zip({ version: '4.0.0' }));
     await reloading;
     expect(await outcome()).toBe('abgelehnt');
 
     await manager.installPackage(zip({ version: '5.0.0', code }));
+    hold();
     await seedPlugin(dir, { version: '6.0.0' });
-    let release = (): void => {};
-    saved.__hold = new Promise((resolve) => (release = resolve));
     await manager.loadAll();
-    release();
     expect(await outcome()).toBe('abgelehnt');
-    delete saved.__hold;
 
     await manager.installPackage(zip({ version: '7.0.0', code }));
+    hold();
     await manager.uninstall('demo');
     expect(await outcome()).toBe('abgelehnt');
     expect(existsSync(join(dir, 'demo'))).toBe(false);
