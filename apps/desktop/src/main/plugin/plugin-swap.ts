@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import log from 'electron-log';
+import { resolvePluginDir } from './plugin-id.js';
+import { readValidatedManifest } from './plugin-manifest.js';
 
 /** Austausch eines Plugin-Ordners mit Sicherung. Alle Ordner liegen auf demselben Volume. */
 
@@ -67,4 +69,43 @@ export async function discardBackup(backupDir: string): Promise<void> {
   await removeDir(backupDir).catch((err) =>
     log.warn(`[plugins] Alte Plugin-Version konnte nicht entfernt werden (${backupDir}):`, err),
   );
+}
+
+/**
+ * Raeumt Reste eines abgebrochenen Vorgangs auf. Nach einem Absturz zwischen den beiden
+ * Umbenennungen ist die Sicherung die EINZIGE Kopie: fehlt das Ziel, wird sie zurueckgeholt.
+ */
+export async function recoverPluginDirs(pluginsDir: string): Promise<void> {
+  const names = await fs.readdir(pluginsDir).catch((): string[] => []);
+  for (const name of names.filter((entry) => /^\.(install|staged)-/.test(entry))) {
+    await removeDir(join(pluginsDir, name)).catch((err) => log.warn('[plugins] Rest nicht entfernbar:', err));
+  }
+  const backups = await Promise.all(
+    names
+      .filter((entry) => entry.startsWith('.backup-'))
+      .map(async (entry) => {
+        const path = join(pluginsDir, entry);
+        // Umbenennen setzt ctime: bei mehreren Sicherungen zaehlt die juengste.
+        return { path, changedAt: (await fs.lstat(path)).ctimeMs };
+      }),
+  );
+  for (const { path } of backups.sort((a, b) => b.changedAt - a.changedAt)) {
+    await recoverBackup(pluginsDir, path).catch((err) => log.error('[plugins] Sicherung nicht verwertbar:', err));
+  }
+}
+
+async function recoverBackup(pluginsDir: string, backupDir: string): Promise<void> {
+  const manifest = await readValidatedManifest(backupDir);
+  if (!manifest) {
+    // Ohne ID ist kein Ziel bestimmbar; im Zweifel bleibt die Sicherung liegen.
+    log.warn(`[plugins] Sicherung ohne Manifest bleibt liegen: ${backupDir}`);
+    return;
+  }
+  const target = resolvePluginDir(pluginsDir, manifest.name);
+  if (await entryExists(target)) {
+    await discardBackup(backupDir);
+    return;
+  }
+  await fs.rename(backupDir, target);
+  log.info(`[plugins] "${manifest.name}" nach abgebrochener Installation wiederhergestellt.`);
 }

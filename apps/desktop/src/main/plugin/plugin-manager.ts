@@ -24,6 +24,7 @@ import {
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import type { HostConnectionConfig } from '@ssh-central/ssh-core';
+import { electronSafeStorage, isInsecureStorageBackend } from '../services/safe-storage.js';
 import { extractZip } from './unzip.js';
 import { assertPluginId, isValidPluginId, resolvePluginDir, resolvePluginEntry } from './plugin-id.js';
 import { primeShellSession, runShellCommand, type ShellSessionChannel } from './shell-session.js';
@@ -33,7 +34,15 @@ import {
   writeManifestEnabled,
   type ValidatedManifest,
 } from './plugin-manifest.js';
-import { carryOverData, discardBackup, entryExists, removeDir, swapBack, swapIn } from './plugin-swap.js';
+import {
+  carryOverData,
+  discardBackup,
+  entryExists,
+  recoverPluginDirs,
+  removeDir,
+  swapBack,
+  swapIn,
+} from './plugin-swap.js';
 import { PluginSourceStore } from './plugin-sources.js';
 import { purgeRequireCache } from './require-cache.js';
 import { SerialQueue } from './serial-queue.js';
@@ -118,6 +127,34 @@ export class PluginLoadError extends Error {
     super(`Plugin "${name}" konnte nicht geladen werden; die Installation wurde rueckgaengig gemacht.`, { cause });
     this.name = 'PluginLoadError';
   }
+}
+
+/** Installierter Stand, gegen den eine vorbereitete Installation geprueft wurde. */
+export interface InstalledPlugin {
+  version: string;
+  repo: string | null;
+}
+
+export interface PluginInstallOptions {
+  /**
+   * Umgang mit der Code-Freigabe: `keep` (Standard) behaelt sie, solange keine Rechte hinzukommen;
+   * `extend` nimmt neue Rechte in eine bestehende Freigabe auf; `grant` gibt den Code frei.
+   */
+  approval?: 'keep' | 'extend' | 'grant';
+  /** Aktiviert das Plugin auch dann, wenn es vorher deaktiviert war. */
+  enable?: boolean;
+  /** Quelle, die mit dieser Installation gepinnt wird. */
+  repo?: string;
+  /** Letzte Pruefung unmittelbar vor dem Austausch; ein Fehler bricht ohne Aenderung ab. */
+  verify?: (manifest: ValidatedManifest, installed: InstalledPlugin | null) => void;
+}
+
+interface StagedInstall {
+  manifest: ValidatedManifest;
+  previous: ValidatedManifest | null;
+  target: string;
+  stagedDir: string;
+  options: PluginInstallOptions;
 }
 
 /** Verwaltet Plugins: Laden, Hooks, Events, Tabs, IPC-Bridge, Dialoge, Secrets, Persistenz, Berechtigungen, Host-Faehigkeiten. */
@@ -223,31 +260,66 @@ export class PluginManager {
    * Damit kann eine ungueltige oder fehlschlagende Installation weder das Ziel verlassen
    * noch eine vorhandene Installation beschaedigen.
    */
-  async installFromZip(zipPath: string): Promise<void> {
+  installFromZip(zipPath: string): Promise<void> {
+    return this.installPackage(zipPath);
+  }
+
+  /** Gemeinsamer Installationsweg fuer manuelle ZIPs und geladene Pakete (Pfad oder Inhalt). */
+  async installPackage(source: string | Buffer, options: PluginInstallOptions = {}): Promise<void> {
+    await this.withUnpacked(source, async (unpackedDir, manifest) => {
+      const stagedDir = join(this.pluginsDir, `.staged-${randomUUID()}`);
+      try {
+        await fs.cp(unpackedDir, stagedDir, { recursive: true });
+        await this.exclusive(() => this.installStaged(manifest, stagedDir, options));
+      } finally {
+        await removeDir(stagedDir).catch(() => {});
+      }
+    });
+  }
+
+  /** Prueft ein Paket und liefert sein Manifest, ohne Plugin-Code auszufuehren. */
+  inspectPackage(source: Buffer): Promise<ValidatedManifest> {
+    return this.withUnpacked(source, async (_dir, manifest) => manifest);
+  }
+
+  /** Raeumt Reste abgebrochener Installationen auf. Nur beim App-Start, vor `loadAll()`. */
+  recoverInterruptedInstalls(): Promise<void> {
+    return this.exclusive(() => recoverPluginDirs(this.pluginsDir));
+  }
+
+  private async withUnpacked<T>(
+    source: string | Buffer,
+    task: (unpackedDir: string, manifest: ValidatedManifest) => Promise<T>,
+  ): Promise<T> {
     await fs.mkdir(this.pluginsDir, { recursive: true });
     const workDir = join(this.pluginsDir, `.install-${randomUUID()}`);
-    const stagedDir = join(this.pluginsDir, `.staged-${randomUUID()}`);
     try {
-      await extractZip(zipPath, workDir);
+      await extractZip(source, workDir);
       const unpackedDir = await findPluginDir(workDir);
       const manifest = await readValidatedManifest(unpackedDir);
       if (!manifest) {
         throw new Error('Kein gueltiges Plugin-Manifest (package.json) im Archiv gefunden.');
       }
-      await fs.cp(unpackedDir, stagedDir, { recursive: true });
-      await this.exclusive(() => this.installStaged(manifest, stagedDir));
+      return await task(unpackedDir, manifest);
     } finally {
       await removeDir(workDir).catch(() => {});
-      await removeDir(stagedDir).catch(() => {});
     }
   }
 
-  private async installStaged(manifest: ValidatedManifest, stagedDir: string): Promise<void> {
+  private async installStaged(
+    manifest: ValidatedManifest,
+    stagedDir: string,
+    options: PluginInstallOptions,
+  ): Promise<void> {
     const { name } = manifest;
     // Zielpfad entsteht AUSSCHLIESSLICH aus der validierten ID (kein Rohtext aus dem ZIP).
     const target = resolvePluginDir(this.pluginsDir, name);
     const previous = await readValidatedManifest(target).catch(() => null);
-    const enabled = previous?.enabled ?? manifest.enabled;
+    options.verify?.(
+      manifest,
+      previous && { version: previous.version, repo: this.sources.get(name) ?? previous.repo },
+    );
+    const enabled = options.enable ? true : (previous?.enabled ?? manifest.enabled);
     if (enabled !== manifest.enabled) {
       await writeManifestEnabled(stagedDir, enabled);
     }
@@ -255,13 +327,14 @@ export class PluginManager {
     // `dispose` darf noch speichern: diese Zugriffe stehen vor dem Austausch in der Queue.
     this.unloadPlugin(name);
     try {
-      await this.storageQueue.run(name, () => this.swapAndLoad(name, target, stagedDir));
+      await this.storageQueue.run(name, () => this.swapAndLoad({ manifest, previous, target, stagedDir, options }));
     } finally {
       this.restorePosition(name, position);
     }
   }
 
-  private async swapAndLoad(name: string, target: string, stagedDir: string): Promise<void> {
+  private async swapAndLoad({ manifest, previous, target, stagedDir, options }: StagedInstall): Promise<void> {
+    const { name } = manifest;
     let backupDir: string | null;
     try {
       await carryOverData(target, stagedDir);
@@ -270,18 +343,65 @@ export class PluginManager {
       if (await entryExists(target)) await this.loadDir(target);
       throw err;
     }
-    purgeRequireCache(target, requireShim.cache);
-    const { failure } = await this.loadDir(target);
-    if (failure === undefined) {
-      if (backupDir) await discardBackup(backupDir);
-      return;
+    const restoreRights = this.snapshotRights(name);
+    try {
+      purgeRequireCache(target, requireShim.cache);
+      await this.transferRights(manifest, previous, options.approval ?? 'keep');
+      if (options.repo) await this.sources.set(name, options.repo);
+      const { failure } = await this.loadDir(target);
+      if (failure !== undefined) throw new PluginLoadError(name, failure);
+    } catch (err) {
+      // Bereits eingereihte Storage-Zugriffe der gescheiterten Version verfallen.
+      this.unloadPlugin(name, 'revoked');
+      purgeRequireCache(target, requireShim.cache);
+      await swapBack(this.pluginsDir, target, backupDir);
+      await restoreRights();
+      if (backupDir) await this.loadDir(target);
+      throw err;
     }
-    // Bereits eingereihte Storage-Zugriffe der gescheiterten Version verfallen.
-    this.unloadPlugin(name, 'revoked');
-    purgeRequireCache(target, requireShim.cache);
-    await swapBack(this.pluginsDir, target, backupDir);
-    if (backupDir) await this.loadDir(target);
-    throw new PluginLoadError(name, failure);
+    if (backupDir) await discardBackup(backupDir);
+  }
+
+  /**
+   * Uebertraegt Freigabe und erteilte Rechte auf die neue Version, bevor ihr Code laeuft.
+   * Weniger angefragte Rechte lassen eine Freigabe bestehen, zusaetzliche nur mit Zustimmung.
+   */
+  private async transferRights(
+    manifest: ValidatedManifest,
+    previous: ValidatedManifest | null,
+    approval: NonNullable<PluginInstallOptions['approval']>,
+  ): Promise<void> {
+    const { name, requestedPermissions: requested } = manifest;
+    const wasApproved = previous !== null && (await this.hasConsent(name, previous.requestedPermissions));
+    const isReduced = previous !== null && requested.every((p) => previous.requestedPermissions.includes(p));
+
+    if (approval === 'grant' || (wasApproved && (isReduced || approval === 'extend'))) {
+      await this.writeConsent({ ...this.readConsent(), [name]: { requested: [...requested] } });
+    } else if (previous && !wasApproved && (await this.hasConsent(name, requested))) {
+      // Eine alte Zustimmung passt zufaellig wieder; nicht freigegeben bleibt nicht freigegeben.
+      await this.revokeApproval(name);
+      await this.revokeAllPermissions(name);
+    }
+
+    const dropped = previous?.requestedPermissions.filter((p) => !requested.includes(p)) ?? [];
+    const granted = this.permissionsFor(name);
+    if (granted.some((p) => dropped.includes(p))) {
+      await this.writePermissions({ ...this.readPermissions(), [name]: granted.filter((p) => !dropped.includes(p)) });
+    }
+  }
+
+  /** Merkt sich Freigabe, Rechte und Quelle eines Plugins; der Rueckgabewert stellt sie wieder her. */
+  private snapshotRights(name: string): () => Promise<void> {
+    const consent = this.readConsent()[name];
+    const permissions = this.readPermissions()[name];
+    const repo = this.sources.get(name);
+    return async () => {
+      const { [name]: _consent, ...otherConsents } = this.readConsent();
+      await this.writeConsent(consent ? { ...otherConsents, [name]: consent } : otherConsents);
+      const { [name]: _permissions, ...otherPermissions } = this.readPermissions();
+      await this.writePermissions(permissions ? { ...otherPermissions, [name]: permissions } : otherPermissions);
+      await this.sources.set(name, repo);
+    };
   }
 
   /** Beendet ein einzelnes Plugin und entfernt alle seine Registrierungen. */
@@ -445,7 +565,7 @@ export class PluginManager {
     assertPluginId(name);
     const safe = this.getSafeStorage();
     if (!safe?.isEncryptionAvailable()) throw new Error('System-Keystore nicht verfuegbar.');
-    if (this.isInsecureStorageBackend(safe)) {
+    if (isInsecureStorageBackend(safe)) {
       // Electron faellt auf Linux ohne Keyring auf das Backend "basic_text" zurueck: der
       // "Schluessel" steckt dann im Klartext im Chromium-Code, die Datei ist praktisch
       // ungeschuetzt. Lieber laut scheitern als still unsicher speichern.
@@ -459,7 +579,7 @@ export class PluginManager {
     assertPluginId(name);
     const safe = this.getSafeStorage();
     if (!safe?.isEncryptionAvailable()) return undefined;
-    if (this.isInsecureStorageBackend(safe)) {
+    if (isInsecureStorageBackend(safe)) {
       log.warn('[plugins] Keystore-Backend "basic_text" aktiv - Secrets sind nicht geschuetzt.');
       return undefined;
     }
@@ -1130,36 +1250,7 @@ export class PluginManager {
     if (this.safeStorageOverride !== null) {
       return this.safeStorageOverride ?? undefined;
     }
-    // Ausserhalb von Electron (Vitest/Node) wuerde `require('electron')` das
-    // Electron-Binary nachladen (electron/index.js) - der Keystore ist dort
-    // ohnehin nicht verfuegbar. `process.versions.electron` existiert nur im
-    // Electron-Prozess und verhindert den ungewollten Download.
-    if (!process.versions.electron) {
-      return undefined;
-    }
-    try {
-      const electron = requireShim('electron') as typeof import('electron');
-      return electron.safeStorage;
-    } catch {
-      return undefined;
-    }
-  }
-
-  /**
-   * Linux ohne Keyring: Electron meldet dann das Backend `basic_text`, bei dem der
-   * Schluessel fest im Chromium-Code steht (kein Schutz). Andere Plattformen/Backends
-   * kennen `getSelectedStorageBackend` nicht und gelten als sicher.
-   */
-  private isInsecureStorageBackend(safe: Electron.SafeStorage): boolean {
-    const readBackend = (safe as { getSelectedStorageBackend?: () => string }).getSelectedStorageBackend;
-    if (typeof readBackend !== 'function') {
-      return false;
-    }
-    try {
-      return readBackend.call(safe) === 'basic_text';
-    } catch {
-      return false;
-    }
+    return electronSafeStorage();
   }
 
   private secretPath(name: string): string {

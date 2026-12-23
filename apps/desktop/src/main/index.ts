@@ -323,6 +323,7 @@ app.whenReady().then(async () => {
     emitToUi: (push) => emit(IpcChannels.pluginsIpcEvent, push),
   };
   plugins = new PluginManager(join(userData, 'plugins'), pluginServices);
+  await plugins.recoverInterruptedInstalls();
   await plugins.loadAll();
 
   registerIpc(
