@@ -250,5 +250,7 @@ export interface LoadedPlugin {
   approved: boolean;
   /** Beim Deaktivieren/Entfernen aufzurufende dispose-Funktion. */
   dispose?: () => void;
+  /** `revoked`: beim Laden gescheitert, auch bereits eingereihte Storage-Zugriffe verfallen. */
+  state: 'active' | 'unloaded' | 'revoked';
   session: Map<string, unknown>;
 }

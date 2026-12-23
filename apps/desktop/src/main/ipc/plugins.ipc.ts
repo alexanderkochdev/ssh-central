@@ -63,7 +63,6 @@ export function registerPluginsIpc(plugins: PluginManager, broker: ReturnType<ty
       return plugins.list();
     }
     await plugins.installFromZip(result.filePaths[0]!);
-    await plugins.loadAll();
     return plugins.list();
   });
 
