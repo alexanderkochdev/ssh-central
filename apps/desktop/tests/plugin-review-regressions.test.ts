@@ -352,17 +352,20 @@ it('startet auch, wenn consent.json nicht geschrieben werden kann (N3)', async (
 });
 
 describe('Speichern in dispose (N4)', () => {
-  /** Speichert beim Beenden erst nach einem await; `__saved` meldet den Ausgang. */
+  /**
+   * Speichert beim Beenden erst nach einem await; `__saved` meldet den Ausgang. Mit `__hold` bestimmt
+   * der Test den Zeitpunkt selbst, statt auf die Dauer des Neuladens zu wetten.
+   */
   const code = `module.exports = {
     register(api) { api.ipc.handle('probe', async () => '1.0.0'); },
     async dispose(api) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await (globalThis.__hold ?? new Promise((resolve) => setTimeout(resolve, 20)));
       globalThis.__saved = await Promise.all([
         api.storage.set('k', 'spaet'), api.secrets.list(), api.storage.dir(),
       ]).then(() => 'gespeichert', () => 'abgelehnt');
     },
   };`;
-  const saved = globalThis as { __saved?: string };
+  const saved = globalThis as { __saved?: string; __hold?: Promise<void> };
   const outcome = async (): Promise<string> => {
     await vi.waitFor(() => expect(saved.__saved).toBeDefined());
     const value = saved.__saved!;
@@ -392,8 +395,12 @@ describe('Speichern in dispose (N4)', () => {
 
     await manager.installPackage(zip({ version: '5.0.0', code }));
     await seedPlugin(dir, { version: '6.0.0' });
+    let release = (): void => {};
+    saved.__hold = new Promise((resolve) => (release = resolve));
     await manager.loadAll();
+    release();
     expect(await outcome()).toBe('abgelehnt');
+    delete saved.__hold;
 
     await manager.installPackage(zip({ version: '7.0.0', code }));
     await manager.uninstall('demo');
