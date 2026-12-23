@@ -1,5 +1,6 @@
 import { promises as fs, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFileAtomic } from './fs-retry.js';
 import { assertPluginId, isValidPluginId } from './plugin-id.js';
 import { parseRepoSlug } from './plugin-repo.js';
 
@@ -28,9 +29,7 @@ export class PluginSourceStore {
     if (slug === null) next.delete(pluginId);
     else next.set(pluginId, slug);
     await fs.mkdir(this.pluginsDir, { recursive: true });
-    const tmp = `${this.filePath}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(Object.fromEntries(next)), 'utf8');
-    await fs.rename(tmp, this.filePath);
+    await writeFileAtomic(this.filePath, JSON.stringify(Object.fromEntries(next)));
     this.cache = next;
   }
 

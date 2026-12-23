@@ -2,12 +2,50 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import log from 'electron-log';
-import { resolvePluginDir } from './plugin-id.js';
+import { isPluginPermission, type PluginOptions, type PluginPermission } from '@ssh-central/ipc-contracts';
+import { removePath, renameWithRetry, writeFileAtomic } from './fs-retry.js';
+import { isValidPluginId, resolvePluginDir } from './plugin-id.js';
 import { readValidatedManifest } from './plugin-manifest.js';
+import { parseRepoSlug } from './plugin-repo.js';
 
-/** Austausch eines Plugin-Ordners mit Sicherung. Alle Ordner liegen auf demselben Volume. */
+/**
+ * Austausch eines Plugin-Ordners mit Sicherung. Alle Ordner liegen auf demselben Volume.
+ *
+ * Neben der Sicherung `.backup-<uuid>` liegt `.backup-<uuid>.json` mit den bisherigen Rechten.
+ * Solange die Sicherung so heisst, gilt der Austausch als unfertig: das ist auch der Zustand,
+ * waehrend die neue Version laedt. Erst ihr erfolgreicher Start benennt sie in `.staged-*` um.
+ */
 
 const DATA_DIR = 'data';
+const BACKUP_PATTERN = /^(\.backup-[^.]+)(\.json)?$/;
+
+/** Alles, was ausserhalb des Plugin-Ordners zur Installation gehoert; `null` heisst nicht vorhanden. */
+export interface PluginRights {
+  consent: PluginPermission[] | null;
+  permissions: PluginPermission[] | null;
+  options: PluginOptions | null;
+  repo: string | null;
+  /** Rohinhalt der Secret-Datei (nur Ciphertext). */
+  secrets: string | null;
+}
+
+interface SwapRecord {
+  name: string;
+  /** false: Neuinstallation, ein Abbruch entfernt den Ordner wieder. */
+  hadPrevious: boolean;
+  /** Ersatz fuer das Umbenennen, falls die Sicherung gesperrt ist. */
+  committed: boolean;
+  createdAt: number;
+  rights: PluginRights;
+}
+
+export interface PluginSwap {
+  pluginsDir: string;
+  target: string;
+  /** Pfad der Sicherung; die Begleitdatei traegt zusaetzlich `.json`. */
+  backupDir: string;
+  record: SwapRecord;
+}
 
 /** Prueft den Eintrag selbst; ein Link zaehlt auch dann, wenn sein Ziel fehlt. */
 export async function entryExists(path: string): Promise<boolean> {
@@ -17,95 +55,223 @@ export async function entryExists(path: string): Promise<boolean> {
   );
 }
 
-export async function removeDir(path: string): Promise<void> {
-  await fs.rm(path, { recursive: true, force: true });
-}
-
 /**
  * Uebernimmt den Plugin-Storage in das Staging. Kopie statt Verschieben: bis die neue Version
  * geladen ist, muss die Sicherung vollstaendig bleiben.
  */
 export async function carryOverData(installedDir: string, stagedDir: string): Promise<void> {
   const target = join(stagedDir, DATA_DIR);
-  await removeDir(target);
+  await removePath(target);
   const source = join(installedDir, DATA_DIR);
   if (await entryExists(source)) {
     await fs.cp(source, target, { recursive: true, verbatimSymlinks: true });
   }
 }
 
-/**
- * Legt das Staging an die Zielstelle. Die vorhandene Installation wird nur umbenannt und als
- * Sicherung zurueckgegeben (`null`, wenn es keine gab).
- */
-export async function swapIn(pluginsDir: string, target: string, stagedDir: string): Promise<string | null> {
-  const backupDir = (await entryExists(target)) ? join(pluginsDir, `.backup-${randomUUID()}`) : null;
-  if (backupDir) {
-    await fs.rename(target, backupDir);
-  }
+/** Legt das Staging an die Zielstelle; ein vorhandener Ordner wird zur Sicherung. */
+export async function beginSwap(
+  pluginsDir: string,
+  name: string,
+  stagedDir: string,
+  rights: PluginRights,
+): Promise<PluginSwap> {
+  const target = resolvePluginDir(pluginsDir, name);
+  const hadPrevious = await entryExists(target);
+  const swap: PluginSwap = {
+    pluginsDir,
+    target,
+    backupDir: join(pluginsDir, `.backup-${randomUUID()}`),
+    record: { name, hadPrevious, committed: false, createdAt: Date.now(), rights },
+  };
+  await writeRecord(swap);
   try {
-    await fs.rename(stagedDir, target);
+    if (hadPrevious) await renameWithRetry(target, swap.backupDir);
+    await renameWithRetry(stagedDir, target);
   } catch (err) {
-    await swapBack(pluginsDir, target, backupDir);
+    if (hadPrevious && !(await entryExists(swap.backupDir))) await removePath(recordPath(swap.backupDir));
+    else await undoSwap(swap);
     throw err;
   }
-  return backupDir;
+  return swap;
 }
 
-/** Entfernt den neuen Stand und holt die Sicherung zurueck. */
-export async function swapBack(pluginsDir: string, target: string, backupDir: string | null): Promise<void> {
+/** Schliesst den Austausch ab. Danach stellt auch ein Absturz die alte Version nicht mehr her. */
+export async function commitSwap(swap: PluginSwap): Promise<void> {
+  if (swap.record.hadPrevious) await commitBackup(swap.pluginsDir, swap.backupDir, swap.record);
+  else await removePath(recordPath(swap.backupDir));
+}
+
+/**
+ * Entfernt den neuen Stand und holt die Sicherung zurueck. Scheitert das, bleiben Sicherung und
+ * Begleitdatei fuer `recoverSwaps` liegen.
+ */
+export async function undoSwap({ pluginsDir, target, backupDir, record }: PluginSwap): Promise<void> {
   if (await entryExists(target)) {
     // Erst beiseite legen: ein halb geloeschter Ordner darf die Sicherung nicht blockieren.
     const discarded = join(pluginsDir, `.staged-${randomUUID()}`);
-    await fs.rename(target, discarded);
-    await removeDir(discarded).catch((err) => log.warn('[plugins] Verworfene Version nicht entfernbar:', err));
+    await renameWithRetry(target, discarded);
+    await removeQuietly(discarded);
   }
-  if (backupDir) {
-    await fs.rename(backupDir, target);
+  if (record.hadPrevious) {
+    await renameWithRetry(backupDir, target);
+  }
+  await removePath(recordPath(backupDir));
+}
+
+/** Entfernt liegen gebliebenes Staging. Nur beim App-Start: danach gehoert es laufenden Vorgaengen. */
+export async function removeStaleStaging(pluginsDir: string): Promise<void> {
+  for (const name of await listNames(pluginsDir)) {
+    if (/^\.(install|staged)-/.test(name) || /^\.backup-.*\.tmp$/.test(name)) {
+      await removeQuietly(join(pluginsDir, name));
+    }
   }
 }
 
-export async function discardBackup(backupDir: string): Promise<void> {
-  await removeDir(backupDir).catch((err) =>
-    log.warn(`[plugins] Alte Plugin-Version konnte nicht entfernt werden (${backupDir}):`, err),
-  );
+export interface RecoveryResult {
+  restored: string[];
+  /** Plugins, deren Sicherung noch nicht zurueckgeholt werden konnte; ihr Ordner ist unzuverlaessig. */
+  blocked: Set<string>;
+}
+
+interface FoundBackup {
+  backupDir: string;
+  hasDir: boolean;
+  record: SwapRecord | null;
+  name: string;
+  changedAt: number;
 }
 
 /**
- * Raeumt Reste eines abgebrochenen Vorgangs auf. Nach einem Absturz zwischen den beiden
- * Umbenennungen ist die Sicherung die EINZIGE Kopie: fehlt das Ziel, wird sie zurueckgeholt.
+ * Setzt unfertige Installationen zurueck. Rechte zuerst: bricht auch das ab, laeuft es beim
+ * naechsten Mal von vorn. Ein unlesbarer Eintrag haelt die uebrigen nicht auf.
  */
-export async function recoverPluginDirs(pluginsDir: string): Promise<void> {
-  const names = await fs.readdir(pluginsDir).catch((): string[] => []);
-  for (const name of names.filter((entry) => /^\.(install|staged)-/.test(entry))) {
-    await removeDir(join(pluginsDir, name)).catch((err) => log.warn('[plugins] Rest nicht entfernbar:', err));
+export async function recoverSwaps(
+  pluginsDir: string,
+  restoreRights: (name: string, rights: PluginRights) => Promise<void>,
+): Promise<RecoveryResult> {
+  const result: RecoveryResult = { restored: [], blocked: new Set() };
+  const settled = new Set<string>();
+  // Je Plugin zaehlt nur die neueste Sicherung.
+  for (const backup of await findBackups(pluginsDir)) {
+    const { backupDir, hasDir, record, name } = backup;
+    try {
+      const target = resolvePluginDir(pluginsDir, name);
+      if (settled.has(name) || (await isFinished(backup, target))) {
+        if (!result.blocked.has(name)) await commitBackup(pluginsDir, backupDir, record);
+        continue;
+      }
+      settled.add(name);
+      result.blocked.add(name);
+      if (record) await restoreRights(name, record.rights);
+      await undoSwap({ pluginsDir, target, backupDir, record: record ?? recordWithoutRights(name, hasDir) });
+      result.blocked.delete(name);
+      result.restored.push(name);
+      log.info(`[plugins] "${name}" nach abgebrochener Installation wiederhergestellt.`);
+    } catch (err) {
+      log.error(`[plugins] Sicherung von "${name}" nicht verwertbar:`, err);
+    }
   }
-  const backups = await Promise.all(
-    names
-      .filter((entry) => entry.startsWith('.backup-'))
-      .map(async (entry) => {
-        const path = join(pluginsDir, entry);
-        // Umbenennen setzt ctime: bei mehreren Sicherungen zaehlt die juengste.
-        return { path, changedAt: (await fs.lstat(path)).ctimeMs };
-      }),
-  );
-  for (const { path } of backups.sort((a, b) => b.changedAt - a.changedAt)) {
-    await recoverBackup(pluginsDir, path).catch((err) => log.error('[plugins] Sicherung nicht verwertbar:', err));
+  return result;
+}
+
+/** Entfernt alle Sicherungen eines Plugins (Deinstallation). */
+export async function discardBackups(pluginsDir: string, name: string): Promise<void> {
+  for (const backup of await findBackups(pluginsDir)) {
+    if (backup.name === name) await commitBackup(pluginsDir, backup.backupDir, backup.record);
   }
 }
 
-async function recoverBackup(pluginsDir: string, backupDir: string): Promise<void> {
-  const manifest = await readValidatedManifest(backupDir);
-  if (!manifest) {
-    // Ohne ID ist kein Ziel bestimmbar; im Zweifel bleibt die Sicherung liegen.
-    log.warn(`[plugins] Sicherung ohne Manifest bleibt liegen: ${backupDir}`);
-    return;
+async function isFinished({ hasDir, record }: FoundBackup, target: string): Promise<boolean> {
+  // Ohne Begleitdatei stammt die Sicherung aus einer App-Version, die sie erst nach dem
+  // vollstaendigen Austausch loeschte: ein vorhandenes Ziel ist dort die fertige neue Version.
+  if (!record) return entryExists(target);
+  // Ohne Sicherungsordner wurde noch nichts getauscht oder bereits alles abgeschlossen.
+  return record.committed || (record.hadPrevious && !hasDir);
+}
+
+async function findBackups(pluginsDir: string): Promise<FoundBackup[]> {
+  const names = await listNames(pluginsDir);
+  const bases = new Set(names.map((name) => BACKUP_PATTERN.exec(name)?.[1]).filter((base) => base !== undefined));
+  const found: FoundBackup[] = [];
+  for (const base of bases) {
+    const backupDir = join(pluginsDir, base);
+    try {
+      const hasDir = names.includes(base);
+      const record = await readRecord(backupDir);
+      const changedAt = record?.createdAt ?? (hasDir ? (await fs.lstat(backupDir)).ctimeMs : 0);
+      const name = record?.name ?? (await readValidatedManifest(backupDir))?.name;
+      if (name) found.push({ backupDir, hasDir, record, name, changedAt });
+      // Ohne ID ist kein Ziel bestimmbar; im Zweifel bleibt die Sicherung liegen.
+      else log.warn(`[plugins] Sicherung ohne Manifest bleibt liegen: ${base}`);
+    } catch (err) {
+      log.warn(`[plugins] Sicherung ${base} nicht lesbar:`, err);
+    }
   }
-  const target = resolvePluginDir(pluginsDir, manifest.name);
-  if (await entryExists(target)) {
-    await discardBackup(backupDir);
-    return;
+  return found.sort((a, b) => b.changedAt - a.changedAt);
+}
+
+/** Entwertet eine Sicherung, bevor sie geloescht wird: das Loeschen selbst darf scheitern. */
+async function commitBackup(pluginsDir: string, backupDir: string, record: SwapRecord | null): Promise<void> {
+  if (await entryExists(backupDir)) {
+    const discarded = join(pluginsDir, `.staged-${randomUUID()}`);
+    try {
+      await renameWithRetry(backupDir, discarded);
+    } catch (err) {
+      log.warn('[plugins] Sicherung gesperrt, wird beim naechsten Start entfernt:', err);
+      if (record) await writeRecord({ backupDir, record: { ...record, committed: true } });
+      return;
+    }
+    await removeQuietly(discarded);
   }
-  await fs.rename(backupDir, target);
-  log.info(`[plugins] "${manifest.name}" nach abgebrochener Installation wiederhergestellt.`);
+  await removeQuietly(recordPath(backupDir));
+}
+
+function recordPath(backupDir: string): string {
+  return `${backupDir}.json`;
+}
+
+async function writeRecord({ backupDir, record }: Pick<PluginSwap, 'backupDir' | 'record'>): Promise<void> {
+  await writeFileAtomic(recordPath(backupDir), JSON.stringify(record), 0o600);
+}
+
+async function readRecord(backupDir: string): Promise<SwapRecord | null> {
+  let raw: Partial<SwapRecord> | null;
+  try {
+    raw = JSON.parse(await fs.readFile(recordPath(backupDir), 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!isValidPluginId(raw?.name)) return null;
+  const { consent, permissions, options, repo, secrets } = raw.rights ?? {};
+  const known = (list: unknown): PluginPermission[] | null =>
+    Array.isArray(list) ? list.filter(isPluginPermission) : null;
+  return {
+    name: raw.name,
+    hadPrevious: raw.hadPrevious !== false,
+    committed: raw.committed === true,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
+    rights: {
+      consent: known(consent),
+      permissions: known(permissions),
+      options: options ? { autoApprovePermissions: options.autoApprovePermissions === true } : null,
+      repo: parseRepoSlug(repo),
+      secrets: typeof secrets === 'string' ? secrets : null,
+    },
+  };
+}
+
+function recordWithoutRights(name: string, hadPrevious: boolean): SwapRecord {
+  const rights = { consent: null, permissions: null, options: null, repo: null, secrets: null };
+  return { name, hadPrevious, committed: false, createdAt: 0, rights };
+}
+
+async function listNames(dir: string): Promise<string[]> {
+  return fs.readdir(dir).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== 'ENOENT') log.warn('[plugins] Plugin-Ordner nicht lesbar:', err);
+    return [];
+  });
+}
+
+async function removeQuietly(path: string): Promise<void> {
+  await removePath(path).catch((err) => log.warn('[plugins] Rest nicht entfernbar:', err));
 }

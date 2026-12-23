@@ -17,6 +17,8 @@ export interface ValidatedManifest {
   enabled: boolean;
   /** GitHub-Repo aus `repository`; nur Vorschlag, bis die Quelle gepinnt ist. */
   repo: string | null;
+  /** Einstieg laeuft als ES-Modul; solche Pakete lassen sich nicht im laufenden Betrieb ersetzen. */
+  isEsModule: boolean;
 }
 
 export async function readManifest(dir: string): Promise<PluginManifest | null> {
@@ -65,12 +67,13 @@ export async function readValidatedManifest(dir: string): Promise<ValidatedManif
     name,
     version: raw.version,
     description: typeof raw.description === 'string' ? raw.description : undefined,
-    main: typeof main === 'string' ? main : 'index.js',
+    main,
     uiEntry: typeof uiEntryRaw === 'string' ? uiEntryRaw : undefined,
     tabs,
     requestedPermissions: requestedPermissionsFromManifest(raw),
     enabled: raw.sshCentral?.enabled !== false,
     repo: parseRepositoryField(raw.repository),
+    isEsModule: /\.mjs$/.test(main) || (raw.type === 'module' && !/\.cjs$/.test(main)),
   };
 }
 

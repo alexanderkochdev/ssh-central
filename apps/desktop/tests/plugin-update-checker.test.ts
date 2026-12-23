@@ -72,6 +72,17 @@ describe('PluginUpdateChecker', () => {
     ]);
   });
 
+  it('bietet kein Update an, wenn der Ordner nicht der ID entspricht', async () => {
+    const request = vi.fn(async (repo: string) => release(repo, '2.0.0'));
+    const checker = new PluginUpdateChecker(
+      () => [plugin('demo', '1.0.0', 'a/demo')],
+      { release: request },
+      () => true,
+    );
+    expect(await checker.check()).toMatchObject([{ available: false, latest: null, error: 'invalidPackage' }]);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('begrenzt die Parallelitaet und teilt gleichzeitige Aufrufe', async () => {
     const plugins = Array.from({ length: 12 }, (_, index) => plugin(`p${index}`, '1.0.0', `a/p${index}`));
     let active = 0;
