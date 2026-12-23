@@ -1,17 +1,56 @@
 import unzipper from 'unzipper';
 import { createWriteStream } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+export interface ZipLimits {
+  maxBytes: number;
+  maxFiles: number;
+}
+
+export const ZIP_LIMITS: ZipLimits = { maxBytes: 200 * 1024 * 1024, maxFiles: 5000 };
+
+export class ZipLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ZipLimitError';
+  }
+}
 
 /**
- * Entpackt eine ZIP-Datei sicher in das Zielverzeichnis (Zip-Slip-Schutz):
+ * Entpackt eine ZIP-Datei (Pfad oder Inhalt) sicher in das Zielverzeichnis (Zip-Slip-Schutz):
  * Entries, die außerhalb des Zielverzeichnisses landen würden (Path Traversal),
  * werden übersprungen. Liefert die absoluten Pfade der geschriebenen Dateien.
+ *
+ * Die Grenzen zaehlen die tatsaechlich entpackten Bytes; Groessenangaben im Archiv sind
+ * unvertrauenswuerdig. Wirft bei Ueberschreitung `ZipLimitError`.
  */
-export async function extractZip(zipPath: string, targetDir: string): Promise<string[]> {
-  const zip = await unzipper.Open.file(zipPath);
+export async function extractZip(
+  source: string | Buffer,
+  targetDir: string,
+  limits: ZipLimits = ZIP_LIMITS,
+): Promise<string[]> {
+  const zip = await unzipper.Open.buffer(await readArchive(source, limits));
   const root = resolve(targetDir);
   const written: string[] = [];
+  if (zip.files.length > limits.maxFiles) {
+    throw new ZipLimitError(`Archiv enthaelt mehr als ${limits.maxFiles} Eintraege.`);
+  }
+
+  let extractedBytes = 0;
+  const countBytes = (): Transform =>
+    new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        extractedBytes += chunk.length;
+        if (extractedBytes > limits.maxBytes) {
+          done(new ZipLimitError(`Archiv ist entpackt groesser als ${limits.maxBytes} Bytes.`));
+        } else {
+          done(null, chunk);
+        }
+      },
+    });
 
   for (const entry of zip.files) {
     const dest = resolve(root, entry.path);
@@ -22,16 +61,19 @@ export async function extractZip(zipPath: string, targetDir: string): Promise<st
       continue;
     }
     await mkdir(dirname(dest), { recursive: true });
-    await new Promise<void>((resolveWrite, rejectWrite) => {
-      entry
-        .stream()
-        .pipe(createWriteStream(dest))
-        .on('finish', () => {
-          written.push(dest);
-          resolveWrite();
-        })
-        .on('error', rejectWrite);
-    });
+    const content = entry.stream();
+    // unzipper kann nach einem Abbruch erneut `error` melden; ohne Listener stuerzt der Prozess ab.
+    content.on('error', () => {});
+    await pipeline(content, countBytes(), createWriteStream(dest));
+    written.push(dest);
   }
   return written;
+}
+
+async function readArchive(source: string | Buffer, limits: ZipLimits): Promise<Buffer> {
+  if (typeof source !== 'string') return source;
+  if ((await stat(source)).size > limits.maxBytes) {
+    throw new ZipLimitError(`Archiv ist groesser als ${limits.maxBytes} Bytes.`);
+  }
+  return readFile(source);
 }
