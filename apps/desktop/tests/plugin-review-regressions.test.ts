@@ -352,21 +352,31 @@ it('startet auch, wenn consent.json nicht geschrieben werden kann (N3)', async (
 });
 
 describe('Speichern in dispose (N4)', () => {
-  /** Speichert beim Beenden erst nach einem await; `__saved` meldet den Ausgang. */
+  /**
+   * Speichert beim Beenden erst nach einem await; `__saved` meldet den Ausgang. Mit `__hold` bestimmt
+   * der Test den Zeitpunkt selbst, statt auf die Dauer des Neuladens zu wetten.
+   */
   const code = `module.exports = {
     register(api) { api.ipc.handle('probe', async () => '1.0.0'); },
     async dispose(api) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await (globalThis.__hold ?? new Promise((resolve) => setTimeout(resolve, 20)));
       globalThis.__saved = await Promise.all([
         api.storage.set('k', 'spaet'), api.secrets.list(), api.storage.dir(),
       ]).then(() => 'gespeichert', () => 'abgelehnt');
     },
   };`;
-  const saved = globalThis as { __saved?: string };
+  const saved = globalThis as { __saved?: string; __hold?: Promise<void> };
+  let release = (): void => {};
+  /** Haelt das naechste Speichern an, bis `outcome` es freigibt: sicher NACH dem Vorgang. */
+  const hold = (): void => {
+    saved.__hold = new Promise((resolve) => (release = resolve));
+  };
   const outcome = async (): Promise<string> => {
+    release();
     await vi.waitFor(() => expect(saved.__saved).toBeDefined());
     const value = saved.__saved!;
     delete saved.__saved;
+    delete saved.__hold;
     return value;
   };
 
@@ -380,22 +390,26 @@ describe('Speichern in dispose (N4)', () => {
   it('erreicht nach Update, Deinstallation oder Tausch der Dateien keine Daten mehr', async () => {
     const manager = await start({ code });
     await manager.storageSet('demo', 'k', 'alt');
+    hold();
     await manager.installPackage(zip({}));
     expect(await outcome()).toBe('abgelehnt');
     expect(await manager.storageGet('demo', 'k')).toBe('alt');
 
     await manager.installPackage(zip({ version: '3.0.0', code }));
+    hold();
     const reloading = manager.loadAll();
     await manager.installPackage(zip({ version: '4.0.0' }));
     await reloading;
     expect(await outcome()).toBe('abgelehnt');
 
     await manager.installPackage(zip({ version: '5.0.0', code }));
+    hold();
     await seedPlugin(dir, { version: '6.0.0' });
     await manager.loadAll();
     expect(await outcome()).toBe('abgelehnt');
 
     await manager.installPackage(zip({ version: '7.0.0', code }));
+    hold();
     await manager.uninstall('demo');
     expect(await outcome()).toBe('abgelehnt');
     expect(existsSync(join(dir, 'demo'))).toBe(false);
