@@ -45,13 +45,18 @@ import type {
   PluginIpcInvokeResponse,
   PluginIpcPush,
   PluginInfo,
+  PluginInstallPreview,
   PluginLogEntry,
   PluginPermission,
   PluginPermissionRequest,
+  PluginPrepareRequest,
+  PluginRemoteResult,
   PluginSetEnabledRequest,
   PluginSetOptionsRequest,
   PluginTabData,
   PluginTabRequest,
+  PluginTokenStatus,
+  PluginUpdateStatus,
 } from './plugins.js';
 import type { UserSettingsValues, VaultSettingsValues } from './setting-definitions.js';
 import type { SystemStats } from './system.js';
@@ -269,6 +274,18 @@ export interface SshCentralApi {
     storageClear(plugin: string): Promise<void>;
     /** Plugin-Logs abrufen (optional gefiltert nach Plugin-ID). */
     getLogs(plugin?: string): Promise<PluginLogEntry[]>;
+    /** Laedt und prueft ein Paket von GitHub, ohne es zu installieren oder auszufuehren. */
+    prepareRemote(request: PluginPrepareRequest): Promise<PluginRemoteResult<PluginInstallPreview>>;
+    /** Installiert das vorbereitete Paket (bei Neuinstallation inkl. Freigabe und Aktivierung). */
+    commitRemote(ticket: string): Promise<PluginRemoteResult<PluginInfo[]>>;
+    /** Verwirft ein vorbereitetes Paket; unbekannte Tickets werden ignoriert. */
+    cancelRemote(ticket: string): Promise<void>;
+    /** Prueft alle installierten Plugins; Fehler stehen je Plugin in `error`. */
+    checkUpdates(): Promise<PluginUpdateStatus[]>;
+    tokenStatus(): Promise<PluginTokenStatus>;
+    /** Speichert den GitHub-Token verschluesselt (ohne ihn bei GitHub zu pruefen). */
+    setToken(token: string): Promise<PluginRemoteResult<PluginTokenStatus>>;
+    clearToken(): Promise<PluginTokenStatus>;
   };
   /**
    * Ereignis-Abo. Fuer Terminal-/SFTP-Stroeme wird stattdessen ein MessageChannel

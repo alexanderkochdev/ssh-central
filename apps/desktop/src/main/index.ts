@@ -37,6 +37,13 @@ import { SessionWindowManager } from './session-windows.js';
 import { PluginManager, type PluginServices } from './plugin/plugin-manager.js';
 import { registerPluginSchemePrivileges, registerPluginProtocol } from './plugin/plugin-protocol.js';
 import { createPluginDialogBroker } from './ipc/plugins.ipc.js';
+import { registerPluginRemoteIpc } from './ipc/plugin-remote.ipc.js';
+import { electronHttp } from './plugin/electron-http.js';
+import { GitHubReleaseClient } from './plugin/github-releases.js';
+import { GitHubTokenStore } from './plugin/github-token-store.js';
+import { PluginUpdateChecker } from './plugin/plugin-update-checker.js';
+import { RemotePluginInstaller } from './plugin/remote-installer.js';
+import { electronSafeStorage } from './services/safe-storage.js';
 
 // MUSS vor app.whenReady() erfolgen (privilegierte Schema-Registrierung).
 registerAppSchemePrivileges();
@@ -342,6 +349,16 @@ app.whenReady().then(async () => {
         vaultSettings?.get().clipboardClearSeconds ?? VAULT_SETTINGS_DEFAULTS.clipboardClearSeconds,
     },
   );
+
+  // Plugin-Installation und -Updates ueber GitHub-Releases.
+  const pluginManager = plugins;
+  const pluginToken = new GitHubTokenStore(join(userData, 'plugin-github-token.json'), electronSafeStorage);
+  const pluginReleases = new GitHubReleaseClient(electronHttp, () => pluginToken.read());
+  registerPluginRemoteIpc({
+    installer: new RemotePluginInstaller(pluginManager, pluginReleases, join(userData, 'plugins')),
+    updates: new PluginUpdateChecker(() => pluginManager.list(), pluginReleases),
+    token: pluginToken,
+  });
 
   // Neue Terminal-/SFTP-Fenster öffnen (unbegrenzt parallel).
   ipcMain.on(IpcChannels.windowOpen, (_event, request: { kind: 'terminal' | 'sftp'; id: string }) => {
