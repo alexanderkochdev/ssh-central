@@ -32,10 +32,10 @@ import { collectSystemStats, setPingTarget } from './services/system-stats.js';
 import { registerIpc } from './ipc/router.js';
 import type { AppServices } from './ipc/types.js';
 import { createMainWindow } from './windows.js';
-import { registerAppProtocol, registerAppSchemePrivileges } from './protocol.js';
+import { registerAppProtocol, registerSchemePrivileges } from './protocol.js';
 import { SessionWindowManager } from './session-windows.js';
 import { PluginManager, type PluginServices } from './plugin/plugin-manager.js';
-import { registerPluginSchemePrivileges, registerPluginProtocol } from './plugin/plugin-protocol.js';
+import { registerPluginProtocol } from './plugin/plugin-protocol.js';
 import { createPluginDialogBroker } from './ipc/plugins.ipc.js';
 import { registerPluginRemoteIpc } from './ipc/plugin-remote.ipc.js';
 import { electronHttp } from './plugin/electron-http.js';
@@ -46,8 +46,7 @@ import { RemotePluginInstaller } from './plugin/remote-installer.js';
 import { electronSafeStorage } from './services/safe-storage.js';
 
 // MUSS vor app.whenReady() erfolgen (privilegierte Schema-Registrierung).
-registerAppSchemePrivileges();
-registerPluginSchemePrivileges();
+registerSchemePrivileges();
 log.initialize();
 
 // Unbehandelte Fehler im Main-Process festhalten (elektron-log).

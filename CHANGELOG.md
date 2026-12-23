@@ -103,6 +103,10 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Fixed
 
+- **Meldungen unten rechts in der installierten App**: `app://` und `plugin://` wurden in zwei Aufrufen
+  von `registerSchemesAsPrivileged` angemeldet, der zweite ersetzte den ersten. Die Oberfläche lief
+  dadurch nicht als sicherer Kontext, `crypto.randomUUID` und `navigator.clipboard` fehlten. Betroffen
+  waren Erfolgs- und Fehlermeldungen sowie Kopieraktionen, die `navigator.clipboard` nutzen.
 - **Ersetzen eines installierten Plugins** (betraf jede ZIP-Installation über ein vorhandenes Plugin):
   - Gespeicherte Plugin-Daten (`data/`) gingen verloren. Sie bleiben jetzt erhalten.
   - Der alte Code lief bis zum Neustart weiter. Die alte Version wird jetzt beendet und die neue geladen.
