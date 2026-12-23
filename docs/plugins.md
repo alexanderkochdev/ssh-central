@@ -35,7 +35,10 @@ Andere Hosts als `github.com` und Vorabversionen werden nicht unterstützt.
 
 **Warnung „andere Quelle“:** Ist ein Plugin mit derselben ID schon aus einem anderen Repo
 installiert, warnt die Vorschau. Wer fortfährt, ersetzt den Code und bekommt Updates künftig nur noch
-aus dem neuen Repo.
+aus dem neuen Repo. Erteilte Berechtigungen und Optionen werden dabei zurückgesetzt. Gespeicherte Daten
+und Secrets bleiben erhalten, der neue Code kann sie also lesen. Willst du das nicht, deinstalliere das
+Plugin vorher. Zurückgesetzt wird auch, wenn für das installierte Plugin keine Quelle bekannt war; dann
+erscheint keine Warnung.
 
 ## Updates
 
@@ -55,6 +58,8 @@ suchen**. Ohne deinen Klick wird nie etwas installiert.
   freigegebenes Plugin bleibt es auch.
 - **Fehler:** Lässt sich die neue Version nicht laden, stellt die App die vorherige wieder her. Fehler,
   die erst nach dem Start des Plugins auftreten, kann sie nicht erkennen.
+- **Absturz:** Bricht ein Update mittendrin ab, stellt der nächste App-Start die vorherige Version samt
+  Daten, Secrets, Berechtigungen und Optionen wieder her.
 - **Quelle:** Updates kommen nur aus dem Repo, das im Plugin-Dialog als **Quelle** steht. Ein Update
   kann diese Quelle nicht selbst ändern.
 
@@ -115,28 +120,29 @@ er abläuft oder du ihn dort löschst.
 
 ## Fehlerbehebung
 
-| Meldung (sinngemäß)                        | Ursache und Lösung                                                                                                            |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| Kein gültiger GitHub-Link                  | Nur Links auf ein Repo oder Release bei `github.com` funktionieren, keine direkten ZIP-Links.                                 |
-| Repo nicht gefunden oder privat            | Link prüfen. Bei einem privaten Repo einen Token hinterlegen bzw. dessen Repo-Auswahl prüfen.                                 |
-| Token abgelehnt                            | Der Token ist abgelaufen, widerrufen oder noch nicht genehmigt. Neuen Token hinterlegen.                                      |
-| Kein gültiger Token (beim Speichern)       | Beim Kopieren sind Leerzeichen oder Zeilenumbrüche mitgekommen. Den Token vollständig neu kopieren.                           |
-| Keine weiteren Anfragen möglich            | GitHub begrenzt Anfragen ohne Anmeldung auf 60 pro Stunde und IP-Adresse. Später erneut versuchen.                            |
-| GitHub nicht erreichbar                    | Internetverbindung, Proxy oder Firewall prüfen. Benötigt werden `api.github.com`, `github.com` und `*.githubusercontent.com`. |
-| Kein stabiles Release                      | Das Repo hat kein Release oder nur Vorabversionen. Der Autor muss ein stabiles Release veröffentlichen.                       |
-| Kein Plugin-ZIP / mehrere ZIP-Dateien      | Am Release fehlt ein eindeutiges Paket. Der Autor muss `<id>-<version>.zip` anhängen.                                         |
-| Paket zu groß                              | Erlaubt sind 50 MiB Download, entpackt 200 MiB und 5000 Dateien.                                                              |
-| Keine Prüfsumme                            | GitHub liefert für diese (meist ältere) Datei keine Prüfsumme. Der Autor muss das ZIP neu hochladen.                          |
-| Prüfsumme stimmt nicht                     | Die Datei wurde bei der Übertragung verändert und verworfen. Erneut versuchen, sonst den Autor informieren.                   |
-| Kein gültiges Plugin                       | Das ZIP enthält kein gültiges Manifest. Prüfen, ob der Link wirklich zu einem SSH-Central-Plugin führt.                       |
-| Tag und Version passen nicht zusammen      | Der Autor muss Release-Tag und `version` im Manifest angleichen.                                                              |
-| Anderes Plugin im Release                  | Die Plugin-ID im Release weicht von der installierten ab. Es wurde nichts geändert; den Autor fragen.                         |
-| Keine neuere Version                       | Das Plugin ist aktuell.                                                                                                       |
-| Keine Update-Quelle bekannt                | Das Plugin kam per ZIP ohne Repo-Angabe. Einmal per Link installieren, danach gibt es Updates.                                |
-| Vorschau abgelaufen                        | Eine Vorschau gilt 15 Minuten und nur, solange sich das installierte Plugin nicht ändert. Neu starten.                        |
-| Vorgang läuft bereits                      | Kurz warten und erneut versuchen.                                                                                             |
-| Neue Version ließ sich nicht starten       | Die vorherige Version läuft weiter. Bei einer Neuinstallation wird das Plugin wieder entfernt. Den Fehler dem Autor melden.   |
-| Token kann nicht sicher gespeichert werden | Unter Linux fehlt meist ein Schlüsselbund. GNOME Keyring oder KWallet einrichten und die App neu starten.                     |
+| Meldung (sinngemäß)                        | Ursache und Lösung                                                                                                                                          |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kein gültiger GitHub-Link                  | Nur Links auf ein Repo oder Release bei `github.com` funktionieren, keine direkten ZIP-Links.                                                               |
+| Repo nicht gefunden oder privat            | Link prüfen. Bei einem privaten Repo einen Token hinterlegen bzw. dessen Repo-Auswahl prüfen.                                                               |
+| Token abgelehnt                            | Der Token ist abgelaufen, widerrufen oder noch nicht genehmigt. Neuen Token hinterlegen.                                                                    |
+| Kein gültiger Token (beim Speichern)       | Beim Kopieren sind Leerzeichen oder Zeilenumbrüche mitgekommen. Den Token vollständig neu kopieren.                                                         |
+| Keine weiteren Anfragen möglich            | GitHub begrenzt Anfragen ohne Anmeldung auf 60 pro Stunde und IP-Adresse. Später erneut versuchen.                                                          |
+| GitHub nicht erreichbar                    | Internetverbindung, Proxy oder Firewall prüfen. Benötigt werden `api.github.com`, `github.com` und `*.githubusercontent.com`.                               |
+| Kein stabiles Release                      | Das Repo hat kein Release oder nur Vorabversionen. Der Autor muss ein stabiles Release veröffentlichen.                                                     |
+| Kein Plugin-ZIP / mehrere ZIP-Dateien      | Am Release fehlt ein eindeutiges Paket. Der Autor muss `<id>-<version>.zip` anhängen.                                                                       |
+| Paket zu groß                              | Erlaubt sind 50 MiB Download, entpackt 200 MiB und 5000 Dateien.                                                                                            |
+| Keine Prüfsumme                            | GitHub liefert für diese (meist ältere) Datei keine Prüfsumme. Der Autor muss das ZIP neu hochladen.                                                        |
+| Prüfsumme stimmt nicht                     | Die Datei wurde bei der Übertragung verändert und verworfen. Erneut versuchen, sonst den Autor informieren.                                                 |
+| Kein gültiges Plugin                       | Das ZIP enthält kein gültiges Manifest oder ein ES-Modul statt CommonJS. Link prüfen, sonst den Autor informieren.                                          |
+| Plugin-Ordner heißt nicht wie die ID       | Der Ordner wurde von Hand angelegt oder umbenannt. SSH Central beenden, den Ordner unter `<userData>/plugins` in die Plugin-ID umbenennen, App neu starten. |
+| Tag und Version passen nicht zusammen      | Der Autor muss Release-Tag und `version` im Manifest angleichen.                                                                                            |
+| Anderes Plugin im Release                  | Die Plugin-ID im Release weicht von der installierten ab. Es wurde nichts geändert; den Autor fragen.                                                       |
+| Keine neuere Version                       | Das Plugin ist aktuell.                                                                                                                                     |
+| Keine Update-Quelle bekannt                | Das Plugin kam per ZIP ohne Repo-Angabe. Einmal per Link installieren, danach gibt es Updates.                                                              |
+| Vorschau abgelaufen                        | Eine Vorschau gilt 15 Minuten und nur, solange sich das installierte Plugin nicht ändert. Neu starten.                                                      |
+| Vorgang läuft bereits                      | Kurz warten und erneut versuchen.                                                                                                                           |
+| Neue Version ließ sich nicht starten       | Die vorherige Version läuft weiter. Bei einer Neuinstallation wird das Plugin wieder entfernt. Den Fehler dem Autor melden.                                 |
+| Token kann nicht sicher gespeichert werden | Unter Linux fehlt meist ein Schlüsselbund. GNOME Keyring oder KWallet einrichten und die App neu starten.                                                   |
 
 ## Wo Plugins liegen
 

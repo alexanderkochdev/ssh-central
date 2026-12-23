@@ -62,7 +62,9 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 - **Zwei Schritte:** `prepare` lädt und prüft, ohne Plugin-Code auszuführen. `commit` installiert genau
   das geprüfte Paket (Ticket, einmalig, 15 Minuten gültig, Prüfsumme wird erneut verglichen).
 - **Feste Quelle:** Das Repo wird je Plugin in `sources.json` gemerkt. Ein Update kann es nicht ändern;
-  bei einer Installation aus einem anderen Repo warnt die Vorschau.
+  bei einer Installation aus einem anderen Repo warnt die Vorschau. Kommt das Plugin aus einem anderen
+  Repo oder war die bisherige Quelle unbekannt, werden erteilte Berechtigungen und Optionen
+  zurückgesetzt. Gespeicherte Daten und Secrets bleiben erhalten und sind für den neuen Code lesbar.
 - **Prüfungen:** SHA-256 gegen den von GitHub gemeldeten Wert (fehlt er: Abbruch), gültiges Manifest,
   Version gleich Release-Tag, bei Updates gleiche ID und höhere Version. Grenzen: 50 MiB Download,
   200 MiB und 5000 Dateien entpackt.

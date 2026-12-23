@@ -230,6 +230,8 @@ packages/
   - **Installation und Updates über GitHub**: `remote:prepare` lädt und prüft das Release ohne
     Code-Ausführung und liefert eine Vorschau mit Ticket, `remote:commit` installiert genau dieses
     Paket. `dispose` → Austausch → Laden läuft ohne Neustart; ein synchroner Ladefehler stellt die alte
-    Version wieder her. Der Start-Check läuft einmal im Hauptfenster (`PluginHost`), auch bei gesperrtem
+    Version wieder her. Die Sicherung `.backup-*` mit ihrer Begleitdatei (bisherige Rechte) wird erst nach
+    erfolgreichem Laden entwertet: Liegt sie beim Start noch da, war das Update unfertig und die alte
+    Version wird samt Rechten zurückgeholt. Der Start-Check läuft einmal im Hauptfenster (`PluginHost`), auch bei gesperrtem
     Tresor. Der GitHub-Token bleibt im Main-Process. Design:
     [docs/design/plugin-updates.md](docs/design/plugin-updates.md).

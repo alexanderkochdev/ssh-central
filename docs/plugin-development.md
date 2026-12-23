@@ -129,7 +129,8 @@ module.exports = {
 ```
 
 > **CommonJS-Pflicht:** Plugins werden mit Node `require` geladen. ESM-Quellen nach CJS
-> kompilieren (`dist/index.cjs`) und als `main` angeben. `register` MUSS exportiert werden.
+> kompilieren (`dist/index.cjs`) und als `main` angeben; Pakete mit einem ES-Modul als `main` werden
+> abgelehnt (siehe Abschnitt 11). `register` MUSS exportiert werden.
 
 ---
 
@@ -569,6 +570,7 @@ Hinweis in der App. Dafür genügt ein GitHub-Release mit dem Plugin-ZIP.
 | Release-Art  | Als „Latest“ markiertes, stabiles Release. Entwürfe, Pre-Releases und Tags wie `v1.2.0-beta.1` werden nicht installiert.                     |
 | Größe        | Höchstens 50 MiB, entpackt 200 MiB und 5000 Dateien.                                                                                         |
 | Plugin-ID    | `name` bleibt über alle Versionen gleich, sonst lehnt die App das Update ab.                                                                 |
+| Modulformat  | `main` ist CommonJS: `.cjs`, oder `.js` ohne `"type": "module"`. ES-Module werden abgelehnt.                                                 |
 | Prüfsumme    | Liefert GitHub beim Hochladen selbst. Fehlt sie (ältere Assets), das ZIP neu hochladen.                                                      |
 
 `repository` bestimmt die Update-Quelle für Nutzer, die per ZIP installiert haben. Wer per Link
@@ -682,10 +684,11 @@ Daraus folgt für dein Plugin:
   Promise aus `dispose`. Beende Server deshalb sofort (bei `http.Server` `close()` und
   `closeAllConnections()`) und versuche es in der neuen Version kurz erneut, falls der Port noch belegt
   ist (`EADDRINUSE`).
-- **CommonJS als Bundle:** Vor dem Laden entfernt die App alle Module aus dem Plugin-Ordner aus dem
-  `require`-Cache. Per `import()` geladene ES-Module und native Addons (`.node`) lassen sich so nicht
-  ersetzen, dort liefe bis zum Neustart der alte Code. `ssh-central-plugin build` erzeugt ein passendes
-  Bundle.
+- **CommonJS als Bundle:** ES-Module lehnt die App bei Installation und Update ab (`invalidPackage`), weil
+  Node sie nicht im laufenden Betrieb ersetzen kann. `main` muss auf `.cjs` enden oder auf `.js` ohne
+  `"type": "module"` im Manifest. Bündle Abhängigkeiten in diese Datei, statt `node_modules` mitzuliefern;
+  `ssh-central-plugin build` macht beides. Vermeide auch `import()` von Dateien aus dem Plugin-Ordner und
+  native Addons (`.node`): Dort liefe nach einem Update bis zum Neustart der alte Code.
 - **Startfehler synchron werfen:** Wirft das Modul oder `register` synchron, stellt die App die
   vorherige Version wieder her. Bei einer Neuinstallation entfernt sie das Plugin. Fehler in Promises
   bemerkt sie nicht.
