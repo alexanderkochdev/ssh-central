@@ -13,6 +13,7 @@ function plugin(name: string, enabled: boolean): PluginInfo {
     requestedPermissions: [],
     approved: true,
     options: { autoApprovePermissions: false },
+    repo: null,
   };
 }
 

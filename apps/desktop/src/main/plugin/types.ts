@@ -27,6 +27,7 @@ export interface PluginManifest {
   version: string;
   description?: string;
   main?: string;
+  repository?: unknown;
   sshCentral?: {
     enabled?: boolean;
     tabs?: PluginTabDef[];
@@ -244,6 +245,8 @@ export interface LoadedPlugin {
   tabs: PluginTabDef[];
   hasUi: boolean;
   uiEntry?: string;
+  /** GitHub-Repo aus dem Manifest (gilt nur ohne gepinnte Quelle). */
+  manifestRepo: string | null;
   /** Vom Manifest angeforderte Berechtigungen (KEINE Zustimmung, nur Information). */
   requestedPermissions: PluginPermission[];
   /** true, wenn der Benutzer das Plugin fuer genau diese Berechtigungs-Menge freigegeben hat. */

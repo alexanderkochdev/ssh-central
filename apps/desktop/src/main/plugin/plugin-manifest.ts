@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { PLUGIN_PERMISSIONS, type PluginPermission } from '@ssh-central/ipc-contracts';
 import { assertPluginId, resolvePluginEntry } from './plugin-id.js';
+import { parseRepositoryField } from './plugin-repo.js';
 import type { PluginManifest } from './types.js';
 
 /** Ergebnis eines Plugin-Manifests, nachdem alle externen Felder validiert wurden. */
@@ -14,6 +15,8 @@ export interface ValidatedManifest {
   tabs: { id: string; label: string }[];
   requestedPermissions: PluginPermission[];
   enabled: boolean;
+  /** GitHub-Repo aus `repository`; nur Vorschlag, bis die Quelle gepinnt ist. */
+  repo: string | null;
 }
 
 export async function readManifest(dir: string): Promise<PluginManifest | null> {
@@ -67,6 +70,7 @@ export async function readValidatedManifest(dir: string): Promise<ValidatedManif
     tabs,
     requestedPermissions: requestedPermissionsFromManifest(raw),
     enabled: raw.sshCentral?.enabled !== false,
+    repo: parseRepositoryField(raw.repository),
   };
 }
 

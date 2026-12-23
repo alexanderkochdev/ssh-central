@@ -24,7 +24,15 @@ const PLUGIN_ID_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
  * oben schliesst sie bereits aus (Punkte/`json`-Endung); die Liste ist eine zweite, explizite
  * Sperre, falls das Muster spaeter gelockert wird.
  */
-export const RESERVED_PLUGIN_IDS: readonly string[] = ['.secrets', 'permissions.json', 'consent.json', 'options.json'];
+export const RESERVED_PLUGIN_IDS: readonly string[] = [
+  '.secrets',
+  'permissions.json',
+  'consent.json',
+  'options.json',
+  'sources.json',
+  // Geerbte Objekt-Eigenschaft: `consent['constructor']` waere sonst nie leer (Freigabe ohne Zustimmung).
+  'constructor',
+];
 
 export class PluginIdError extends Error {
   constructor(message: string) {

@@ -38,6 +38,8 @@ export interface PluginInfo {
   approved: boolean;
   /** Pro-Plugin-Optionen (z.B. Berechtigungen automatisch erlauben). */
   options: PluginOptions;
+  /** GitHub-Repo (`owner/repo`), aus dem Updates kommen; `null` ohne bekannte Quelle. */
+  repo: string | null;
 }
 
 // ------------------------------------------------------------ Tabs / UI

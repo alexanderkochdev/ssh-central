@@ -34,6 +34,7 @@ import {
   type ValidatedManifest,
 } from './plugin-manifest.js';
 import { carryOverData, discardBackup, entryExists, removeDir, swapBack, swapIn } from './plugin-swap.js';
+import { PluginSourceStore } from './plugin-sources.js';
 import { purgeRequireCache } from './require-cache.js';
 import { SerialQueue } from './serial-queue.js';
 import type {
@@ -155,6 +156,7 @@ export class PluginManager {
   /** Persistente Shell-Sessions der Plugins (`api.ssh.openSession`) inkl. Serialisierungs-Queue. */
   private shellSessions = new Map<string, { plugin: string; queue: Promise<unknown> }>();
 
+  private readonly sources: PluginSourceStore;
   /** Laden, Installieren, Entfernen und Umschalten laufen nie gleichzeitig. */
   private readonly lifecycle = new SerialQueue();
   /** Storage-Zugriffe je Plugin; der Austausch des Ordners reiht sich hier ein. */
@@ -163,7 +165,9 @@ export class PluginManager {
   constructor(
     private readonly pluginsDir: string,
     private readonly services: PluginServices,
-  ) {}
+  ) {
+    this.sources = new PluginSourceStore(pluginsDir);
+  }
 
   list(): PluginInfo[] {
     return this.loaded.map((p) => ({
@@ -177,6 +181,7 @@ export class PluginManager {
       requestedPermissions: [...p.requestedPermissions],
       approved: p.approved,
       options: this.optionsFor(p.name),
+      repo: this.sources.get(p.name) ?? p.manifestRepo,
     }));
   }
 
@@ -323,6 +328,7 @@ export class PluginManager {
       await this.revokeAllPermissions(name);
       await this.revokeApproval(name);
       await this.revokeOptions(name);
+      await this.sources.set(name, null);
     });
   }
 
@@ -776,6 +782,7 @@ export class PluginManager {
       tabs: manifest.tabs,
       hasUi: Boolean(manifest.uiEntry),
       uiEntry: manifest.uiEntry,
+      manifestRepo: manifest.repo,
       requestedPermissions: manifest.requestedPermissions,
       approved: false,
       state: 'active',
