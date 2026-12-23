@@ -121,6 +121,9 @@ function discardTicket(ticket: string): void {
 export const usePluginsStore = create<PluginsState>((set, get) => {
   /** Kennung des letzten Vorbereitungslaufs; ein aelterer Lauf darf nichts mehr anzeigen. */
   let prepareRun = 0;
+  let activeDownload: { link: string; done: Promise<unknown> } | null = null;
+  /** Abgebrochene Downloads je Link: im Main-Process laufen sie weiter und halten die Sperre. */
+  const abandonedDownloads = new Map<string, Promise<unknown>>();
 
   function applyPlugins(plugins: PluginInfo[]): void {
     set((state) => ({ plugins, updates: matchingUpdates(state.updates, plugins) }));
@@ -148,7 +151,14 @@ export const usePluginsStore = create<PluginsState>((set, get) => {
     const name = request.kind === 'update' ? request.name : null;
     const run = ++prepareRun;
     set({ task: { kind, name, phase: 'preparing' }, failure: null });
-    const result = await callRemote(() => window.api.plugins.prepareRemote(request));
+    const link = request.kind === 'install' ? request.url.trim() : null;
+    if (link !== null && abandonedDownloads.has(link)) {
+      await abandonedDownloads.get(link);
+      if (run !== prepareRun) return;
+    }
+    const pending = callRemote(() => window.api.plugins.prepareRemote(request));
+    activeDownload = link === null ? null : { link, done: pending };
+    const result = await pending;
     if (run !== prepareRun) {
       if (result.ok) discardTicket(result.value.ticket);
       return;
@@ -212,6 +222,11 @@ export const usePluginsStore = create<PluginsState>((set, get) => {
       // Ein angeklicktes Update laeuft dagegen im Hintergrund zu Ende.
       if (task?.kind === 'install' && task.phase === 'preparing') {
         prepareRun += 1;
+        if (activeDownload) {
+          const { link, done } = activeDownload;
+          abandonedDownloads.set(link, done);
+          void done.then(() => abandonedDownloads.delete(link));
+        }
         set({ task: null });
       }
     },
