@@ -83,6 +83,8 @@ export const plugins: Record<string, string> = {
   'plugins.updates.none': 'No new versions found.',
   'plugins.updates.available': 'New versions are available. Update them directly at the respective plugin.',
   'plugins.updates.partial': 'Not all plugins could be checked. The reason is shown at the respective plugin.',
+  'plugins.updates.misplaced':
+    'Cannot be updated: the plugin folder is not named like the plugin ID. Quit SSH Central, rename the folder in the plugin directory to "{name}" and start the app again.',
   'plugins.updates.failed': 'The check failed. Try again.',
   'plugins.update.action': 'Update',
   'plugins.update.toVersion': 'Update to {version}',
@@ -93,7 +95,7 @@ export const plugins: Record<string, string> = {
   'plugins.preview.installed':
     'Already installed: v{version}. This version will be replaced, stored plugin data is kept.',
   'plugins.preview.replacesRepo':
-    'Warning, different source: this plugin is already installed from {old}. If you continue, it will be replaced by the code from {new} and will only receive updates from there. Continue only if you expect this change.',
+    'Warning, different source: this plugin is already installed from {old}. If you continue, it will be replaced by the code from {new} and will only receive updates from there. Granted permissions and options are reset, stored data and secrets are kept and can be read by the new code. Continue only if you expect this change.',
   'plugins.preview.permissions': 'The plugin wants to:',
   'plugins.preview.addedPermissions': 'The plugin additionally wants to:',
   'plugins.preview.noPermissions': 'No special permissions.',

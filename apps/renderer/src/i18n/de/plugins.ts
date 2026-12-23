@@ -89,6 +89,8 @@ export const plugins: Record<string, string> = {
   'plugins.updates.none': 'Keine neuen Versionen gefunden.',
   'plugins.updates.available': 'Es gibt neue Versionen. Aktualisiere sie direkt beim jeweiligen Plugin.',
   'plugins.updates.partial': 'Nicht alle Plugins konnten geprüft werden. Der Grund steht beim jeweiligen Plugin.',
+  'plugins.updates.misplaced':
+    'Nicht aktualisierbar: Der Plugin-Ordner heißt nicht wie die Plugin-ID. Beende SSH Central, benenne den Ordner im Plugin-Verzeichnis in „{name}“ um und starte die App neu.',
   'plugins.updates.failed': 'Die Suche ist fehlgeschlagen. Versuche es erneut.',
   'plugins.update.action': 'Aktualisieren',
   'plugins.update.toVersion': 'Auf {version} aktualisieren',
@@ -99,7 +101,7 @@ export const plugins: Record<string, string> = {
   'plugins.preview.installed':
     'Bereits installiert: v{version}. Die Version wird ersetzt, gespeicherte Plugin-Daten bleiben erhalten.',
   'plugins.preview.replacesRepo':
-    'Achtung, andere Quelle: Dieses Plugin ist bereits aus {old} installiert. Wenn du fortfährst, wird es durch den Code aus {new} ersetzt und bekommt Updates nur noch von dort. Fahre nur fort, wenn du den Wechsel erwartest.',
+    'Achtung, andere Quelle: Dieses Plugin ist bereits aus {old} installiert. Wenn du fortfährst, wird es durch den Code aus {new} ersetzt und bekommt Updates nur noch von dort. Erteilte Berechtigungen und Optionen werden zurückgesetzt, gespeicherte Daten und Secrets bleiben erhalten und sind für den neuen Code lesbar. Fahre nur fort, wenn du den Wechsel erwartest.',
   'plugins.preview.permissions': 'Das Plugin möchte:',
   'plugins.preview.addedPermissions': 'Das Plugin möchte zusätzlich:',
   'plugins.preview.noPermissions': 'Keine besonderen Berechtigungen.',

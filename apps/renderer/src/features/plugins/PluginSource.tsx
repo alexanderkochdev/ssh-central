@@ -64,7 +64,10 @@ export function PluginSource({ plugin }: PluginSourceProps) {
             variant="caption"
             sx={{ color: status.error === 'noRelease' ? 'text.secondary' : 'warning.main' }}
           >
-            {t(`plugins.error.${status.error}`)}
+            {/* Die Suche laedt kein Paket; dieser Code meldet hier einen falsch benannten Plugin-Ordner. */}
+            {status.error === 'invalidPackage'
+              ? t('plugins.updates.misplaced').replace('{name}', name)
+              : t(`plugins.error.${status.error}`)}
           </Typography>
         )
       )}

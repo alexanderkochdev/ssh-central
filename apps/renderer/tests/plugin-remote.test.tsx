@@ -245,6 +245,8 @@ describe('Installation per Link', () => {
     const warning = within(dialog).getByText(/andere Quelle/);
     expect(warning.textContent).toContain('original/demo');
     expect(warning.textContent).toContain('acme/demo');
+    expect(warning.textContent).toContain('Berechtigungen und Optionen werden zurückgesetzt');
+    expect(warning.textContent).toContain('Daten und Secrets bleiben erhalten');
     expect(within(dialog).getByText(/Bereits installiert: v1\.0\.0/)).toBeTruthy();
   });
 
@@ -316,6 +318,15 @@ describe('Plugin-Updates im Dialog', () => {
     api.checkUpdates.mockRejectedValue(new Error('IPC'));
     await userEvent.click(button('Nach Updates suchen'));
     expect(await screen.findByText('Die Suche ist fehlgeschlagen. Versuche es erneut.')).toBeTruthy();
+  });
+});
+
+describe('Falsch benannter Plugin-Ordner', () => {
+  it('nennt den Ausweg statt ein ungueltiges ZIP zu melden', async () => {
+    mockApi({ plugins: [plugin()], updates: [failed('invalidPackage')] });
+    await openPluginsDialog();
+    expect(await screen.findByText(/benenne den Ordner im Plugin-Verzeichnis in „demo“ um/)).toBeTruthy();
+    expect(screen.queryByText(/Das ZIP ist kein/)).toBeNull();
   });
 });
 
