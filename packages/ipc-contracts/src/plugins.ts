@@ -206,6 +206,70 @@ export interface PluginApprovalRequest {
   requestedPermissions?: PluginPermission[];
 }
 
+// ------------------------------------------------------------ Installation per URL / Updates
+
+export type PluginRemoteErrorCode =
+  | 'invalidUrl'
+  | 'notFoundOrPrivate'
+  | 'tokenRejected'
+  | 'rateLimited'
+  | 'network'
+  | 'noRelease'
+  | 'noAsset'
+  | 'ambiguousAsset'
+  | 'tooLarge'
+  | 'digestMissing'
+  | 'digestMismatch'
+  | 'invalidPackage'
+  | 'versionMismatch'
+  | 'idMismatch'
+  | 'notNewer'
+  | 'noSource'
+  | 'ticketExpired'
+  | 'busy'
+  | 'loadFailed'
+  | 'keystoreUnavailable'
+  | 'unknown';
+
+/** Fehler kommen nur als Code an; Rohmeldungen bleiben im Main-Process. */
+export type PluginRemoteResult<T> = { ok: true; value: T } | { ok: false; code: PluginRemoteErrorCode };
+
+export type PluginPrepareRequest = { kind: 'install'; url: string } | { kind: 'update'; name: string };
+
+/** Geladenes und geprueftes, aber noch nicht installiertes Paket. */
+export interface PluginInstallPreview {
+  /** Einmalig, verfaellt nach 15 Minuten. */
+  ticket: string;
+  name: string;
+  version: string;
+  description?: string;
+  /** Installierte Version oder `null` bei einer Neuinstallation. */
+  currentVersion: string | null;
+  repo: string;
+  releaseUrl: string;
+  sizeBytes: number;
+  requestedPermissions: PluginPermission[];
+  /** Gegenueber der installierten Version neu angefragte Berechtigungen (Neuinstallation: alle). */
+  addedPermissions: PluginPermission[];
+  /** Bisherige Quelle, falls sie von `repo` abweicht. */
+  replacesRepo: string | null;
+}
+
+export interface PluginUpdateStatus {
+  name: string;
+  current: string;
+  repo: string | null;
+  latest: string | null;
+  available: boolean;
+  releaseUrl?: string;
+  error?: PluginRemoteErrorCode;
+}
+
+/** Status des GitHub-Tokens fuer private Repos; der Wert selbst verlaesst den Main-Process nie. */
+export interface PluginTokenStatus {
+  configured: boolean;
+}
+
 // ------------------------------------------------------------ Logging (US-9.2)
 
 export type PluginLogLevel = 'info' | 'warn' | 'error';
