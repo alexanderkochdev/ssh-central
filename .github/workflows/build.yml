@@ -62,6 +62,14 @@ jobs:
         id: package-build
         run: pnpm build
 
+      # Der PR-Lauf veroeffentlicht nichts, packt die App aber (ohne Installer) und prueft sie per
+      # `afterPack`-Hook (scripts/verify-package.mjs): So faellt ein natives Modul, das beim Nutzer
+      # nicht laedt, vor dem Merge auf. Bei einem Push uebernehmen das die Packaging-Jobs.
+      - name: Verify packaged app
+        id: verify-package
+        if: github.event_name == 'pull_request'
+        run: pnpm --filter @ssh-central/desktop package:check
+
       # Coverage-Berichte aufheben (HTML + json-summary je Paket), damit ein
       # fehlgeschlagener Threshold ohne lokalen Re-Run nachvollziehbar ist.
       - name: Upload coverage reports
@@ -90,6 +98,7 @@ jobs:
             echo "| Lint | ${{ steps.lint.outcome || 'skipped' }} |"
             echo "| Test + Coverage | ${{ steps.test.outcome || 'skipped' }} |"
             echo "| Build | ${{ steps.package-build.outcome || 'skipped' }} |"
+            echo "| Gepackte App | ${{ steps.verify-package.outcome || 'skipped' }} |"
             echo ""
             echo "Lokal reproduzieren (ohne Turbo-Cache, exakt wie hier):"
             echo '```bash'
@@ -101,7 +110,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Paketiert bei JEDEM Push (develop/main) und laedt die Installer als Artifacts hoch.
-  # (Bei Pull Requests nur Checks, um schwere Packaging-Runs zu vermeiden.)
+  # (Bei Pull Requests entstehen keine Installer, nur die Pruefung der gepackten App.)
   package:
     if: github.event_name == 'push'
     needs: build
@@ -132,6 +141,7 @@ jobs:
 
       # `--publish never` (siehe package-Skript): Veroeffentlichen uebernehmen nur die
       # Release-Jobs (`release` fuer Stable-Tags, `develop-release` fuer den dev-Kanal).
+      # Der `afterPack`-Hook prueft die gepackte App; schlaegt er fehl, gibt es kein Artifact.
       - name: Package
         run: pnpm package
 
@@ -197,6 +207,11 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # Vor dem Anlegen der Pre-Release pruefen: Der naechste Schritt erstellt sie, bevor
+      # electron-builder packt - ohne diesen Schritt bliebe bei einem Fehler eine leere Release.
+      - name: Verify packaged app
+        run: pnpm --filter @ssh-central/desktop package:check
 
       # `-c.publish.channel=dev` erzeugt dev.yml / dev-linux.yml, `releaseType=prerelease`
       # legt die GitHub-Release als Pre-Release an (fuer Stable-Nutzer unsichtbar).

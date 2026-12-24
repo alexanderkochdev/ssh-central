@@ -1,6 +1,7 @@
 import { clipboard, ipcMain } from 'electron';
 import { IpcChannels, VAULT_SETTINGS_DEFAULTS } from '@ssh-central/ipc-contracts';
 import { VaultError } from '@ssh-central/vault';
+import log from 'electron-log';
 import type {
   GenerateSshKeyRequest,
   ImportSshKeyRequest,
@@ -15,6 +16,7 @@ import type {
   VaultUnlockRequest,
 } from '@ssh-central/ipc-contracts';
 import { ClipboardGuard } from '../services/clipboard-guard.js';
+import { describeCauses } from '../services/error-causes.js';
 import type { AppServices } from './types.js';
 
 export interface VaultIpcOptions {
@@ -28,6 +30,22 @@ const MAX_FAILED_ATTEMPTS = 5;
 const BASE_BACKOFF_MS = 2_000;
 let failedAttempts = 0;
 let lockUntil = 0;
+
+/**
+ * Haelt die technische Ursache fest (z.B. warum das native Argon2-Modul nicht laedt); der Renderer
+ * bekommt nur die verstaendliche Meldung. Ohne Ursache (falsches Passwort) wird nichts protokolliert.
+ */
+async function withCauseLogging<T>(action: Promise<T>): Promise<T> {
+  try {
+    return await action;
+  } catch (error) {
+    const causes = describeCauses(error);
+    if (causes.length > 0) {
+      log.error(`[vault] ${(error as Error).message}\n${causes.join('\n')}`);
+    }
+    throw error;
+  }
+}
 
 /** Registriert die Vault-Ipc-Handler (Tresor + Einträge + SSH-Keychain). */
 export function registerVaultIpc(
@@ -47,7 +65,7 @@ export function registerVaultIpc(
   ipcMain.handle(IpcChannels.vaultSwitch, (_event, name: string) => services.vault.switchVault(name));
 
   ipcMain.handle(IpcChannels.vaultCreate, (_event, request: VaultCreateOptions) =>
-    services.vault.create(request.name, request.masterPassword),
+    withCauseLogging(services.vault.create(request.name, request.masterPassword)),
   );
 
   ipcMain.handle(IpcChannels.vaultUnlock, async (_event, request: VaultUnlockRequest) => {
@@ -57,7 +75,7 @@ export function registerVaultIpc(
       throw new Error(`Zu viele Fehlversuche. Bitte in ${waitSec}s erneut versuchen.`);
     }
     try {
-      await services.vault.unlock(request.masterPassword);
+      await withCauseLogging(services.vault.unlock(request.masterPassword));
       failedAttempts = 0;
       onUnlock();
     } catch (error) {
@@ -84,7 +102,7 @@ export function registerVaultIpc(
   });
 
   ipcMain.handle(IpcChannels.vaultChangeMasterPassword, (_event, request: VaultChangeMasterPasswordRequest) =>
-    services.vault.changeMasterPassword(request.currentPassword, request.newPassword),
+    withCauseLogging(services.vault.changeMasterPassword(request.currentPassword, request.newPassword)),
   );
 
   // ----------------------------------------------------------------- Eintraege

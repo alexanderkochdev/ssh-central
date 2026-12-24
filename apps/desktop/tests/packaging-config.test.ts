@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { load } from 'js-yaml';
 
 /**
@@ -24,6 +25,7 @@ const desktopRoot = join(__dirname, '..');
 const repoRoot = join(desktopRoot, '../..');
 
 interface BuilderConfig {
+  afterPack: string;
   directories: { output: string };
   win: { artifactName: string };
   linux: { artifactName: string };
@@ -123,6 +125,32 @@ describe('CI-Upload passt zum electron-builder-Output', () => {
 
   it('schlaegt laut fehl, wenn nichts gebaut wurde (kein stilles "warn")', () => {
     expect(uploadStep.with!['if-no-files-found']).toBe('error');
+  });
+});
+
+describe('Pruefung der gepackten App', () => {
+  const isCheck = (step: WorkflowStep) => step.run?.includes('package:check') === true;
+
+  it('haengt am Packen selbst und gilt damit fuer jeden Weg zum Installer', () => {
+    expect(builder.afterPack).toBe('scripts/verify-package.mjs');
+  });
+
+  it('liefert die geprueften Binaries aus statt sie auf dem Runner neu zu bauen', () => {
+    // @electron/rebuild baut jedes Modul mit `binding.gyp`; das Ergebnis haette Vorrang vor den Prebuilds.
+    const argon2Dir = dirname(createRequire(import.meta.url).resolve('argon2'));
+    expect(existsSync(join(argon2Dir, 'binding.gyp'))).toBe(false);
+  });
+
+  it('laeuft in Pull Requests auf allen Plattformen der Checks', () => {
+    const step = workflow.jobs.build!.steps.find(isCheck);
+    expect(step?.if).toBe("github.event_name == 'pull_request'");
+  });
+
+  it('laeuft im dev-Kanal, bevor die Pre-Release angelegt wird', () => {
+    const steps = workflow.jobs['develop-release']!.steps;
+    const check = steps.findIndex(isCheck);
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(steps.findIndex((step) => step.run?.includes('gh release create')));
   });
 });
 

@@ -13,7 +13,7 @@
 
 | Ebene | Wer macht es | Ergebnis |
 |-------|--------------|----------|
-| Checks | CI-Job `build` (Windows + Linux) bei **jedem** Push und PR | typecheck, lint, test+coverage, build |
+| Checks | CI-Job `build` (Windows + Linux) bei **jedem** Push und PR | typecheck, lint, test+coverage, build; bei PRs zusätzlich Prüfung der gepackten App |
 | Installer | CI-Job `package` bei jedem **Push** auf `develop`/`main` | `.exe`, `.AppImage`, `.deb` als Workflow-Artifacts |
 | Develop-Pre-Release | CI-Job `develop-release` bei jedem **Push** auf `develop` (nach `build`) | GitHub-**Pre-Release** im Kanal `dev` (`dev.yml` / `dev-linux.yml`) |
 | Release | CI-Job `release` bei einem **Tag-Push** `v*` | GitHub-Release mit Installern + Update-Metadaten |
@@ -55,6 +55,25 @@ Nur eine Plattform bauen: `pnpm package:win` bzw. `pnpm package:linux`.
 > Renderer **vor** dem Desktop-Paket gebaut wird. Ein direktes
 > `pnpm --filter @ssh-central/desktop package` überspringt den Build; `copy-renderer.mjs`
 > bricht dann mit einem Hinweis ab, statt eine App ohne UI zu paketieren.
+
+### Prüfung der gepackten App
+
+`apps/desktop/scripts/verify-package.mjs` läuft als `afterPack`-Hook von electron-builder, also bei jedem
+Packen und **bevor** Installer entstehen oder etwas hochgeladen wird. Schlägt die Prüfung fehl, bricht das
+Packen ab.
+
+- **Windows, DLL-Importe**: Jede DLL, die ein mitgeliefertes `.node`-Modul braucht, muss zu Windows gehören
+  oder neben dem Modul liegen. Die Prüfung liest nur Dateien. Sie schlägt deshalb auch auf CI-Runnern an,
+  auf denen die Visual-C++-Laufzeit installiert ist.
+- **Argon2-Probelauf**: Das mitgelieferte Electron lädt Argon2 aus dem Paket und berechnet einen bekannten
+  Hash (nur auf der Zielplattform selbst).
+
+Ohne Installer, wie in Pull Requests und vor dem Anlegen eines Develop-Pre-Release:
+
+```bash
+pnpm build
+pnpm --filter @ssh-central/desktop package:check
+```
 
 ### Pre-Release lokal testen
 
@@ -160,6 +179,7 @@ sondern für electron-updater sichtbar sind.
 4. Die Version erhält den expliziten Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`. Der Workflow legt
    diesen Tag auf `GITHUB_SHA` gezielt als Pre-Release an; wenn er durch den ersten
    Matrix-Job bereits existiert, werden Titel und Notes aktualisiert.
+   Vorher prüft `package:check` die gepackte App; bei einem Fehler entsteht kein Pre-Release.
 5. `electron-builder --publish always -c.publish.channel=dev -c.publish.releaseType=prerelease`
    findet das Pre-Release über den aus der Paketversion abgeleiteten Tag
    `v<version>-dev.<run>` und lädt die Assets dorthin hoch.
@@ -388,6 +408,7 @@ Threshold-Fehlschlag ohne lokalen Re-Run nachvollziehbar ist.
 | `Typecheck` rot | `pnpm typecheck` lokal — prüft auch die `tests/`-Projekte |
 | `Test` rot mit Threshold-Meldung | Artifact `coverage-<os>` laden, `coverage/index.html` öffnen |
 | `Test` nur auf Linux rot | plattformabhängige Zweige (z. B. `openers.ts`) — Thresholds sind auf das Linux-Niveau gesetzt |
+| `verify-package`: „braucht … .dll“ | Ein natives Modul braucht eine DLL, die auf Nutzer-PCs fehlen kann → Paket mit statisch gelinkter Laufzeit wählen, nicht die Prüfung lockern |
 | `package` rot mit `if-no-files-found: error` | electron-builder hat nichts geschrieben → Ursache im Packaging-Log, nicht im Upload |
 | `ENOENT … dist/assets/*.js.map` beim Build | Zwei parallele Vite-Builds im selben `dist/`. Darf nicht mehr auftreten: `@ssh-central/renderer` ist devDependency von `@ssh-central/desktop`, damit Turbo die Reihenfolge kennt (abgesichert in `packaging-config.test.ts`) |
 | Release ohne Assets | `package`-Job war rot oder der Upload-Glob passt nicht zu `directories.output` |

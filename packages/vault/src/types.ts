@@ -30,8 +30,8 @@ export interface VaultErrorOptions {
 
 /** Fehler, der als abgegrenzte Entitaet ueber IPC propagiert wird (keine internen Stacks mit Secrets). */
 export class VaultError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'VaultError';
   }
 }

@@ -21,8 +21,9 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 - **Format**: KeePass KDBX4, implementiert mit `kdbxweb`. Interoperabel mit KeePassXC.
 - **Master-Passwort**: Mindestlaenge **12 Zeichen** (`MIN_MASTER_PASSWORD_LENGTH`, geteilt zwischen
   UI in `ipc-contracts` und Main-Enforcement in `packages/vault`).
-- **KDF**: Argon2id (`kdbxweb.Consts.KdfId.Argon2id`), ausgefuehrt ueber die native
-  `@node-rs/argon2`-Implementierung (Prebuilt-Binary, kein Toolchain-Compile noetig).
+- **KDF**: Argon2id (`kdbxweb.Consts.KdfId.Argon2id`), ausgefuehrt ueber die C-Referenzimplementierung
+  im nativen Paket `argon2` (Prebuilt-Binary, kein Toolchain-Compile und keine Visual-C++-Laufzeit noetig).
+  Laedt das Modul nicht, bleibt der Tresor zu; es gibt keinen Rueckfall auf eine schwaechere KDF.
   Standard-Parameter stammen aus kdbxweb (Memory-heavy Defaults); Werte sind konfigurierbar.
 - **Verschlüsselung**: AES-256 (KDBX4-Default) oder ChaCha20.
 - **Brute-Force-Throttle**: Nach 5 Fehlversuchen beim Entsperren greift ein exponentiell wachsender
