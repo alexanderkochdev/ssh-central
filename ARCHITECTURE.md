@@ -61,7 +61,8 @@ graph TD
    werden die `VaultSettings` aus der `.kdbx` geladen, ihre Main-Wirkungen (Auto-Lock,
    SFTP-Parallelität) angewandt und der Stand an die UI gepusht.
    Auch die Hosts liegen in der `.kdbx`; Hosts einer alten `hosts.json` werden übernommen, bevor der
-   Aufruf antwortet. Gesperrt ist die Host-Liste leer.
+   Aufruf antwortet. Danach hebt `KdbxVault.strengthenKdf` schwache Argon2-Werte einmalig an.
+   Gesperrt ist die Host-Liste leer.
    **Speichern** (`KdbxVault.mutate`): Datei lesen → bei fremder Änderung `Kdbx.merge()` → Änderung →
    verschlüsseln → Datei erneut prüfen → atomar ersetzen. Passt das Master-Passwort oder die Datenbank
    nicht mehr, bricht der Vorgang ab, ohne zu überschreiben.

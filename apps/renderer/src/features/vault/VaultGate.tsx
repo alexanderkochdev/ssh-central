@@ -60,7 +60,7 @@ export function VaultGate() {
   }
 
   async function handleCreateDatabase() {
-    if (!newName.trim() || newPassword.length < MIN_MASTER_PASSWORD_LENGTH || newPassword !== newConfirm) {
+    if (loading || !newName.trim() || newPassword.length < MIN_MASTER_PASSWORD_LENGTH || newPassword !== newConfirm) {
       return;
     }
     await create(newName.trim(), newPassword);
@@ -74,14 +74,16 @@ export function VaultGate() {
 
   async function handleSetup(event: FormEvent) {
     event.preventDefault();
-    if (activeName && setupPassword === setupConfirm && setupPassword.length >= MIN_MASTER_PASSWORD_LENGTH) {
+    if (!loading && activeName && setupPassword === setupConfirm && setupPassword.length >= MIN_MASTER_PASSWORD_LENGTH) {
       await create(activeName, setupPassword);
     }
   }
 
   async function handleUnlock(event: FormEvent) {
     event.preventDefault();
-    await unlock(password);
+    if (!loading) {
+      await unlock(password);
+    }
   }
 
   if (status === 'checking') {
@@ -133,6 +135,7 @@ export function VaultGate() {
         <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
           <TextField
             select
+            disabled={loading}
             label={t('vault.selectDatabase')}
             value={activeName}
             onChange={(e) => void handleSwitch(e.target.value)}
@@ -215,8 +218,8 @@ export function VaultGate() {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateOpen(false)}>{t('action.cancel')}</Button>
-          <Button variant="contained" onClick={() => void handleCreateDatabase()} disabled={!newName.trim() || newPassword.length < MIN_MASTER_PASSWORD_LENGTH || newPassword !== newConfirm}>
-            {t('vault.create')}
+          <Button variant="contained" onClick={() => void handleCreateDatabase()} disabled={loading || !newName.trim() || newPassword.length < MIN_MASTER_PASSWORD_LENGTH || newPassword !== newConfirm}>
+            {loading ? <CircularProgress size={22} /> : t('vault.create')}
           </Button>
         </DialogActions>
       </Dialog>

@@ -18,3 +18,8 @@ export function runExclusive<T>(key: string, task: () => Promise<T>): Promise<T>
   });
   return result;
 }
+
+/** Wartet auf alle laufenden Zugriffe. `undefined`, wenn gerade keiner laeuft. */
+export function pendingVaultAccess(): Promise<void> | undefined {
+  return tails.size === 0 ? undefined : Promise.all(tails.values()).then(() => undefined);
+}

@@ -41,7 +41,7 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
 ## Features
 
 - **Sicherer Tresor (KeePass/KDBX)** — SSH-Keys und Benutzername/Passwort verschlüsselt in
-  einer `.kdbx`-Datei, entsperrbar mit einem selbst gewählten Master-Passwort (Argon2id KDF).
+  einer `.kdbx`-Datei, entsperrbar mit einem selbst gewählten Master-Passwort (Argon2id, 256 MiB).
   Kompatibel mit KeePassXC. Auto-Lock nach Inaktivität, Master-Passwort-Wechsel. Hosts reisen in
   derselben Datei mit: [Ein Tresor auf zwei Geräten](#ein-tresor-auf-zwei-geräten).
 - **Host-Manager** — Unbegrenzt viele Hosts, Gruppen, Tags; schnelle Suche, Filter &
@@ -133,6 +133,12 @@ Benutzer-Einstellungen (Design, Sprache …) und Plugins.
   Eintrags-Historie (KeePassXC). Angezeigt werden fremde Änderungen nach dem nächsten Speichern oder Entsperren.
 - Legt ein Sync-Dienst eine Konfliktkopie an (beide Geräte offline geändert), lässt sie sich in KeePassXC über
   _Datenbank → Aus Datenbank zusammenführen_ einmischen.
+- Tresore älterer Versionen werden beim ersten Entsperren einmalig besser gegen Durchprobieren des
+  Master-Passworts geschützt. Das dauert etwa eine Sekunde länger. Danach dauern Entsperren und Speichern rund eine
+  halbe Sekunde. Bei einem Sync-Ordner: auf einem Gerät entsperren, den Abgleich abwarten, dann auf dem anderen.
+- **Alte Kopien** der Tresor-Datei (Backups, Versionsverlauf des Sync-Dienstes) behalten den schwachen Schutz. Bei
+  einem kurzen oder erratbaren Master-Passwort: alte Kopien löschen und das Passwort ändern. Der Wechsel
+  allein schützt alte Kopien nicht, sie bleiben mit dem alten Passwort lesbar.
 - Ältere Versionen zeigen Hosts aus dem Tresor nicht an, lassen sie aber unverändert. War der Tresor dort schon
   vorher offen, überschreibt ihr Speichern neuere Änderungen. Deshalb erst beide Geräte aktualisieren.
 - Von der früheren `hosts.json` bleibt eine Sicherung als `hosts.json.backup` neben der Datei liegen

@@ -95,6 +95,17 @@ describe('SettingComponent', () => {
     expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('5');
   });
 
+  it('Number-Input: Verlassen ohne Aenderung meldet nichts (kein unnoetiger Tresor-Schreibvorgang)', () => {
+    const onChange = vi.fn();
+    render(<SettingComponent definition={definition({ type: 'number' })} value={5} onChange={onChange} t={t} />);
+    const input = screen.getByRole('spinbutton') as HTMLInputElement;
+    fireEvent.blur(input);
+    fireEvent.change(input, { target: { value: '05' } });
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe('5');
+  });
+
   it('rendert ein Text-Input', () => {
     render(<SettingComponent definition={definition({ type: 'string', default: '' })} value="hello" onChange={() => {}} t={t} />);
     expect(screen.getByDisplayValue('hello')).toBeTruthy();

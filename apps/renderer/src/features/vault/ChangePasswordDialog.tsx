@@ -16,6 +16,7 @@ interface ChangePasswordDialogProps {
 /** Aendert das Master-Passwort des Tresors (verifiziert das aktuelle im Main-Process). */
 export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProps) {
   const changeMasterPassword = useVaultStore((s) => s.changeMasterPassword);
+  const loading = useVaultStore((s) => s.loading);
   const error = useVaultStore((s) => s.error);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -23,7 +24,7 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (next !== confirm) {
+    if (loading || next !== confirm) {
       return;
     }
     const ok = await changeMasterPassword(current, next);
@@ -56,7 +57,7 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" variant="contained">
+          <Button type="submit" variant="contained" disabled={loading}>
             Aendern
           </Button>
         </DialogActions>

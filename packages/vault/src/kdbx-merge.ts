@@ -1,5 +1,6 @@
 import * as kdbxweb from 'kdbxweb';
 import { createHash } from 'node:crypto';
+import { adoptHeader } from './kdf.js';
 import { VaultError } from './types.js';
 
 /**
@@ -157,8 +158,8 @@ export function mergeDatabase(local: kdbxweb.Kdbx, disk: kdbxweb.Kdbx): void {
       merged.previousParentGroup = group.previousParentGroup;
     }
   }
-  // Format und KDF-Staerke der Datei uebernehmen (z.B. in KeePassXC verschaerft).
-  local.header = disk.header;
+  // Format und KDF der Datei uebernehmen (z.B. in KeePassXC verschaerft), aber nie schwaecher werden.
+  adoptHeader(local, disk);
 }
 
 function hasSameFields(a: kdbxweb.KdbxEntry, b: kdbxweb.KdbxEntry): boolean {

@@ -4,7 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostRecord } from '../src/host-entries.js';
-import { KdbxVault } from '../src/kdbx-vault.js';
+import type { KdbxVault } from '../src/kdbx-vault.js';
+import { fastVault } from './kdf-helpers.js';
 
 const PW = 'pw-1234567890';
 const ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
@@ -30,7 +31,7 @@ function hostEntries(db: kdbxweb.Kdbx): kdbxweb.KdbxEntry[] {
 }
 
 async function reopen(): Promise<KdbxVault> {
-  const next = new KdbxVault(file);
+  const next = fastVault(file);
   await next.unlock(PW);
   return next;
 }
@@ -38,7 +39,7 @@ async function reopen(): Promise<KdbxVault> {
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'ssh-central-hosts-'));
   file = join(dir, 'vault.kdbx');
-  vault = new KdbxVault(file);
+  vault = fastVault(file);
   await vault.create(PW);
 });
 

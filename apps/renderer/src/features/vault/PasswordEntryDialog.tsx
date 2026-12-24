@@ -20,6 +20,7 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
   const [title, setTitle] = useState('');
   const [userName, setUserName] = useState('');
   const [password, setPassword] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,6 +39,7 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
       return;
     }
     setError(null);
+    setIsSaving(true);
     try {
       const fields = { title, userName, ...(password ? { password } : {}) };
       if (entry) {
@@ -48,6 +50,8 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
       onSaved();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -69,7 +73,9 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
         </DialogContent>
         <DialogActions>
           <Button onClick={onClose}>Abbrechen</Button>
-          <Button type="submit" variant="contained">Speichern</Button>
+          <Button type="submit" variant="contained" disabled={isSaving}>
+            Speichern
+          </Button>
         </DialogActions>
       </form>
     </Dialog>

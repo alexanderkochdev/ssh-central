@@ -5,6 +5,8 @@ export default defineConfig({
     environment: 'node',
     globals: true, // aktiviert @testing-library/react Auto-Cleanup
     include: ['tests/**/*.test.{ts,tsx}'],
+    // komplette MUI-Dialoge: auf ausgelasteten CI-Runnern (alle Pakete parallel) reichen 5 s nicht.
+    testTimeout: 20_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary', 'html'],

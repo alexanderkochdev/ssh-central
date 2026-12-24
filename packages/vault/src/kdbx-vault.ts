@@ -14,6 +14,7 @@ import {
   type HostRecord,
 } from './host-entries.js';
 import { changeEntry, mergeDatabase, normalizeNewTimes, removeEntry, stableUuid } from './kdbx-merge.js';
+import { isArgon2, isBelowTarget, KDF_TARGET, raiseToTarget, type KdfStrength } from './kdf.js';
 import type { SecretFields, VaultEntry, VaultState } from './types.js';
 import { VaultError } from './types.js';
 
@@ -39,6 +40,17 @@ interface OpenVault {
   synced: ArrayBuffer;
 }
 
+export interface KdbxVaultOptions {
+  /**
+   * NUR FUER TESTS: billigere KDF-Zielwerte, damit die Suite schnell bleibt. Die App setzt das nie;
+   * ohne Angabe gilt immer `KDF_TARGET`.
+   */
+  testOnlyKdfTarget?: KdfStrength;
+}
+
+/** `foreign`: AES-KDF o.ae., bewusst in einem anderen Programm gewaehlt und deshalb nicht angefasst. */
+export type KdfCheckResult = 'unchanged' | 'strengthened' | 'foreign';
+
 /**
  * KeePass/KDBX-Vault fuer SSH Central.
  *
@@ -56,7 +68,14 @@ export class KdbxVault {
   private open: OpenVault | null = null;
   private _state: VaultState = 'no-vault';
 
-  constructor(private readonly filePath: string) {}
+  private readonly kdfTarget: KdfStrength;
+
+  constructor(
+    private readonly filePath: string,
+    options: KdbxVaultOptions = {},
+  ) {
+    this.kdfTarget = options.testOnlyKdfTarget ?? KDF_TARGET;
+  }
 
   get state(): VaultState {
     return this._state;
@@ -92,6 +111,8 @@ export class KdbxVault {
       const db = kdbxweb.Kdbx.create(toCredentials(masterPassword), VAULT_NAME);
       // Argon2id-KDF statt Standard-AES-KDF (wesentlich schwerer zu brute-forcen).
       db.setKdf(kdbxweb.Consts.KdfId.Argon2id);
+      // Die Standardwerte von kdbxweb (1 MiB, 2 Durchlaeufe) sind viel zu schwach.
+      raiseToTarget(db.header, this.kdfTarget);
       for (const group of db.getDefaultGroup().allGroups()) {
         normalizeNewTimes(group);
       }
@@ -117,6 +138,32 @@ export class KdbxVault {
         throw new VaultError('Das Master-Passwort ist falsch oder die Tresor-Datei ist beschädigt.');
       }
       this.adopt({ db, synced });
+    });
+  }
+
+  /**
+   * Hebt einen Tresor mit schwachen Argon2-Werten (bis 1.6.1-dev.106: 1 MiB, 2 Durchlaeufe) auf die
+   * Mindeststaerke. Bei einem Fehler bleibt die Datei unveraendert und der Tresor mit den alten Werten
+   * offen und speicherbar; der naechste Aufruf versucht es erneut.
+   */
+  async strengthenKdf(): Promise<KdfCheckResult> {
+    return runExclusive(this.filePath, async () => {
+      const open = this.requireOpen();
+      if (!isArgon2(open.db.header)) {
+        return 'foreign';
+      }
+      if (!isBelowTarget(open.db.header, this.kdfTarget)) {
+        return 'unchanged';
+      }
+      return this.withRollback(open, async () => {
+        const onDisk = await this.pullFromDisk(open, open.synced);
+        // Ein anderes Geraet war schneller: nicht noch einmal schreiben (Konfliktkopien im Sync-Ordner).
+        if (!raiseToTarget(open.db.header, this.kdfTarget)) {
+          return 'unchanged';
+        }
+        await this.save(open, onDisk, true);
+        return 'strengthened';
+      });
     });
   }
 
@@ -158,7 +205,8 @@ export class KdbxVault {
         }
         open.db.credentials = toCredentials(newPassword);
         open.db.meta.keyChanged = new Date();
-        await this.save(open, bytes);
+        const isStrengthened = raiseToTarget(open.db.header, this.kdfTarget);
+        await this.save(open, bytes, isStrengthened);
       });
     });
   }
@@ -407,11 +455,18 @@ export class KdbxVault {
     return bytes;
   }
 
-  /** Verschluesselt und schreibt. Aendert sich die Datei waehrenddessen, wird vorher erneut gemischt. */
-  private async save(open: OpenVault, onDisk: ArrayBuffer | undefined): Promise<void> {
+  /**
+   * Verschluesselt und schreibt. Aendert sich die Datei waehrenddessen, wird vorher erneut gemischt.
+   * `shouldVerify` (nur bei neuen KDF-Werten, kostet eine weitere Ableitung) oeffnet das Ergebnis zur
+   * Probe, bevor es die einzige lesbare Datei ersetzt.
+   */
+  private async save(open: OpenVault, onDisk: ArrayBuffer | undefined, shouldVerify = false): Promise<void> {
     let known = onDisk;
     for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt += 1) {
       const data = await open.db.save();
+      if (shouldVerify) {
+        await this.assertReadable(data, open.db.credentials);
+      }
       const current = await this.pullFromDisk(open, known);
       if (current === undefined || isSameContent(current, known)) {
         await this.replaceFile(data);
@@ -424,6 +479,17 @@ export class KdbxVault {
     throw new VaultError(
       'Die Tresor-Datei wird gerade laufend von außen geändert. Es wurde nichts gespeichert. Bitte erneut versuchen.',
     );
+  }
+
+  private async assertReadable(data: ArrayBuffer, credentials: kdbxweb.KdbxCredentials): Promise<void> {
+    try {
+      await kdbxweb.Kdbx.load(data.slice(0), credentials);
+    } catch (error) {
+      throw new VaultError(
+        'Der neu verschlüsselte Tresor ließ sich zur Probe nicht wieder öffnen. Die Datei wurde nicht ersetzt.',
+        { cause: error },
+      );
+    }
   }
 
   /** Dateiinhalt oder undefined, wenn es (noch) keine Datei gibt. */

@@ -7,13 +7,13 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 
 | Bedrohung                                             | Abwehr                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Diebstahl der Vault-Datei (Kopie der `.kdbx`-Datei)   | Starke Verschlüsselung (AES-256 + Argon2-KDF). Ohne Master-Passwort unbrauchbar.                                                                                                                                                                                                                                                        |
+| Diebstahl der Vault-Datei (Kopie der `.kdbx`-Datei)   | AES-256 + Argon2id (256 MiB, 3 Durchläufe, 4 Bahnen). Den Rest trägt das Master-Passwort: Eine kopierte Datei lässt sich offline und ohne Limit durchprobieren, siehe [Schlüsselableitung](#schlüsselableitung-argon2).                                                                                                                 |
 | Passwort-Ausspähen im Renderer                        | Secrets leben im Main-Process; der Renderer ist sandboxed und hat keinen generischen Klartext-Zugriff. **Ausnahme:** ein bewusst ausgelöster Copy-/Anzeige-Vorgang (`vault:entryGet`) liefert genau ein Passwort an den Renderer, damit der Clipboard-Guard es kopieren kann — vorher per Dialog bestätigt, danach automatisch geleert. |
 | Malware im Renderer (XSS)                             | `contextIsolation`, `nodeIntegration: false`, `sandbox: true`, CSP.                                                                                                                                                                                                                                                                     |
 | Bösartiges/kompromittiertes Plugin                    | **Nicht abwehrbar** — Plugins laufen als nativer Code im Main-Process mit Benutzerrechten. Abgemildert durch: ausdrückliche Freigabe vor der ersten Ausführung, SDK-Berechtigungen (keine Sandbox), Pfad-Härtung, try/catch + Timeout-Guard. Nur vertrauenswürdige Plugins installieren.                                                |
 | Keys im Klartext auf der Platte                       | Private Keys werden nur im Vault (verschlüsselt) gespeichert.                                                                                                                                                                                                                                                                           |
 | Screen-Capture / HUD während Session                  | Optionale Warnung; Keys werden nie angezeigt.                                                                                                                                                                                                                                                                                           |
-| Brute-Force des Master-Passworts                      | Argon2id mit hohen Parametern (memory-heavy) + Rate-Limit pro Unlock-Versuch (exponentieller Backoff im Main-Process).                                                                                                                                                                                                                  |
+| Brute-Force des Master-Passworts                      | Gegen eine kopierte Datei: hoher Speicher- und Rechenaufwand je Versuch (Argon2id, 256 MiB). In der App: Rate-Limit pro Unlock-Versuch (exponentieller Backoff im Main-Process).                                                                                                                                                        |
 | Manipulation von Systempfaden (z.B. via Renderer-XSS) | Destruktive FS-Ops (Loeschen/Umbenennen/Anlegen) sind fuer Dateisystem-Root und kritische Systemverzeichnisse gesperrt (`assertNotProtected`).                                                                                                                                                                                          |
 
 ## Vault (KDBX)
@@ -24,7 +24,7 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 - **KDF**: Argon2id (`kdbxweb.Consts.KdfId.Argon2id`), ausgefuehrt ueber die C-Referenzimplementierung
   im nativen Paket `argon2` (Prebuilt-Binary, kein Toolchain-Compile und keine Visual-C++-Laufzeit noetig).
   Laedt das Modul nicht, bleibt der Tresor zu; es gibt keinen Rueckfall auf eine schwaechere KDF.
-  Standard-Parameter stammen aus kdbxweb (Memory-heavy Defaults); Werte sind konfigurierbar.
+  Werte und Umgang mit bestehenden Tresoren: [Schlüsselableitung](#schlüsselableitung-argon2).
 - **Verschlüsselung**: AES-256 (KDBX4-Default) oder ChaCha20.
 - **Brute-Force-Throttle**: Nach 5 Fehlversuchen beim Entsperren greift ein exponentiell wachsender
   Backoff im Main-Process; explizites Sperren setzt den Zaehler zurueck.
@@ -46,6 +46,52 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
   - Bei **Lock / Auto-Lock / Quit**: Referenzen auf Key-Material durch `wiping` (Überschreiben)
     und `null`-Assignment entfernen.
   - Keine Serialisierung von Secrets in Logs (`electron-log` filtert).
+
+### Schlüsselableitung (Argon2)
+
+Die Tresor-Datei wandert zwischen Geräten, Sync-Ordnern und Backups. Wer eine Kopie hat, kann das
+Master-Passwort offline durchprobieren; Rate-Limits der App helfen dagegen nicht. Dann zählen nur die
+Länge des Passworts und die Kosten je Versuch.
+
+| Wert       | Mindeststärke (`KDF_TARGET`) | Bis 1.6.1-dev.106 | Untere Referenz: RFC 9106, zweite Empfehlung |
+| ---------- | ---------------------------- | ----------------- | -------------------------------------------- |
+| Speicher   | **256 MiB**                  | 1 MiB             | 64 MiB                                       |
+| Durchläufe | **3**                        | 2                 | 3                                            |
+| Bahnen     | **4**                        | 1                 | 4                                            |
+| Zeit (CPU) | rund 450 ms                  | rund 2 ms         |                                              |
+
+Gemessen auf 2 Kernen; auf schnelleren Rechnern kürzer. **Korrektur:** Frühere Fassungen dieses Dokuments
+nannten die alten Werte „memory-heavy“. Das war falsch: Es waren die Standardwerte von `kdbxweb`, und
+1 MiB bremst Grafikkarten kaum.
+
+- **Fest statt einstellbar**: ein Wert in `packages/vault/src/kdf.ts`, keine Kalibrierung je Gerät (die Datei
+  gehört zu mehreren Geräten) und keine Einstellung. Wer mehr will, erhöht die Werte in KeePassXC.
+- **Einheit**: KDBX speichert den Speicher in Bytes, das Paket `argon2` erwartet KiB (rechnet `kdbxweb` um).
+- **Bestehende Tresore** werden beim Entsperren einmalig angehoben (`KdbxVault.strengthenKdf`), ebenso beim
+  Wechsel des Master-Passworts. Speicher und Durchläufe steigen jeweils mindestens auf das Ziel, stärkere Werte
+  und die Variante (Argon2d/Argon2id) bleiben. Die Bahnen steigen nur mit, wenn ohnehin angehoben wird: Sie
+  ändern nicht den Aufwand eines Rateversuchs, verkürzen aber die Wartezeit beim Entsperren.
+- **AES-KDF** (auch KDBX 3) wurde bewusst in einem anderen Programm gewählt und bleibt unverändert; es gibt nur
+  einen Hinweis im Protokoll. Umstellen geht in KeePassXC unter _Datenbank-Sicherheit → Verschlüsselungseinstellungen_.
+- **Sicher gegen Datenverlust**: Das Ergebnis wird vor dem Ersetzen zur Probe mit denselben Zugangsdaten
+  geöffnet. Scheitert etwas (Datei schreibgeschützt, Platte voll, zu wenig Speicher), bleibt die alte Datei
+  bytegleich, der Tresor offen und normal speicherbar; der nächste Unlock versucht es erneut. Es entsteht
+  keine schwache Sicherungskopie.
+- **Zusammenführen schwächt nie**: Je Argon2-Wert gilt der stärkere von Datei und Speicher, und Argon2 wird nicht
+  durch AES-KDF ersetzt, solange der Tresor offen ist.
+- **Ältere App-Versionen** öffnen verstärkte Tresore ohne Änderung. Beim Speichern behalten sie die Werte, die sie
+  beim Entsperren gelesen haben. War der Tresor in Version 1.6.0 schon **vor** der Verstärkung offen, schreibt sie
+  die schwachen Werte zurück (und überschreibt neuere Änderungen). 1.6.1-dev.106 übernimmt beim Speichern den Kopf der
+  Datei. Der nächste Speichervorgang oder Unlock einer neuen Version stellt die Stärke wieder her.
+- **Kein Zwischenspeichern des abgeleiteten Schlüssels**: Jedes Speichern leitet mit neuem Salt neu ab und dauert
+  deshalb rund eine halbe Sekunde (mit fremden Änderungen etwa doppelt so lang). Die Rechnung läuft in einem
+  eigenen Thread; die 256 MiB sind nur währenddessen belegt.
+
+**Was das nicht leistet:** Alte Kopien der Datei (Backups, Versionsverlauf eines Sync-Dienstes, Konfliktkopien)
+behalten den schwachen Schutz. Wer ein kurzes oder erratbares Master-Passwort hat, sollte alte Kopien löschen
+und das Passwort ändern. Der Passwortwechsel schützt alte Kopien **nicht**: Sie bleiben mit dem alten
+Passwort lesbar. Könnte eine solche Kopie in fremden Händen sein, müssen auch die darin gespeicherten Passwörter
+und Keys ausgetauscht werden.
 
 ## Plugins (Vertrauensmodell)
 
@@ -121,13 +167,13 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 
 ## Prozess-/Threading
 
-- Vault-Entschlüsselung läuft im Main-Process; lange KDF-Berechnungen werden nicht blockierend
-  ausgeführt (Worker), damit die UI flüssig bleibt — ohne Secrets an den Renderer zu geben.
+- Vault-Entschlüsselung läuft im Main-Process; Argon2 rechnet in nativen Threads und blockiert dessen
+  Event-Loop nicht. Beim Beenden wartet die App auf einen laufenden Schreibvorgang (höchstens 10 s).
 
 ## Security-Checkliste (Stand v1.1.0)
 
 - [x] CSP aktiv und getestet
-- [x] `kdbxweb` gepinnt; verwundbare transitive Dep (`@xmldom/xmldom`) per pnpm-Override auf 0.8.13+ angehoben; Argon2id-Defaults auditiert
+- [x] `kdbxweb` gepinnt; verwundbare transitive Dep (`@xmldom/xmldom`) per pnpm-Override auf 0.8.13+ angehoben; Argon2-Parameter festgelegt und per Test am Dateikopf geprüft
 - [x] Auto-Lock getestet (Timer feuert, Speicher geleert; persistierte Einstellung greift nach Neustart)
 - [x] Kein Secret in Logs/Fehlerberichten
 - [x] TOFU-Host-Key-Verifizierung implementiert (Fingerprint persistieren + Prüfung erzwingen)

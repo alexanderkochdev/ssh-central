@@ -12,6 +12,7 @@ import {
   type UserSettingsValues,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
+import { pendingVaultAccess } from '@ssh-central/vault';
 import { VaultService } from './services/vault-service.js';
 import { HostStore } from './services/host-store.js';
 import { UserSettings } from './services/user-settings.js';
@@ -550,11 +551,25 @@ app.whenReady().then(async () => {
   log.info('[main] window created');
 });
 
+/** So lange darf ein haengender Schreibvorgang (z.B. totes Netzlaufwerk) das Beenden hoechstens aufhalten. */
+const MAX_QUIT_DELAY_MS = 10_000;
+let quitDeadline: number | undefined;
+
 // Beim Beenden alle Verbindungen schließen und entschlüsseltes Material verwerfen.
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   sessionWindows?.closeAll();
   void services.ssh?.dispose();
   void services.sftp?.dispose();
+  // Ein Schreibvorgang dauert wegen der Schluesselableitung rund eine halbe Sekunde. Laeuft noch einer,
+  // erst abwarten: sonst ginge die letzte Aenderung verloren. Danach loest quit() dieses Ereignis erneut aus.
+  const pending = pendingVaultAccess();
+  quitDeadline ??= Date.now() + MAX_QUIT_DELAY_MS;
+  const remaining = quitDeadline - Date.now();
+  if (pending && remaining > 0) {
+    event.preventDefault();
+    void Promise.race([pending, new Promise((resolve) => setTimeout(resolve, remaining))]).then(() => app.quit());
+    return;
+  }
   services.vault?.lock();
 });
 

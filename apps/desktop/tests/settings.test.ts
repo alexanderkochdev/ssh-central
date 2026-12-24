@@ -13,6 +13,7 @@ import {
 import { UserSettings } from '../src/main/services/user-settings.js';
 import { VaultSettings } from '../src/main/services/vault-settings.js';
 import { KdbxVaultSettingsStorage } from '../src/main/services/kdbx-vault-settings-storage.js';
+import { CHEAP_VAULT } from './helpers/cheap-kdf.js';
 
 let dir: string | undefined;
 
@@ -174,8 +175,8 @@ describe('UserSettings (geräteweit, %APPDATA%/@ssh-local)', () => {
 describe('VaultSettings (pro .kdbx, portabel)', () => {
   it('folgt der aktiven Datenbank: nach einem Wechsel gelten und landen Werte im neuen Tresor', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaultset-'));
-    const first = new KdbxVault(join(dir, 'first.kdbx'));
-    const second = new KdbxVault(join(dir, 'second.kdbx'));
+    const first = new KdbxVault(join(dir, 'first.kdbx'), CHEAP_VAULT);
+    const second = new KdbxVault(join(dir, 'second.kdbx'), CHEAP_VAULT);
     await first.create('pw-1234567890');
     await second.create('pw-1234567890');
     let active = first;
@@ -193,7 +194,7 @@ describe('VaultSettings (pro .kdbx, portabel)', () => {
 
   it('round-trip ueber KdbxVaultSettingsStorage inkl. lock/unlock', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
-    const vault = new KdbxVault(join(dir, 'vault.kdbx'));
+    const vault = new KdbxVault(join(dir, 'vault.kdbx'), CHEAP_VAULT);
     await vault.create('pw-1234567890');
 
     const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
@@ -220,7 +221,7 @@ describe('VaultSettings (pro .kdbx, portabel)', () => {
 
   it('clammt und validiert Vault-Settings', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
-    const vault = new KdbxVault(join(dir, 'vault.kdbx'));
+    const vault = new KdbxVault(join(dir, 'vault.kdbx'), CHEAP_VAULT);
     await vault.create('pw-1234567890');
 
     const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));

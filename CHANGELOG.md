@@ -109,6 +109,18 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Fixed
 
+- **Tresor-Dateien waren zu schwach gegen Durchprobieren des Master-Passworts geschützt.** Argon2 lief mit nur
+  1 MiB Speicher und 2 Durchläufen (rund 2 ms je Versuch), entgegen der Angabe in `docs/security.md`. Jetzt sind
+  es mindestens 256 MiB, 3 Durchläufe und 4 Bahnen.
+  - Bestehende Tresore werden beim nächsten Entsperren automatisch umgestellt. Dieses erste Mal dauert etwa
+    eine Sekunde länger; danach brauchen Entsperren und Speichern rund eine halbe Sekunde. In KeePassXC höher
+    eingestellte Werte und Tresore mit AES-KDF bleiben unverändert.
+  - **Alte Kopien** (Backups, Versionsverlauf eines Sync-Dienstes) behalten den schwachen Schutz. Bei einem kurzen
+    oder erratbaren Master-Passwort: alte Kopien löschen und das Passwort ändern. Der Wechsel allein schützt
+    alte Kopien nicht, sie bleiben mit dem alten Passwort lesbar.
+- Beim Beenden wartet die App auf einen laufenden Tresor-Schreibvorgang, statt die letzte Änderung zu verlieren.
+- Doppelklick beim Anlegen einer Datenbank, eines Passworts oder eines Keys löst keinen zweiten Vorgang mehr aus.
+  Ein Zahlenfeld der Tresor-Einstellungen nur zu verlassen speichert den Tresor nicht mehr neu.
 - **Hosts fehlten auf dem zweiten Gerät**, obwohl Passwörter und Keys nach dem Entsperren da waren.
 - **Änderungen eines anderen Geräts gingen verloren**, wenn beide denselben Tresor offen hatten: Speichern
   überschrieb die ganze Datei. Jetzt werden beide Stände zusammengeführt. Wurde das Master-Passwort anderswo

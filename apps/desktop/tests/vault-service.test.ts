@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ import type { Host } from '@ssh-central/ipc-contracts';
 import { VaultService } from '../src/main/services/vault-service.js';
 import { resolveConnectionConfig } from '../src/main/services/credential-resolver.js';
 import { utils } from 'ssh2';
+import { CHEAP_VAULT } from './helpers/cheap-kdf.js';
 
 const PW = 'pw-1234567890';
 
@@ -34,8 +35,22 @@ afterEach(async () => {
 });
 
 describe('VaultService', () => {
-  it('create legt einen entsperrten Vault an und status meldet unlocked', async () => {
+  it('ohne Testoptionen (wie in der App) entsteht ein Tresor mit den vollen KDF-Werten', async () => {
     const service = new VaultService();
+    await service.create('main', PW);
+    // 256 MiB als UInt64 (Feld "M") im unverschluesselten Dateikopf.
+    const memory = Buffer.concat([
+      Buffer.from([0x05, 1, 0, 0, 0]),
+      Buffer.from('M'),
+      Buffer.from([8, 0, 0, 0]),
+      Buffer.from([0, 0, 0, 0x10, 0, 0, 0, 0]),
+    ]);
+    expect((await readFile(join(dir!, 'vaults', 'main.kdbx'))).includes(memory)).toBe(true);
+    expect(await service.strengthenKdf()).toBe('unchanged');
+  }, 30_000);
+
+  it('create legt einen entsperrten Vault an und status meldet unlocked', async () => {
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const status = await service.status();
@@ -45,7 +60,7 @@ describe('VaultService', () => {
   });
 
   it('lock/unlock wechselt den Status', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     service.lock();
@@ -57,7 +72,7 @@ describe('VaultService', () => {
   });
 
   it('unlock mit falschem Passwort wirft', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
     service.lock();
     await waitForLock();
@@ -66,7 +81,7 @@ describe('VaultService', () => {
   });
 
   it('listVaults listet existierende und aktive Vaults', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const meta = await service.listVaults();
@@ -74,7 +89,7 @@ describe('VaultService', () => {
   });
 
   it('switchVault auf eine nicht existierende Datenbank meldet no-vault', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const status = await service.switchVault('other');
@@ -83,7 +98,7 @@ describe('VaultService', () => {
   });
 
   it('switchVault sperrt die bisherige Datenbank', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
     const previous = service.underlying;
     await service.switchVault('other');
@@ -91,7 +106,7 @@ describe('VaultService', () => {
   });
 
   it('create mit vergebenem Namen laesst Datei und aktive Datenbank unberuehrt', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
     await service.createEntry({ title: 'wichtig' });
     await service.create('second', PW);
@@ -104,7 +119,7 @@ describe('VaultService', () => {
   });
 
   it('changeMasterPassword erlaubt anschliessendes Unlock mit dem neuen Passwort', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
     await service.changeMasterPassword(PW, 'pw-neu-9876543210');
 
@@ -115,7 +130,7 @@ describe('VaultService', () => {
   });
 
   it('createEntry/updateEntry/deleteEntry bilden einen Lebenszyklus', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const id = await service.createEntry({ title: 'Server', userName: 'root' });
@@ -130,7 +145,7 @@ describe('VaultService', () => {
   });
 
   it('generateKey speichert einen SSH-Key und liefert den oeffentlichen Teil', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const key = await service.generateKey({ keyType: 'ed25519', comment: 'dev' });
@@ -144,7 +159,7 @@ describe('VaultService', () => {
   });
 
   it('importKey importiert einen generierten Key', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const info = generateSshKey('rsa', 'work');
@@ -155,7 +170,7 @@ describe('VaultService', () => {
   });
 
   it('updateKey aendert Name/Notizen und berechnet Public Key + Fingerprint neu', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const first = generateSshKey('ed25519', 'first');
@@ -183,7 +198,7 @@ describe('VaultService', () => {
   });
 
   it('updateKey: Host-Referenz ueber die Eintrags-ID bleibt gueltig', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const first = generateSshKey('ed25519', 'first');
@@ -211,7 +226,7 @@ describe('VaultService', () => {
   });
 
   it('updateKey setzt und entfernt die Passphrase (Validierung mit neuer Passphrase)', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     const encryptedKey = utils.generateKeyPairSync('ed25519', {
@@ -258,7 +273,7 @@ describe('VaultService', () => {
   }, 30_000);
 
   it('updateKey lehnt Muell-Key ab und laesst den Eintrag unveraendert', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
     const info = generateSshKey('ed25519', 'keep');
     const created = await service.importKey({ privateKey: info.privateKey, title: 'Keep' });
@@ -274,7 +289,7 @@ describe('VaultService', () => {
   });
 
   it('getEntryPrivateKey liefert den privaten Key eines Eintrags', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
     const info = generateSshKey('ed25519');
     const created = await service.importKey({ privateKey: info.privateKey, title: 'Copy' });
@@ -284,7 +299,7 @@ describe('VaultService', () => {
   });
 
   it('updateKey/getEntryPrivateKey lehnen ungueltige IPC-Eingaben ab', async () => {
-    const service = new VaultService();
+    const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
     await expect(service.updateKey(null as never)).rejects.toThrow(/Ungueltige Anfrage/);
