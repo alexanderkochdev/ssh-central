@@ -107,7 +107,7 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Commits**: Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `build:`, `chore:`).
 - **Keine automatischen Versions-Bumps ohne expliziten User-Wunsch.**
 - **CI/CD**: ein Workflow (`.github/workflows/build.yml`). PR -> Checks (typecheck, lint,
-  test:coverage, build auf Windows + Linux); Push auf `develop`/`main` -> zusaetzlich Installer
+  test:coverage, build, Pruefung der gepackten App auf Windows + Linux); Push auf `develop`/`main` -> zusaetzlich Installer
   als Artifact; Tag-Push `vX.Y.Z` -> GitHub-Release mit Installern **und** Update-Metadaten
   (`latest*.yml`, `*.blockmap` - ohne die findet electron-updater kein Update).
   Kompletter Ablauf inkl. Fehlerbilder: `docs/releases.md`.
@@ -307,8 +307,13 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Workspace-Pakete sind ESM-only** (`"type":"module"`). Der Electron-Main/Preload läuft als
   CJS → die `@ssh-central/*`-Pakete werden beim electron-vite-Build **eingebündelt**
   (`electron.vite.config.ts`: `externalizeDepsPlugin({ exclude: workspacePackages })`).
-  Native/Transitive Deps (`ssh2`, `kdbxweb`, `@node-rs/argon2`, `cpu-features`) bleiben extern
+  Native/Transitive Deps (`ssh2`, `kdbxweb`, `argon2`, `cpu-features`) bleiben extern
   und sind direkte Deps von `@ssh-central/desktop`.
+- **Native Module duerfen unter Windows nur Systembibliotheken brauchen.** Die Visual-C++-Laufzeit
+  (`vcruntime140*.dll`) fehlt auf vielen PCs; `@node-rs/argon2` lud dort nicht und der Tresor blieb zu.
+  Deshalb `argon2` (Laufzeit statisch gelinkt). `scripts/verify-package.mjs` prueft das als
+  `afterPack`-Hook an der gepackten App, siehe `docs/releases.md`. `argon2` wird nie lokal gebaut
+  (`allowBuilds: false`, `patches/` entfernt `binding.gyp`); beim Versionssprung den Patch erneuern.
 - **Production-Renderer** wird über ein Custom-`app://`-Protocol serviert (`src/main/protocol.ts`),
   weil Vite ES-Module nicht über `file://` laden kann. Handler liest per `fs.readFile` (asar-bewusst).
 - **ssh2 natives Crypto-Binding** (`cpu-features`) braucht VS "Desktop development with C++";

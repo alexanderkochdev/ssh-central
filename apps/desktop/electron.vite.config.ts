@@ -4,7 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 // Da Electron-Main/Preload als CJS laufen, duerfen diese NIE externalisiert werden,
 // sonst schlaegt require('@ssh-central/*') mit ERR_PACKAGE_PATH_NOT_EXPORTED fehl.
 // Stattdessen werden sie beim Bundling eingebunden. Die nativen/Transitiv-Deps
-// (ssh2, cpu-features, kdbxweb, @node-rs/argon2) muessen extern bleiben (werden zur
+// (ssh2, cpu-features, kdbxweb, argon2) muessen extern bleiben (werden zur
 // Laufzeit aus node_modules geladen; nicht in der Abhaengigkeitsliste, damit
 // @electron/rebuild sie nicht nativ bauen muss).
 const workspacePackages = [
@@ -18,7 +18,7 @@ const externalTransitives = [
   'ssh2',
   'cpu-features',
   'kdbxweb',
-  '@node-rs/argon2',
+  'argon2',
   'electron-log',
   // electron-updater liest zur Laufzeit `app-update.yml` aus den Resources und muss
   // deshalb als echtes CJS-Modul aus node_modules geladen werden (nicht gebundelt).

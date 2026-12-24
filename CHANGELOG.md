@@ -103,6 +103,14 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Fixed
 
+- **Tresor ließ sich unter Windows ohne Visual-C++-Laufzeit nicht entsperren** („Cannot find native binding …“): Das native
+  Argon2-Modul brauchte diese Laufzeit, die nicht auf jedem PC installiert ist und nicht
+  mitgeliefert wurde. SSH Central nutzt jetzt `argon2` statt `@node-rs/argon2`; das Modul braucht nur
+  Windows selbst. Bestehende Tresore und KeePassXC-Kompatibilität bleiben unverändert.
+- Lädt Argon2 trotzdem nicht, erscheint eine verständliche Meldung statt des npm-Hinweises; die technische
+  Ursache steht im Protokoll.
+- **CI**: Jede gepackte App wird vor dem Veröffentlichen geprüft (DLL-Importe der nativen Module,
+  Argon2-Probelauf mit dem mitgelieferten Electron), auch in Pull Requests.
 - **Meldungen unten rechts in der installierten App**: `app://` und `plugin://` wurden in zwei Aufrufen
   von `registerSchemesAsPrivileged` angemeldet, der zweite ersetzte den ersten. Die Oberfläche lief
   dadurch nicht als sicherer Kontext, `crypto.randomUUID` und `navigator.clipboard` fehlten. Betroffen

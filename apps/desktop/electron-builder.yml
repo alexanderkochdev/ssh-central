@@ -13,7 +13,13 @@ directories:
 files:
   - out/**
   - package.json
+  # `argon2` bringt Binaries fuer alle Plattformen mit; gebaut wird nur Windows/Linux x64.
+  - '!**/node_modules/argon2/prebuilds/{darwin,freebsd}-*{,/**}'
+  - '!**/node_modules/argon2/prebuilds/linux-arm*{,/**}'
 asar: true
+# Prueft die gepackte App (DLL-Importe der nativen Module, Argon2-Probelauf), BEVOR daraus
+# Installer entstehen. Gilt fuer jeden Packaging-Weg, auch fuer `--publish always`.
+afterPack: scripts/verify-package.mjs
 # Update-Quelle fuer electron-updater. Erzeugt beim Packen zusaetzlich die Metadaten
 # (latest.yml / latest-linux.yml + .blockmap), die die App zum Selbst-Update braucht.
 # Das eigentliche Hochladen macht die CI: der `release`-Job fuer Stable-Tags, der

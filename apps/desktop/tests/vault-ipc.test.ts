@@ -17,6 +17,9 @@ vi.mock('electron', () => ({
   clipboard: ipcMock.clipboard,
 }));
 
+const logMock = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('electron-log', () => ({ default: logMock }));
+
 import { registerVaultIpc } from '../src/main/ipc/vault.ipc.js';
 
 function invoke(channel: string, ...args: unknown[]): unknown {
@@ -62,6 +65,7 @@ describe('registerVaultIpc', () => {
     ipcMock.handlers.clear();
     ipcMock.clipboard.readText.mockReset().mockReturnValue('');
     ipcMock.clipboard.writeText.mockReset();
+    logMock.error.mockReset();
     services = makeServices();
     onLock = vi.fn();
     onUnlock = vi.fn();
@@ -73,6 +77,25 @@ describe('registerVaultIpc', () => {
     await invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw-1234567890' });
     expect(services.vault.unlock).toHaveBeenCalledWith('pw-1234567890');
     expect(onUnlock).toHaveBeenCalled();
+  });
+
+  it('protokolliert die Ursachenkette, aber nie das Passwort', async () => {
+    const cause = new Error('Cannot find native binding', { cause: new Error('ERR_DLOPEN_FAILED: vcruntime140.dll') });
+    const failure = new Error('Argon2 konnte nicht geladen werden', { cause });
+    services.vault.unlock.mockRejectedValueOnce(failure);
+    await expect(invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'geheim-1234567' })).rejects.toBe(failure);
+    const logged = logMock.error.mock.calls.flat().join(' ');
+    expect(logged).toContain('Cannot find native binding');
+    expect(logged).toContain('vcruntime140.dll');
+    expect(logged).not.toContain('geheim-1234567');
+    await invoke(IpcChannels.vaultLock);
+  });
+
+  it('protokolliert ein falsches Passwort nicht', async () => {
+    services.vault.unlock.mockRejectedValueOnce(new Error('falsch'));
+    await expect(invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw-1234567890' })).rejects.toThrow('falsch');
+    expect(logMock.error).not.toHaveBeenCalled();
+    await invoke(IpcChannels.vaultLock);
   });
 
   it('sperrt nach 5 Fehlversuchen (Brute-Force-Throttle)', async () => {

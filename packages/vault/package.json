@@ -23,7 +23,7 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
-    "@node-rs/argon2": "^2.1.0",
+    "argon2": "^0.45.3",
     "kdbxweb": "^2.1.1",
     "ssh2": "^1.17.0"
   },

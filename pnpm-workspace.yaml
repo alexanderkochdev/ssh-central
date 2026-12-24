@@ -9,12 +9,20 @@ overrides:
   '@xmldom/xmldom': '>=0.8.13'
 
 # Native/Optimizer-Build-Skripte, die pnpm ausfuehren darf (pnpm v11 `allowBuilds`).
+# - argon2: bewusst aus - das Paket bringt fertige Binaries mit, ein lokaler Build waere eine andere
+#   Datei als die gepruefte
 # - ssh2 / cpu-features: optionale native Beschleunigung fuer SSH
 # - esbuild: Binary-Setup fuer Vite/electron-vite
 # - electron-winstaller: NSIS-Installer fuer Windows (electron-builder)
 allowBuilds:
+  argon2: false
   cpu-features: true
   electron: true
   electron-winstaller: true
   esbuild: true
   ssh2: true
+
+# argon2: Der Patch entfernt nur `binding.gyp`. Sonst baut electron-builder (@electron/rebuild) das Modul
+# auf dem Runner neu, und dieser Build haette in der App Vorrang vor den mitgelieferten Binaries.
+patchedDependencies:
+  argon2@0.45.3: patches/argon2@0.45.3.patch
