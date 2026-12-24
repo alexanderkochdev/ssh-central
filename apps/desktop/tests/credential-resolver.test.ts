@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { KdbxVault } from '@ssh-central/vault';
 import type { Host } from '@ssh-central/ipc-contracts';
 import { resolveConnectionConfig } from '../src/main/services/credential-resolver.js';
+import { CHEAP_VAULT } from './helpers/cheap-kdf.js';
 
 let dir: string;
 let vault: KdbxVault;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'cred-resolver-'));
-  vault = new KdbxVault(join(dir, 'vault.kdbx'));
+  vault = new KdbxVault(join(dir, 'vault.kdbx'), CHEAP_VAULT);
   await vault.create('master-password-123');
 });
 afterEach(async () => {

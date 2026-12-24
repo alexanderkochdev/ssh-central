@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { app } from 'electron';
 import { KdbxVault, VaultError, generateSshKey, importSshKey, validateSshKey } from '@ssh-central/vault';
-import type { SshKeyInfo } from '@ssh-central/vault';
+import type { KdbxVaultOptions, KdfCheckResult, SshKeyInfo } from '@ssh-central/vault';
 import type {
   GenerateSshKeyRequest,
   ImportSshKeyRequest,
@@ -36,7 +36,8 @@ export class VaultService {
   /** Cache der teuren Key-Analyse (Public Key/Fingerprint), invalidiert beim Sperren/Wechsel. */
   private readonly keySummaryCache = new Map<string, CachedKeySummary>();
 
-  constructor() {
+  /** `vaultOptions` nutzen nur Tests; die App erzeugt den Service ohne Argument. */
+  constructor(private readonly vaultOptions: KdbxVaultOptions = {}) {
     const userData = app.getPath('userData');
     this.vaultsDir = path.join(userData, 'vaults');
     this.configPath = path.join(userData, 'vault-config.json');
@@ -49,7 +50,7 @@ export class VaultService {
   }
 
   private makeVault(name: string): KdbxVault {
-    return new KdbxVault(path.join(this.vaultsDir, `${name}.kdbx`));
+    return new KdbxVault(path.join(this.vaultsDir, `${name}.kdbx`), this.vaultOptions);
   }
 
   private loadConfig(): { active?: string } {
@@ -104,6 +105,11 @@ export class VaultService {
 
   async unlock(masterPassword: string): Promise<void> {
     await this.vault.unlock(masterPassword);
+  }
+
+  /** Hebt schwache Argon2-Werte des entsperrten Tresors an, siehe `KdbxVault.strengthenKdf`. */
+  async strengthenKdf(): Promise<KdfCheckResult> {
+    return this.vault.strengthenKdf();
   }
 
   lock(): void {

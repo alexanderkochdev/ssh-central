@@ -6,6 +6,7 @@ vi.mock('electron', () => ({ app: { getPath: vi.fn() } }));
 import { KdbxVault } from '@ssh-central/vault';
 import { PASSWORD, copyVault, readJson, removeDevices, startDevice, type Device } from './helpers/device.js';
 import type { ResolvedHostInput } from '../src/main/services/host-store.js';
+import { CHEAP_VAULT } from './helpers/cheap-kdf.js';
 
 let device: Device;
 
@@ -156,7 +157,7 @@ describe('HostStore', () => {
   it('zwei Geraete gleichzeitig: Hosts beider Seiten bleiben, geloeschte bleiben geloescht', async () => {
     const x = await device.hosts.upsert(input({ name: 'X' }));
     const y = await device.hosts.upsert(input({ name: 'Y' }));
-    const second = new KdbxVault(device.path('vaults/default.kdbx'));
+    const second = new KdbxVault(device.path('vaults/default.kdbx'), CHEAP_VAULT);
     await second.unlock(PASSWORD);
 
     // Das zweite Geraet loescht X und legt Z an, waehrend dieses hier noch den alten Stand hat.
@@ -177,7 +178,7 @@ describe('HostStore', () => {
 
   it('Fingerprint nachtragen ueberschreibt keine juengere Aenderung eines anderen Geraets', async () => {
     const { id } = await device.hosts.upsert(input({ name: 'alt' }));
-    const second = new KdbxVault(device.path('vaults/default.kdbx'));
+    const second = new KdbxVault(device.path('vaults/default.kdbx'), CHEAP_VAULT);
     await second.unlock(PASSWORD);
     await second.saveHosts((current) => [{ id, title: 'neu', data: { ...current[0]!.data, name: 'neu' } }]);
 

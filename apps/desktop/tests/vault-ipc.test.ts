@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   clipboard: ipcMock.clipboard,
 }));
 
-const logMock = vi.hoisted(() => ({ error: vi.fn() }));
+const logMock = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn() }));
 vi.mock('electron-log', () => ({ default: logMock }));
 
 import { registerVaultIpc } from '../src/main/ipc/vault.ipc.js';
@@ -38,6 +38,7 @@ function makeServices() {
     switchVault: vi.fn(),
     create: vi.fn(),
     unlock: vi.fn(),
+    strengthenKdf: vi.fn().mockResolvedValue('unchanged'),
     lock: vi.fn(),
     changeMasterPassword: vi.fn(),
     listEntries: vi.fn(),
@@ -67,6 +68,7 @@ describe('registerVaultIpc', () => {
     ipcMock.clipboard.readText.mockReset().mockReturnValue('');
     ipcMock.clipboard.writeText.mockReset();
     logMock.error.mockReset();
+    logMock.info.mockReset();
     services = makeServices();
     onLock = vi.fn();
     onUnlock = vi.fn();
@@ -94,6 +96,37 @@ describe('registerVaultIpc', () => {
       await invoke(channel, {}, request);
       expect(steps).toEqual(['hosts', 'onUnlock']);
     }
+  });
+
+  it('verstaerkt den Tresor nach der Host-Uebernahme und vor der Antwort', async () => {
+    const steps: string[] = [];
+    services.hosts.importLegacyHosts.mockImplementationOnce(async () => void steps.push('hosts'));
+    services.vault.strengthenKdf.mockImplementationOnce(async () => {
+      steps.push('kdf');
+      return 'strengthened';
+    });
+    onUnlock.mockImplementationOnce(() => steps.push('onUnlock'));
+    await invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw-1234567890' });
+    expect(steps).toEqual(['hosts', 'kdf', 'onUnlock']);
+    expect(logMock.info).toHaveBeenCalledTimes(1);
+  });
+
+  it('ein gescheitertes Verstaerken wird ohne Passwort protokolliert und verhindert den Unlock nicht', async () => {
+    services.vault.strengthenKdf.mockRejectedValueOnce(
+      new Error('nicht gespeichert', { cause: Object.assign(new Error('read-only'), { code: 'EROFS' }) }),
+    );
+    await invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'geheim-1234567' });
+    expect(onUnlock).toHaveBeenCalledTimes(1);
+    const logged = logMock.error.mock.calls.flat().join(' ');
+    expect(logged).toContain('[EROFS] read-only');
+    expect(logged).not.toContain('geheim-1234567');
+  });
+
+  it('ein Tresor mit fremder KDF bekommt nur einen Hinweis im Protokoll', async () => {
+    services.vault.strengthenKdf.mockResolvedValueOnce('foreign');
+    await invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw-1234567890' });
+    expect(logMock.info).toHaveBeenCalledTimes(1);
+    expect(logMock.error).not.toHaveBeenCalled();
   });
 
   it('protokolliert die Ursachenkette, aber nie das Passwort', async () => {

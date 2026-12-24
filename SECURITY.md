@@ -42,6 +42,6 @@ Kernprinzipien:
 
 - Secrets leben **nur im Main-Process**; der Renderer ist sandboxed und erhält nie Klartext.
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, CSP aktiv.
-- KDBX4 mit Argon2id-KDF; TOFU-Host-Key-Verifizierung; Unlock-Brute-Force-Throttle.
+- KDBX4 mit Argon2id-KDF (mindestens 256 MiB, 3 Durchläufe, 4 Bahnen); TOFU-Host-Key-Verifizierung; Unlock-Brute-Force-Throttle.
 - Pfad-Guards verhindern Manipulation geschützter Systempfade.
 - Plugins laufen trusted im Main-Process (try/catch-isoliert); nur vertrauenswürdige Plugins installieren.

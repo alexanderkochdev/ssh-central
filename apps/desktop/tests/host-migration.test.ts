@@ -27,6 +27,7 @@ import {
   writeLegacy,
   type Device,
 } from './helpers/device.js';
+import { OLD_VAULT } from './helpers/cheap-kdf.js';
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -55,6 +56,28 @@ async function oldInstallation(...vaults: string[]): Promise<{ device: Device; r
 }
 
 describe('Uebernahme der hosts.json in den Tresor', () => {
+  it('alter Tresor: erst Hosts, dann KDF verstaerken; danach schreibt kein Unlock mehr', async () => {
+    const old = await startDevice(undefined, OLD_VAULT);
+    await old.vault.create('default', PASSWORD);
+    const ref = await old.vault.createEntry({ title: 'pw', password: 'geheim' });
+    await writeLegacy(old, [legacyHost({ name: 'Web', secrets: { passwordRef: ref } })]);
+    old.vault.lock();
+
+    const updated = await startDevice(old.dir);
+    const save = vi.spyOn(KdbxVault.prototype as unknown as { replaceFile: () => Promise<void> }, 'replaceFile');
+    await updated.unlock();
+    expect(await updated.vault.strengthenKdf()).toBe('strengthened');
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(names(updated)).toEqual(['Web']);
+    expect(updated.vault.getEntryPassword(ref)).toBe('geheim');
+
+    const restarted = await updated.restart();
+    await restarted.unlock();
+    expect(await restarted.vault.strengthenKdf()).toBe('unchanged');
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(names(restarted)).toEqual(['Web']);
+  });
+
   it('uebernimmt alle Hosts in EINEM Speichervorgang, sichert die Datei und leert sie', async () => {
     const { device, refs } = await oldInstallation('default');
     const legacy = [

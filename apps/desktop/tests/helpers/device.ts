@@ -6,6 +6,7 @@ import { app } from 'electron';
 import type { Host } from '@ssh-central/ipc-contracts';
 import { HostStore } from '../../src/main/services/host-store.js';
 import { VaultService } from '../../src/main/services/vault-service.js';
+import { CHEAP_VAULT } from './cheap-kdf.js';
 
 /** Ein "Geraet": eigenes userData mit echtem VaultService (echte .kdbx) und HostStore wie in index.ts. */
 export interface Device {
@@ -25,13 +26,13 @@ export const PASSWORD = 'pw-1234567890';
 const created: string[] = [];
 
 /** Voraussetzung im Test: `vi.mock('electron', () => ({ app: { getPath: vi.fn() } }))`. */
-export async function startDevice(existingDir?: string): Promise<Device> {
+export async function startDevice(existingDir?: string, vaultOptions = CHEAP_VAULT): Promise<Device> {
   const dir = existingDir ?? (await mkdtemp(join(tmpdir(), 'ssh-central-device-')));
   if (!existingDir) {
     created.push(dir);
   }
   vi.mocked(app.getPath).mockReturnValue(dir);
-  const vault = new VaultService();
+  const vault = new VaultService(vaultOptions);
   const log = { warn: vi.fn(), error: vi.fn() };
   const path = (name: string): string => join(dir, name);
   const hosts = new HostStore({
@@ -54,7 +55,7 @@ export async function startDevice(existingDir?: string): Promise<Device> {
     },
     restart: async () => {
       vault.lock();
-      return startDevice(dir);
+      return startDevice(dir, vaultOptions);
     },
   };
 }

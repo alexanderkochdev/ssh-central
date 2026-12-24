@@ -47,6 +47,27 @@ async function withCauseLogging<T>(action: Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * Verstaerkt einen Tresor mit alten, schwachen Argon2-Werten. Wirft nie: Scheitert es (Datei
+ * schreibgeschuetzt, Platte voll, zu wenig Speicher), bleibt der Tresor offen und der naechste Unlock
+ * versucht es erneut.
+ */
+async function strengthenVault(vault: AppServices['vault']): Promise<void> {
+  try {
+    const result = await vault.strengthenKdf();
+    if (result === 'strengthened') {
+      log.info('[vault] Schluesselableitung (Argon2) des Tresors verstaerkt.');
+    } else if (result === 'foreign') {
+      log.info('[vault] Der Tresor nutzt kein Argon2; seine Schluesselableitung bleibt unveraendert.');
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    log.error(
+      ['[vault] Verstaerken der Schluesselableitung fehlgeschlagen: ' + reason, ...describeCauses(error)].join('\n'),
+    );
+  }
+}
+
 /** Registriert die Vault-Ipc-Handler (Tresor + Einträge + SSH-Keychain). */
 export function registerVaultIpc(
   services: AppServices,
@@ -64,9 +85,14 @@ export function registerVaultIpc(
 
   ipcMain.handle(IpcChannels.vaultSwitch, (_event, name: string) => services.vault.switchVault(name));
 
-  /** Erst wenn die Hosts bereitstehen, meldet der IPC-Aufruf den Tresor als entsperrt. */
+  /**
+   * Erst wenn die Hosts bereitstehen, meldet der IPC-Aufruf den Tresor als entsperrt. Die Uebernahme
+   * laeuft bewusst VOR dem Verstaerken: Ihr Schreibvorgang kostet mit den alten Werten nur Millisekunden,
+   * und sie gelingt auch, wenn das Verstaerken scheitert.
+   */
   const finishUnlock = async (): Promise<void> => {
     await services.hosts.importLegacyHosts();
+    await strengthenVault(services.vault);
     onUnlock();
   };
 

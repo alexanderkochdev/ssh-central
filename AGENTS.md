@@ -41,7 +41,7 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 3. **Sensitive Streams** (Terminal-Daten, SFTP) über `MessageChannel`/`MessagePort`
    übertragen (structured-clone, hoher Durchsatz) statt über Einzel-Events.
 4. **KDBX-Vault**: Dateien `userData/vaults/<name>.kdbx` (aktive Datenbank in `vault-config.json`). Master-Passwort
-   wird vom User eingegeben; KDF = Argon2. Datei ist mit KeePassXC interoperabel.
+   wird vom User eingegeben; KDF = Argon2id, mindestens 256 MiB/3/4 (siehe unten). Datei ist mit KeePassXC interoperabel.
    Niemals `.kdbx`-Dateien committen (siehe `.gitignore`).
 5. **Performance ist ein Muss**: virtualisierte Listen (`react-virtuoso`), xterm WebGL-Renderer,
    konfigurierbare SFTP-Parallelität, kein unnötiges Re-Rendering.
@@ -64,6 +64,16 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   (`kdbx-merge.ts`), dann schreiben; Fehler stellen den gespeicherten Stand wieder her. Keinen zweiten
   Schreibweg daneben bauen. Bestehende Eintraege nur ueber `changeEntry`/`removeEntry` aendern: KDBX speichert ganze
   Sekunden, ohne streng steigende Zeiten verliert `Kdbx.merge()` Aenderungen.
+- **KDF-Staerke** (`packages/vault/src/kdf.ts`, einzige Stelle: `KDF_TARGET`): neue Tresore, Passwortwechsel und
+  `strengthenKdf()` heben Argon2 mindestens auf das Ziel, senken nie und fassen AES-KDF nicht an. `strengthenKdf()`
+  laeuft in `vault:unlock`/`vault:create` NACH `importLegacyHosts()` (deren Schreibvorgang ist dann noch billig) und
+  darf den Unlock nie scheitern lassen. Beim Merge gilt je Wert der staerkere (`adoptHeader`). Die Standardwerte
+  von kdbxweb (1 MiB) nie direkt verwenden. Begruendung: `docs/security.md`.
+- **Jeder Tresor-Schreibvorgang kostet rund 0,5 s** (keine abgeleiteten Schluessel cachen): nichts Haeufiges im Tresor
+  speichern, Speichern-Buttons waehrenddessen sperren. `before-quit` wartet auf laufende Schreibvorgaenge
+  (`pendingVaultAccess`).
+- **Tests** nutzen billige Werte ueber `testOnlyKdfTarget` (`cheapVault()` bzw. `CHEAP_VAULT`). Produktivcode setzt die
+  Option nie; je ein Test in `vault` und `desktop` prueft die echten Werte am Dateikopf.
 - **Renderer**: `vault-store` laedt die Hosts beim Entsperren und verwirft sie bei Sperren/Wechsel (`reset()`).
 - Nutzer-Erklaerung: README, Abschnitt "Ein Tresor auf zwei Geraeten".
 

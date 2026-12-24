@@ -2,8 +2,9 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KdbxVault } from '../src/kdbx-vault.js';
+import type { KdbxVault } from '../src/kdbx-vault.js';
 import { VaultError } from '../src/types.js';
+import { cheapVault } from './kdf-helpers.js';
 
 let dir: string | undefined;
 
@@ -16,7 +17,7 @@ afterEach(async () => {
 
 async function makeVault(): Promise<KdbxVault> {
   dir = await mkdtemp(join(tmpdir(), 'ssh-central-vault-'));
-  return new KdbxVault(join(dir, 'vault.kdbx'));
+  return cheapVault(join(dir, 'vault.kdbx'));
 }
 
 describe('KdbxVault', () => {
