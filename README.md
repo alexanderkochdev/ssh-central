@@ -42,7 +42,8 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
 
 - **Sicherer Tresor (KeePass/KDBX)** — SSH-Keys und Benutzername/Passwort verschlüsselt in
   einer `.kdbx`-Datei, entsperrbar mit einem selbst gewählten Master-Passwort (Argon2id KDF).
-  Kompatibel mit KeePassXC. Auto-Lock nach Inaktivität, Master-Passwort-Wechsel.
+  Kompatibel mit KeePassXC. Auto-Lock nach Inaktivität, Master-Passwort-Wechsel. Hosts reisen in
+  derselben Datei mit: [Ein Tresor auf zwei Geräten](#ein-tresor-auf-zwei-geräten).
 - **Host-Manager** — Unbegrenzt viele Hosts, Gruppen, Tags; schnelle Suche, Filter &
   Sortierung; Passwort- oder Key-Auth (Secrets referenzieren den Vault, nie Klartext).
 - **Terminal** — Parallele SSH-Sessions mit xterm.js (WebGL-beschleunigt), Tabs, Reconnect.
@@ -104,6 +105,38 @@ hältst. Private Repos, Updates und Fehlerbehebung: [docs/plugins.md](docs/plugi
 Vier Fenster im Einsatz: Hauptfenster, SFTP-Dateimanager und zwei parallele Terminal-Sessions.
 
 ![SSH Central – Hauptfenster, SFTP und Terminals](ssh-central-screenshot.png)
+
+## Ein Tresor auf zwei Geräten
+
+Hosts, Passwörter, SSH-Keys und Tresor-Einstellungen liegen gemeinsam in der `.kdbx`-Datei. Auf dem zweiten
+Gerät genügt deshalb diese eine Datei plus das Master-Passwort.
+
+**Einrichten** (SSH Central muss auf **beiden** Geräten aktuell sein):
+
+1. Auf dem Gerät mit den Hosts die neue Version starten und den Tresor einmal entsperren. Dabei wandern die
+   bisher nur lokal gespeicherten Hosts in den Tresor.
+2. SSH Central auf beiden Geräten beenden und die Tresor-Datei kopieren, z. B. `default.kdbx`. Ordner:
+   `%APPDATA%\@ssh-central\desktop\vaults` (Windows) bzw. `~/.config/@ssh-central/desktop/vaults` (Linux).
+   Eine gleichnamige Datei auf dem zweiten Gerät wird dabei ersetzt: vorher sichern, falls dort eigene Einträge liegen.
+3. Auf dem zweiten Gerät starten und entsperren: Die Hosts sind da.
+
+**Was mitreist:** Hosts samt Tags, Notizen, Lesezeichen und bestätigtem Host-Key, Passwörter, SSH-Keys,
+Tresor-Einstellungen. **Was auf dem Gerät bleibt:** das zuletzt geöffnete SFTP-Verzeichnis,
+Benutzer-Einstellungen (Design, Sprache …) und Plugins.
+
+**Gut zu wissen:**
+
+- SSH Central gleicht die Datei nicht selbst zwischen Geräten ab. Eine Kopie ist ein Stand; spätere Änderungen
+  brauchen eine neue Kopie oder einen Sync-Ordner.
+- Ändert sich die Datei, während der Tresor offen ist, führt SSH Central beim nächsten Speichern beide Stände
+  zusammen. Wurde derselbe Eintrag auf beiden Geräten geändert, gilt der neuere; der ältere bleibt in der
+  Eintrags-Historie (KeePassXC). Angezeigt werden fremde Änderungen nach dem nächsten Speichern oder Entsperren.
+- Legt ein Sync-Dienst eine Konfliktkopie an (beide Geräte offline geändert), lässt sie sich in KeePassXC über
+  _Datenbank → Aus Datenbank zusammenführen_ einmischen.
+- Ältere Versionen zeigen Hosts aus dem Tresor nicht an, lassen sie aber unverändert. War der Tresor dort schon
+  vorher offen, überschreibt ihr Speichern neuere Änderungen. Deshalb erst beide Geräte aktualisieren.
+- Von der früheren `hosts.json` bleibt eine Sicherung als `hosts.json.backup` neben der Datei liegen
+  (Adressen und Benutzernamen, keine Passwörter). Sie kann gelöscht werden, sobald alles passt.
 
 ---
 

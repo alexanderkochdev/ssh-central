@@ -35,7 +35,8 @@ export class VaultSettings extends SettingsProvider<VaultSettingsValues> {
   override async load(): Promise<void> {
     try {
       const raw = await this.storage.loadSettings();
-      this.value = this.sanitize(raw, this.value);
+      // Basis sind die Defaults, nicht der Stand der zuvor geoeffneten Datenbank.
+      this.value = this.sanitize(raw, { ...VAULT_SETTINGS_DEFAULTS });
     } catch {
       // Vault-Eintrag fehlt oder ist beschädigt -> Defaults.
       this.value = { ...VAULT_SETTINGS_DEFAULTS };

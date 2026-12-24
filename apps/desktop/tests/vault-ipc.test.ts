@@ -51,6 +51,7 @@ function makeServices() {
   };
   return {
     vault,
+    hosts: { importLegacyHosts: vi.fn().mockResolvedValue(undefined) },
     ssh: { dispose: vi.fn().mockResolvedValue(undefined) },
     sftp: { dispose: vi.fn().mockResolvedValue(undefined) },
   };
@@ -77,6 +78,22 @@ describe('registerVaultIpc', () => {
     await invoke(IpcChannels.vaultUnlock, {}, { masterPassword: 'pw-1234567890' });
     expect(services.vault.unlock).toHaveBeenCalledWith('pw-1234567890');
     expect(onUnlock).toHaveBeenCalled();
+  });
+
+  it('Entsperren und Anlegen antworten erst, wenn die Hosts bereitstehen', async () => {
+    for (const [channel, request] of [
+      [IpcChannels.vaultUnlock, { masterPassword: 'pw-1234567890' }],
+      [IpcChannels.vaultCreate, { name: 'main', masterPassword: 'pw-1234567890' }],
+    ] as const) {
+      const steps: string[] = [];
+      services.hosts.importLegacyHosts.mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        steps.push('hosts');
+      });
+      onUnlock.mockImplementationOnce(() => steps.push('onUnlock'));
+      await invoke(channel, {}, request);
+      expect(steps).toEqual(['hosts', 'onUnlock']);
+    }
   });
 
   it('protokolliert die Ursachenkette, aber nie das Passwort', async () => {

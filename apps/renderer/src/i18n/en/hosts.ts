@@ -2,6 +2,7 @@
 export const hosts: Record<string, string> = {
   'hosts.title': 'Hosts',
   'hosts.add': 'Add',
+  'hosts.deleteFailed': 'Could not delete the host',
   'hosts.emptyTitle': 'No hosts yet',
   'hosts.emptyDesc': 'Create your first host - credentials are stored encrypted in the KeePass vault.',
   'hosts.addFirst': 'Create first host',

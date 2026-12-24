@@ -64,9 +64,16 @@ export function registerVaultIpc(
 
   ipcMain.handle(IpcChannels.vaultSwitch, (_event, name: string) => services.vault.switchVault(name));
 
-  ipcMain.handle(IpcChannels.vaultCreate, (_event, request: VaultCreateOptions) =>
-    withCauseLogging(services.vault.create(request.name, request.masterPassword)),
-  );
+  /** Erst wenn die Hosts bereitstehen, meldet der IPC-Aufruf den Tresor als entsperrt. */
+  const finishUnlock = async (): Promise<void> => {
+    await services.hosts.importLegacyHosts();
+    onUnlock();
+  };
+
+  ipcMain.handle(IpcChannels.vaultCreate, async (_event, request: VaultCreateOptions) => {
+    await withCauseLogging(services.vault.create(request.name, request.masterPassword));
+    await finishUnlock();
+  });
 
   ipcMain.handle(IpcChannels.vaultUnlock, async (_event, request: VaultUnlockRequest) => {
     const now = Date.now();
@@ -77,7 +84,6 @@ export function registerVaultIpc(
     try {
       await withCauseLogging(services.vault.unlock(request.masterPassword));
       failedAttempts = 0;
-      onUnlock();
     } catch (error) {
       failedAttempts += 1;
       if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
@@ -86,6 +92,7 @@ export function registerVaultIpc(
       }
       throw error;
     }
+    await finishUnlock();
   });
 
   ipcMain.handle(IpcChannels.vaultLock, () => {

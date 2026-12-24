@@ -170,7 +170,14 @@ app.whenReady().then(async () => {
   log.info('[main] app protocol registered');
 
   const vault = new VaultService();
-  const hosts = new HostStore(join(userData, 'hosts.json'));
+  // Hosts liegen im aktiven Tresor; hosts.json ist nur noch die Quelle der Uebernahme.
+  const hosts = new HostStore({
+    legacyPath: join(userData, 'hosts.json'),
+    localStatePath: join(userData, 'host-local-state.json'),
+    activeVault: () => vault.underlying,
+    countVaults: async () => (await vault.listVaults()).filter((meta) => meta.exists).length,
+    log,
+  });
   await hosts.load();
 
   // Settings-Provider (Schema-getrieben, ipc-contracts).
@@ -183,7 +190,7 @@ app.whenReady().then(async () => {
   // VaultSettings liegen IN der .kdbx (dedizierter "SSH Central/Settings"-Eintrag).
   // Hinweis: Bei gelocktem/fehlendem Vault bleiben die In-Memory-Defaults aktiv; nach dem
   // Unlock werden die Vault-Settings über den Unlock-Flow neu geladen (siehe router).
-  vaultSettings = new VaultSettings(new KdbxVaultSettingsStorage(vault.underlying));
+  vaultSettings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault.underlying));
   await vaultSettings.load();
 
   // Plugin-Protocol registrieren (serviert plugin://-UI-Dateien).
@@ -192,12 +199,12 @@ app.whenReady().then(async () => {
   // Löst Verbindungsparameter aus Host-Metadaten + Vault auf (nur Main-Process),
   // durchläuft dabei die Plugin-Middleware-Kette (Erweitern/Überschreiben).
   const getConfig = async (hostId: string) => {
+    if (!vault.underlying.isUnlocked) {
+      throw new Error('Der Tresor ist gesperrt. Bitte zuerst entsperren.');
+    }
     const host = hosts.getById(hostId);
     if (!host) {
       throw new Error('Host nicht gefunden.');
-    }
-    if (vault.underlying.state !== 'unlocked') {
-      throw new Error('Der Tresor ist gesperrt. Bitte zuerst entsperren.');
     }
     return plugins!.resolveConnectionConfig(host, () =>
       Promise.resolve(resolveConnectionConfig(host, vault.underlying)),
@@ -205,8 +212,11 @@ app.whenReady().then(async () => {
   };
 
   // TOFU: Host-Key-Fingerprint nach dem ersten erfolgreichen Connect am Host speichern.
+  // Laesst sich der Tresor gerade nicht speichern, bleibt die Verbindung trotzdem nutzbar.
   const persistFingerprint = (hostId: string, fingerprint: string): Promise<void> =>
-    hosts.setFingerprint(hostId, fingerprint);
+    hosts
+      .setFingerprint(hostId, fingerprint)
+      .catch((err: Error) => log.error('[main] Host-Key-Fingerprint nicht gespeichert:', err.message));
 
   services.vault = vault;
   services.hosts = hosts;
@@ -245,7 +255,10 @@ app.whenReady().then(async () => {
       }
     },
     persistFingerprint,
-    (hostId, dir) => hosts.persistLastSftpDir(hostId, dir),
+    (hostId, dir) =>
+      hosts
+        .persistLastSftpDir(hostId, dir)
+        .catch((err: Error) => log.warn('[main] SFTP-Verzeichnis nicht gemerkt:', err.message)),
     (hostId) => hosts.getById(hostId),
   );
   // User-Settings wirken schon vor dem Unlock im Main (SFTP-Parallelitaet + Bandbreiten-Limits).
@@ -267,6 +280,7 @@ app.whenReady().then(async () => {
 
   // PluginManager mit App-Services verdrahten (Host-Fähigkeiten + Bridge).
   const pluginServices: PluginServices = {
+    // Bei gesperrtem Tresor leer.
     hosts: () => hosts.list(),
     getUserSettings: () => userSettings?.get() ?? { ...USER_SETTINGS_DEFAULTS },
     getVaultSettings: () => vaultSettings?.get() ?? { ...VAULT_SETTINGS_DEFAULTS },
@@ -341,6 +355,8 @@ app.whenReady().then(async () => {
       scheduleAutoLock();
       // Nach dem Entsperren die VaultSettings aus der geöffneten .kdbx laden.
       void reloadVaultSettings();
+      // Alle Fenster laden ihre Host-Liste neu (sie ist bei gesperrtem Tresor leer).
+      emit(IpcChannels.vaultEvent, { type: 'unlocked' });
     },
     plugins,
     pluginBroker,

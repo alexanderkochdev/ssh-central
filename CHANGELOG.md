@@ -74,6 +74,12 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Changed
 
+- **Hosts liegen jetzt im Tresor** statt in einer Datei auf dem Gerät. Wer dieselbe `.kdbx` auf einem zweiten
+  Gerät öffnet, hat dort auch alle Hosts. Bestehende Hosts werden beim ersten Entsperren übernommen, die alte
+  Datei bleibt als `hosts.json.backup` erhalten. Beide Geräte brauchen diese Version. Anleitung im
+  [README](README.md#ein-tresor-auf-zwei-geräten).
+- Hosts sind bei gesperrtem Tresor nicht mehr lesbar, auch nicht für Plugins (`services.hosts.list()` ist leer).
+  Hat jemand mehrere Datenbanken, zeigt jede nur ihre eigenen Hosts.
 - **Passwort-Einträge: Benutzername und Passwort getrennt kopieren**: Wie bei den SSH-Keys kopiert
   das Copy-Icon jetzt den nicht-geheimen Wert (Benutzername, ohne Bestätigung und ohne Auto-Clear,
   deaktiviert ohne Benutzernamen) und das Schlüssel-Icon daneben das Passwort (unverändert mit
@@ -103,6 +109,13 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ### Fixed
 
+- **Hosts fehlten auf dem zweiten Gerät**, obwohl Passwörter und Keys nach dem Entsperren da waren.
+- **Änderungen eines anderen Geräts gingen verloren**, wenn beide denselben Tresor offen hatten: Speichern
+  überschrieb die ganze Datei. Jetzt werden beide Stände zusammengeführt. Wurde das Master-Passwort anderswo
+  geändert oder die Datei durch eine andere ersetzt, bricht das Speichern mit einer Meldung ab.
+- Eine neue Datenbank mit vergebenem Namen anzulegen überschrieb die vorhandene. Das wird jetzt abgelehnt.
+- Tresor-Einstellungen blieben nach einem Wechsel der Datenbank an der alten hängen.
+- Ein fehlgeschlagenes Löschen eines Hosts wird jetzt gemeldet.
 - **Tresor ließ sich unter Windows ohne Visual-C++-Laufzeit nicht entsperren** („Cannot find native binding …“): Das native
   Argon2-Modul brauchte diese Laufzeit, die nicht auf jedem PC installiert ist und nicht
   mitgeliefert wurde. SSH Central nutzt jetzt `argon2` statt `@node-rs/argon2`; das Modul braucht nur

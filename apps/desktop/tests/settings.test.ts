@@ -172,12 +172,31 @@ describe('UserSettings (geräteweit, %APPDATA%/@ssh-local)', () => {
 });
 
 describe('VaultSettings (pro .kdbx, portabel)', () => {
+  it('folgt der aktiven Datenbank: nach einem Wechsel gelten und landen Werte im neuen Tresor', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaultset-'));
+    const first = new KdbxVault(join(dir, 'first.kdbx'));
+    const second = new KdbxVault(join(dir, 'second.kdbx'));
+    await first.create('pw-1234567890');
+    await second.create('pw-1234567890');
+    let active = first;
+    const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => active));
+    await settings.load();
+    await settings.update({ autoLockMinutes: 5 });
+
+    active = second;
+    await settings.load();
+    expect(settings.get().autoLockMinutes).toBe(VAULT_SETTINGS_DEFAULTS.autoLockMinutes);
+    await settings.update({ autoLockMinutes: 60 });
+    expect(await second.readSettings()).toMatchObject({ autoLockMinutes: 60 });
+    expect(await first.readSettings()).toMatchObject({ autoLockMinutes: 5 });
+  });
+
   it('round-trip ueber KdbxVaultSettingsStorage inkl. lock/unlock', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
     const vault = new KdbxVault(join(dir, 'vault.kdbx'));
     await vault.create('pw-1234567890');
 
-    const settings = new VaultSettings(new KdbxVaultSettingsStorage(vault));
+    const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
     await settings.load();
     expect(settings.get()).toEqual(VAULT_SETTINGS_DEFAULTS);
 
@@ -190,7 +209,7 @@ describe('VaultSettings (pro .kdbx, portabel)', () => {
     await new Promise((r) => setTimeout(r, 50));
     await vault.unlock('pw-1234567890');
 
-    const reloaded = new VaultSettings(new KdbxVaultSettingsStorage(vault));
+    const reloaded = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
     await reloaded.load();
     expect(reloaded.get().autoLockMinutes).toBe(60);
     expect(reloaded.get().clipboardClearSeconds).toBe(30);
@@ -204,7 +223,7 @@ describe('VaultSettings (pro .kdbx, portabel)', () => {
     const vault = new KdbxVault(join(dir, 'vault.kdbx'));
     await vault.create('pw-1234567890');
 
-    const settings = new VaultSettings(new KdbxVaultSettingsStorage(vault));
+    const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
     await settings.load();
     await settings.update({ clipboardClearSeconds: 999 });
     expect(settings.get().clipboardClearSeconds).toBe(300); // max clamp

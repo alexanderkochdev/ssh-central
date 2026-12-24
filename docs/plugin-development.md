@@ -396,6 +396,8 @@ api.meta: {
 
 ```ts
 api.services.hosts: {   // (Permission 'hosts') – Metadaten, nie Klartext-Secrets
+  // Hosts liegen im Tresor: gesperrt liefert list() [] und get() undefined.
+  // Nach dem Entsperren (`vault:event` mit type 'unlocked') erneut lesen.
   list(): Promise<Host[]>;
   get(hostId: string): Promise<Host | undefined>;
 }

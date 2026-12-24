@@ -21,6 +21,8 @@ import { Virtuoso } from 'react-virtuoso';
 import type { Host } from '@ssh-central/ipc-contracts';
 import { useHostsStore } from '../../store/hosts-store.js';
 import { useCommandRunnerStore } from '../../store/command-runner-store.js';
+import { useAppDispatch } from '../../store/index.js';
+import { pushNotification } from '../../store/notificationsSlice.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { SortControl, type SortOption, type SortState } from '../../components/sorting/SortControl.js';
 import { useSortedList } from '../../components/sorting/useSortedList.js';
@@ -45,7 +47,8 @@ const HOST_SORT_ACCESSORS: Record<HostSortKey, (host: Host) => unknown> = {
 /** Virtuellisierte Host-Verwaltung mit vollem CRUD. Verbinden/SFTP oeffnen neue Fenster. */
 export function HostsView() {
   const { t } = useTranslation();
-  const { hosts, loading, load, remove } = useHostsStore();
+  const dispatch = useAppDispatch();
+  const { hosts, loaded, load, remove } = useHostsStore();
   const openRunner = useCommandRunnerStore((s) => s.openRunner);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Host | null>(null);
@@ -95,7 +98,9 @@ export function HostsView() {
   }
 
   function handleDelete(host: Host) {
-    void remove(host.id);
+    remove(host.id).catch((error: Error) =>
+      dispatch(pushNotification({ type: 'error', title: t('hosts.deleteFailed'), message: error.message })),
+    );
   }
 
   return (
@@ -119,7 +124,7 @@ export function HostsView() {
         </Button>
       </Toolbar>
 
-      {loading ? (
+      {!loaded ? (
         <Box sx={{ display: 'grid', placeItems: 'center', flex: 1 }}>
           <CircularProgress />
         </Box>

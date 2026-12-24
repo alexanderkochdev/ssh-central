@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type { VaultEvent, VaultInfo, VaultMeta, VaultStatus } from '@ssh-central/ipc-contracts';
+import { useHostsStore } from './hosts-store.js';
 
 interface VaultState {
   info: VaultInfo | null;
@@ -37,6 +38,7 @@ export const useVaultStore = create<VaultState>((set) => ({
     set({ loading: true, error: null });
     try {
       const info = await window.api.vault.switch(name);
+      useHostsStore.getState().reset();
       set({ info, status: info.status });
     } catch (err) {
       set({ error: (err as Error).message });
@@ -49,6 +51,7 @@ export const useVaultStore = create<VaultState>((set) => ({
     set({ loading: true, error: null });
     try {
       await window.api.vault.create({ name, masterPassword });
+      await useHostsStore.getState().load();
       set({ status: 'unlocked' });
     } catch (err) {
       set({ error: (err as Error).message });
@@ -61,6 +64,8 @@ export const useVaultStore = create<VaultState>((set) => ({
     set({ loading: true, error: null });
     try {
       await window.api.vault.unlock({ masterPassword });
+      // Erst laden, dann den Workspace zeigen: die erste Ansicht enthaelt schon alle Hosts.
+      await useHostsStore.getState().load();
       set({ status: 'unlocked' });
     } catch (err) {
       set({ error: (err as Error).message });
@@ -71,6 +76,7 @@ export const useVaultStore = create<VaultState>((set) => ({
 
   lock: async () => {
     await window.api.vault.lock();
+    useHostsStore.getState().reset();
     set({ status: 'locked' });
   },
 
@@ -93,8 +99,11 @@ export const useVaultStore = create<VaultState>((set) => ({
     window.api.onEvent(IpcChannels.vaultEvent, (payload) => {
       const event = payload as VaultEvent;
       if (event.type === 'locked' || event.type === 'autoLocked') {
+        useHostsStore.getState().reset();
         set({ status: 'locked', error: event.type === 'autoLocked' ? 'Tresor nach Inaktivitaet gesperrt.' : null });
       } else if (event.type === 'unlocked') {
+        // Auch Session-Fenster, die das Sperren ueberlebt haben, brauchen wieder eine Liste.
+        void useHostsStore.getState().load();
         set({ status: 'unlocked' });
       }
     }),

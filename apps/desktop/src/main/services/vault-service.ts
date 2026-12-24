@@ -76,19 +76,24 @@ export class VaultService {
   }
 
   async switchVault(name: string): Promise<VaultInfo> {
-    this.vault = this.makeVault(name);
-    this.activeName = name;
-    this.keySummaryCache.clear();
-    this.persistConfig();
+    this.activate(name, this.makeVault(name));
     return this.status();
   }
 
   async create(name: string, masterPassword: string): Promise<void> {
-    this.vault = this.makeVault(name);
-    this.activeName = name;
+    // Erst nach Erfolg wechseln: ein abgelehnter Name laesst die aktive Datenbank unberuehrt.
+    const created = this.makeVault(name);
+    await created.create(masterPassword);
+    this.activate(name, created);
+  }
+
+  /** Macht `next` zur aktiven Datenbank und verwirft das entschluesselte Material der bisherigen. */
+  private activate(name: string, next: KdbxVault): void {
+    this.vault.lock();
     this.keySummaryCache.clear();
+    this.vault = next;
+    this.activeName = name;
     this.persistConfig();
-    await this.vault.create(masterPassword);
   }
 
   async status(): Promise<VaultInfo> {

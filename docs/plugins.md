@@ -241,7 +241,7 @@ module.exports = {
 | `api.secrets.*`                                      | Verschlüsselte Secrets pro Plugin (nur Main, nie in Logs)                                                          |
 | `api.storage.*` / `api.session.*`                    | Persistenter bzw. Session-Speicher pro Plugin                                                                      |
 | `api.permissions.*`                                  | Erteilte Rechte abfragen + auf Änderung reagieren                                                                  |
-| `api.services.hosts.list()` / `get(id)`              | Host-Metadaten lesen (keine Secrets, Permission `'hosts'`)                                                         |
+| `api.services.hosts.list()` / `get(id)`              | Host-Metadaten lesen (keine Secrets, Permission `'hosts'`; bei gesperrtem Tresor leer)                             |
 | `api.settings.getAll()`                              | App-Settings read-only (User geräteweit + Vault pro .kdbx, Permission `'settings'`)                                |
 | `api.ssh.exec()`                                     | Nicht-interaktives Kommando inkl. Output + Exit-Code, optional `stdin`, Output-Limit 256 KiB (Permission `'exec'`) |
 | `api.ssh.openSession()` / `run()` / `closeSession()` | Persistente Shell-Session mit erhaltenem Shell-Zustand (Permission `'terminal'`)                                   |
