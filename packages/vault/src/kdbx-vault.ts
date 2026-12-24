@@ -2,6 +2,8 @@ import * as kdbxweb from 'kdbxweb';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { registerArgon2 } from './argon2.js';
+import { runExclusive } from './exclusive.js';
+import { changeEntry, mergeDatabase, normalizeNewTimes, removeEntry, stableUuid } from './kdbx-merge.js';
 import type { SecretFields, VaultEntry, VaultState } from './types.js';
 import { VaultError } from './types.js';
 
@@ -16,6 +18,15 @@ const MIN_MASTER_PASSWORD_LENGTH = 12;
 const APP_SETTINGS_GROUP = 'SSH Central App';
 const APP_SETTINGS_TITLE = 'Settings';
 
+/** So oft darf die Datei waehrend EINES Speichervorgangs erneut von aussen geaendert werden. */
+const MAX_SAVE_ATTEMPTS = 5;
+
+/** Entsperrter Stand: Datenbank im Speicher + die (verschluesselten) Dateibytes, die ihr entsprechen. */
+interface OpenVault {
+  db: kdbxweb.Kdbx;
+  synced: ArrayBuffer;
+}
+
 /**
  * KeePass/KDBX-Vault fuer SSH Central.
  *
@@ -24,9 +35,13 @@ const APP_SETTINGS_TITLE = 'Settings';
  * - Sie laeuft AUSSCHLIESSLICH im Main-Process (nie im sandboxed Renderer).
  * - Nach `lock()`/Auto-Lock werden Referenzen auf entschluesseltes Material verworfen.
  * - `db.credentials` haelt die Credentials fuer erneutes (Re-)Verschluesseln beim `save()`.
+ *
+ * Mehrere Geraete: Die Datei kann sich jederzeit von aussen aendern (Sync, zweites Geraet, KeePassXC).
+ * Jede Aenderung laeuft deshalb ueber `mutate()`: Datei pruefen, fremde Aenderungen einmischen, erst
+ * dann schreiben. Eine Datei, die sich nicht einmischen laesst, wird nie ueberschrieben.
  */
 export class KdbxVault {
-  private db: kdbxweb.Kdbx | null = null;
+  private open: OpenVault | null = null;
   private _state: VaultState = 'no-vault';
 
   constructor(private readonly filePath: string) {}
@@ -36,7 +51,7 @@ export class KdbxVault {
   }
 
   get isUnlocked(): boolean {
-    return this._state === 'unlocked' && this.db !== null;
+    return this._state === 'unlocked' && this.open !== null;
   }
 
   async exists(): Promise<boolean> {
@@ -54,19 +69,24 @@ export class KdbxVault {
       throw new VaultError('Der Tresor ist bereits entsperrt.');
     }
     if (masterPassword.length < MIN_MASTER_PASSWORD_LENGTH) {
-      throw new VaultError(
-        `Das Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`,
-      );
+      throw new VaultError(`Das Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`);
     }
     await registerArgon2();
 
-    const credentials = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(masterPassword));
-    const db = kdbxweb.Kdbx.create(credentials, VAULT_NAME);
-    // Argon2id-KDF statt Standard-AES-KDF (wesentlich schwerer zu brute-forcen).
-    db.setKdf(kdbxweb.Consts.KdfId.Argon2id);
-
-    await this.persist(db);
-    this.adopt(db, credentials);
+    await runExclusive(this.filePath, async () => {
+      if ((await this.readFile()) !== undefined) {
+        throw new VaultError('Eine Datenbank mit diesem Namen existiert bereits.');
+      }
+      const db = kdbxweb.Kdbx.create(toCredentials(masterPassword), VAULT_NAME);
+      // Argon2id-KDF statt Standard-AES-KDF (wesentlich schwerer zu brute-forcen).
+      db.setKdf(kdbxweb.Consts.KdfId.Argon2id);
+      for (const group of db.getDefaultGroup().allGroups()) {
+        normalizeNewTimes(group);
+      }
+      const data = await db.save();
+      await this.replaceFile(data);
+      this.adopt({ db, synced: data });
+    });
   }
 
   /** Entsperrt eine bestehende Vault-Datei. Wirft VaultError bei falschem Passwort. */
@@ -75,23 +95,30 @@ export class KdbxVault {
       throw new VaultError('Der Tresor ist bereits entsperrt.');
     }
     await registerArgon2();
-    const buffer = await this.readBytes();
-    const credentials = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(masterPassword));
-    let db: kdbxweb.Kdbx;
-    try {
-      db = await kdbxweb.Kdbx.load(buffer, credentials);
-    } catch {
-      // Kein Detail-Leak: internen Fehler nicht an den Renderer weiterreichen.
-      throw new VaultError('Das Master-Passwort ist falsch oder die Tresor-Datei ist beschädigt.');
-    }
-    this.adopt(db, credentials);
+    await runExclusive(this.filePath, async () => {
+      const synced = await this.requireFile();
+      let db: kdbxweb.Kdbx;
+      try {
+        db = await kdbxweb.Kdbx.load(synced.slice(0), toCredentials(masterPassword));
+      } catch {
+        // Kein Detail-Leak: internen Fehler nicht an den Renderer weiterreichen.
+        throw new VaultError('Das Master-Passwort ist falsch oder die Tresor-Datei ist beschädigt.');
+      }
+      this.adopt({ db, synced });
+    });
   }
 
   /** Verwirft entschluesseltes Material. Der Tresor ist danach wieder `locked` (bzw. `no-vault`). */
   lock(): void {
-    this.dispose();
+    if (this.open) {
+      this.open = null;
+      this._state = 'locked';
+    }
     void this.exists().then((hasFile) => {
-      this._state = hasFile ? 'locked' : 'no-vault';
+      // Inzwischen wieder entsperrt: Zustand nicht nachtraeglich ueberschreiben.
+      if (!this.open) {
+        this._state = hasFile ? 'locked' : 'no-vault';
+      }
     });
   }
 
@@ -100,23 +127,28 @@ export class KdbxVault {
       throw new VaultError('Der Tresor muss entsperrt sein.');
     }
     if (newPassword.length < MIN_MASTER_PASSWORD_LENGTH) {
-      throw new VaultError(
-        `Das neue Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`,
-      );
+      throw new VaultError(`Das neue Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`);
     }
     await registerArgon2();
-    // Korrektheit des aktuellen Passworts pruefen, indem wir die Datei neu laden.
-    const buffer = await this.readBytes();
-    const check = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(currentPassword));
-    try {
-      await kdbxweb.Kdbx.load(buffer, check);
-    } catch {
-      throw new VaultError('Das aktuelle Master-Passwort ist falsch.');
-    }
-
-    const db = this.requireDb();
-    db.credentials = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(newPassword));
-    await this.persist(db);
+    await runExclusive(this.filePath, async () => {
+      const open = this.requireOpen();
+      // Korrektheit des aktuellen Passworts pruefen, indem wir die Datei neu laden.
+      const bytes = await this.requireFile();
+      let disk: kdbxweb.Kdbx;
+      try {
+        disk = await kdbxweb.Kdbx.load(bytes.slice(0), toCredentials(currentPassword));
+      } catch {
+        throw new VaultError('Das aktuelle Master-Passwort ist falsch.');
+      }
+      await this.withRollback(open, async () => {
+        if (!isSameContent(bytes, open.synced)) {
+          mergeDatabase(open.db, disk);
+        }
+        open.db.credentials = toCredentials(newPassword);
+        open.db.meta.keyChanged = new Date();
+        await this.save(open, bytes);
+      });
+    });
   }
 
   listEntries(): VaultEntry[] {
@@ -135,34 +167,23 @@ export class KdbxVault {
   }
 
   async createEntry(fields: SecretFields): Promise<string> {
-    const db = this.requireDb();
-    const group = db.getDefaultGroup();
-    const entry = db.createEntry(group);
-    this.applyFields(entry, fields);
-    entry.times.update();
-    await this.persist(db);
-    return entry.uuid.id;
+    return this.mutate((db) => {
+      const entry = db.createEntry(db.getDefaultGroup());
+      normalizeNewTimes(entry);
+      this.applyFields(entry, fields);
+      return entry.uuid.id;
+    });
   }
 
   async updateEntry(id: string, fields: SecretFields): Promise<void> {
-    const db = this.requireDb();
-    const entry = this.findEntry(db, id);
-    if (!entry) {
-      throw new VaultError('Eintrag nicht gefunden.');
-    }
-    this.applyFields(entry, fields);
-    entry.times.update();
-    await this.persist(db);
+    await this.mutate((db) => {
+      const entry = this.requireEntry(db, id);
+      changeEntry(db, entry, () => this.applyFields(entry, fields));
+    });
   }
 
   async deleteEntry(id: string): Promise<void> {
-    const db = this.requireDb();
-    const entry = this.findEntry(db, id);
-    if (!entry) {
-      throw new VaultError('Eintrag nicht gefunden.');
-    }
-    db.remove(entry);
-    await this.persist(db);
+    await this.mutate((db) => removeEntry(db, this.requireEntry(db, id)));
   }
 
   /** Liefert ein einzelnes Secret-Feld eines Eintrags (Klartext, nur im Main-Process). */
@@ -180,13 +201,8 @@ export class KdbxVault {
 
   /** Liest die App-VaultSettings (JSON) aus dem dedizierten KDBX-Eintrag. null, wenn keiner existiert. */
   async readSettings(): Promise<Record<string, unknown> | null> {
-    const db = this.requireDb();
-    const group = this.findAppSettingsGroup(db);
-    const entry = group?.entries.find((e) => this.fieldText(e, 'Title') === APP_SETTINGS_TITLE);
-    if (!entry) {
-      return null;
-    }
-    const text = this.fieldText(entry, 'Notes');
+    const entry = this.findSettingsEntry(this.requireDb());
+    const text = entry && this.fieldText(entry, 'Notes');
     if (!text) {
       return null;
     }
@@ -199,64 +215,184 @@ export class KdbxVault {
 
   /** Schreibt die App-VaultSettings (JSON) in den dedizierten KDBX-Eintrag und persistiert atomar. */
   async writeSettings(values: Record<string, unknown>): Promise<void> {
-    const db = this.requireDb();
-    const group = this.getOrCreateAppGroup(db);
-    let entry = group.entries.find((e) => this.fieldText(e, 'Title') === APP_SETTINGS_TITLE);
-    if (!entry) {
-      entry = db.createEntry(group);
+    await this.mutate((db) => {
+      const payload = kdbxweb.ProtectedValue.fromString(JSON.stringify(values));
+      const existing = this.findSettingsEntry(db);
+      if (existing) {
+        changeEntry(db, existing, () => existing.fields.set('Notes', payload));
+        return;
+      }
+      const uuid = stableUuid(db, 'settings');
+      const entry = db.createEntry(this.getOrCreateAppGroup(db));
+      entry.uuid = uuid;
+      normalizeNewTimes(entry);
       entry.fields.set('Title', kdbxweb.ProtectedValue.fromString(APP_SETTINGS_TITLE));
-    }
-    entry.fields.set('Notes', kdbxweb.ProtectedValue.fromString(JSON.stringify(values)));
-    entry.times.update();
-    await this.persist(db);
+      entry.fields.set('Notes', payload);
+    });
   }
 
-  private findAppSettingsGroup(db: kdbxweb.Kdbx): kdbxweb.KdbxGroup | undefined {
-    return db.getDefaultGroup().groups.find((group) => group.name === APP_SETTINGS_GROUP);
+  /** Nach einem Merge kann es mehrere App-Gruppen geben (von aelteren Versionen angelegt). */
+  private findAppGroups(db: kdbxweb.Kdbx): kdbxweb.KdbxGroup[] {
+    return db.getDefaultGroup().groups.filter((group) => group.name === APP_SETTINGS_GROUP);
+  }
+
+  /** Bei mehreren Settings-Eintraegen gilt der zuletzt geaenderte. */
+  private findSettingsEntry(db: kdbxweb.Kdbx): kdbxweb.KdbxEntry | undefined {
+    return this.findAppGroups(db)
+      .flatMap((group) => group.entries)
+      .filter((entry) => this.fieldText(entry, 'Title') === APP_SETTINGS_TITLE)
+      .sort((a, b) => b.lastModTime - a.lastModTime)[0];
   }
 
   private getOrCreateAppGroup(db: kdbxweb.Kdbx): kdbxweb.KdbxGroup {
-    return (
-      this.findAppSettingsGroup(db) ?? db.createGroup(db.getDefaultGroup(), APP_SETTINGS_GROUP)
-    );
+    const existing = this.findAppGroups(db)[0];
+    if (existing) {
+      return existing;
+    }
+    const uuid = stableUuid(db, 'app-group');
+    const group = db.createGroup(db.getDefaultGroup(), APP_SETTINGS_GROUP);
+    group.uuid = uuid;
+    normalizeNewTimes(group);
+    return group;
   }
 
   // ------------------------------------------------------------------ helpers
 
-  private async readBytes(): Promise<ArrayBuffer> {
-    if (!(await this.exists())) {
+  /**
+   * Der einzige Weg, den Tresor zu aendern. `change` laeuft auf dem Stand, der bereits alle
+   * Aenderungen aus der Datei enthaelt, und muss bei einem Fehler VOR der ersten Aenderung werfen.
+   * Schlaegt das Speichern fehl, gilt im Speicher wieder der zuletzt gespeicherte Stand.
+   */
+  private mutate<T>(change: (db: kdbxweb.Kdbx) => T): Promise<T> {
+    return runExclusive(this.filePath, async () => {
+      const open = this.requireOpen();
+      return this.withRollback(open, async () => {
+        const onDisk = await this.pullFromDisk(open, open.synced);
+        const result = change(open.db);
+        await this.save(open, onDisk);
+        return result;
+      });
+    });
+  }
+
+  private async withRollback<T>(open: OpenVault, action: () => Promise<T>): Promise<T> {
+    const { credentials } = open.db;
+    try {
+      return await action();
+    } catch (error) {
+      try {
+        open.db = await kdbxweb.Kdbx.load(open.synced.slice(0), credentials);
+      } catch {
+        // Der Stand im Speicher bleibt; die Datei auf der Platte ist unveraendert.
+      }
+      throw error;
+    }
+  }
+
+  /** Mischt die Datei ein, falls sie nicht mehr dem Stand `known` entspricht. Liefert ihren Inhalt. */
+  private async pullFromDisk(open: OpenVault, known: ArrayBuffer | undefined): Promise<ArrayBuffer | undefined> {
+    const bytes = await this.readFile();
+    if (bytes === undefined || isSameContent(bytes, known)) {
+      return bytes;
+    }
+    let disk: kdbxweb.Kdbx;
+    try {
+      disk = await kdbxweb.Kdbx.load(bytes.slice(0), open.db.credentials);
+    } catch (error) {
+      const isKeyWrong = error instanceof kdbxweb.KdbxError && error.code === kdbxweb.Consts.ErrorCodes.InvalidKey;
+      throw new VaultError(
+        isKeyWrong
+          ? 'Das Master-Passwort dieser Datenbank wurde an anderer Stelle geändert. Es wurde nichts gespeichert ' +
+              'und nichts überschrieben. Bitte den Tresor sperren und mit dem neuen Passwort entsperren.'
+          : 'Die Tresor-Datei wurde von außen geändert und ist nicht lesbar (vielleicht läuft noch eine ' +
+              'Synchronisierung). Es wurde nichts gespeichert und nichts überschrieben. Bitte später erneut versuchen.',
+        { cause: error },
+      );
+    }
+    try {
+      mergeDatabase(open.db, disk);
+    } catch (error) {
+      throw error instanceof VaultError
+        ? error
+        : new VaultError(
+            'Die Änderungen eines anderen Geräts konnten nicht zusammengeführt werden. Es wurde nichts ' +
+              'gespeichert und nichts überschrieben.',
+            { cause: error },
+          );
+    }
+    return bytes;
+  }
+
+  /** Verschluesselt und schreibt. Aendert sich die Datei waehrenddessen, wird vorher erneut gemischt. */
+  private async save(open: OpenVault, onDisk: ArrayBuffer | undefined): Promise<void> {
+    let known = onDisk;
+    for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt += 1) {
+      const data = await open.db.save();
+      const current = await this.pullFromDisk(open, known);
+      if (current === undefined || isSameContent(current, known)) {
+        await this.replaceFile(data);
+        open.synced = data;
+        open.db.removeLocalEditState();
+        return;
+      }
+      known = current;
+    }
+    throw new VaultError(
+      'Die Tresor-Datei wird gerade laufend von außen geändert. Es wurde nichts gespeichert. Bitte erneut versuchen.',
+    );
+  }
+
+  /** Dateiinhalt oder undefined, wenn es (noch) keine Datei gibt. */
+  private async readFile(): Promise<ArrayBuffer | undefined> {
+    try {
+      const data = await fs.readFile(this.filePath);
+      // In ein eigenstaendiges ArrayBuffer-Segment kopieren (kdbxweb erwartet ArrayBuffer).
+      return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined;
+      }
+      throw new VaultError('Die Tresor-Datei konnte nicht gelesen werden.', { cause: error });
+    }
+  }
+
+  private async requireFile(): Promise<ArrayBuffer> {
+    const bytes = await this.readFile();
+    if (bytes === undefined) {
       throw new VaultError('Keine Tresor-Datei gefunden.');
     }
-    const data = await fs.readFile(this.filePath);
-    // In ein eigenstaendiges ArrayBuffer-Segment kopieren (kdbxweb erwartet ArrayBuffer).
-    return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    return bytes;
   }
 
-  private async persist(db: kdbxweb.Kdbx): Promise<void> {
-    const data = await db.save();
-    await fs.mkdir(path.dirname(this.filePath), { recursive: true });
-    // Sicher schreiben: erst temporaere Datei, dann atomar ersetzen.
-    const tmpPath = `${this.filePath}.tmp`;
-    await fs.writeFile(tmpPath, new Uint8Array(data));
-    await fs.rename(tmpPath, this.filePath);
+  /** Ersetzt die Datei atomar (temporaere Datei + rename). */
+  private async replaceFile(data: ArrayBuffer): Promise<void> {
+    // Verknuepfte Datei (z.B. Symlink in einen Sync-Ordner): das Ziel ersetzen, nicht den Link.
+    const target = await fs.realpath(this.filePath).catch(() => this.filePath);
+    const tmpPath = `${target}.tmp`;
+    try {
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(tmpPath, new Uint8Array(data), { flush: true });
+      await fs.rename(tmpPath, target);
+    } catch (error) {
+      await fs.rm(tmpPath, { force: true }).catch(() => undefined);
+      throw new VaultError('Der Tresor konnte nicht gespeichert werden.', { cause: error });
+    }
   }
 
-  private adopt(db: kdbxweb.Kdbx, credentials: kdbxweb.KdbxCredentials): void {
-    db.credentials = credentials;
-    this.db = db;
+  private adopt(open: OpenVault): void {
+    this.open = open;
     this._state = 'unlocked';
   }
 
-  private dispose(): void {
-    // Referenzen auf entschluesseltes Material verwerfen.
-    this.db = null;
+  private requireOpen(): OpenVault {
+    if (!this.open) {
+      throw new VaultError('Der Tresor ist nicht entsperrt.');
+    }
+    return this.open;
   }
 
   private requireDb(): kdbxweb.Kdbx {
-    if (!this.db) {
-      throw new VaultError('Der Tresor ist nicht entsperrt.');
-    }
-    return this.db;
+    return this.requireOpen().db;
   }
 
   /** Liest ein Entry-Feld sicher (kdbxweb liefert `ProtectedValue | string`). */
@@ -274,6 +410,14 @@ export class KdbxVault {
       }
     }
     return undefined;
+  }
+
+  private requireEntry(db: kdbxweb.Kdbx, id: string): kdbxweb.KdbxEntry {
+    const entry = this.findEntry(db, id);
+    if (!entry) {
+      throw new VaultError('Eintrag nicht gefunden.');
+    }
+    return entry;
   }
 
   private applyFields(entry: kdbxweb.KdbxEntry, fields: SecretFields): void {
@@ -333,4 +477,12 @@ export class KdbxVault {
         return 'Notes';
     }
   }
+}
+
+function toCredentials(password: string): kdbxweb.KdbxCredentials {
+  return new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(password));
+}
+
+function isSameContent(a: ArrayBuffer, b: ArrayBuffer | undefined): boolean {
+  return b !== undefined && Buffer.from(a).equals(Buffer.from(b));
 }
