@@ -64,9 +64,10 @@ export function registerVaultIpc(
 
   ipcMain.handle(IpcChannels.vaultSwitch, (_event, name: string) => services.vault.switchVault(name));
 
-  ipcMain.handle(IpcChannels.vaultCreate, (_event, request: VaultCreateOptions) =>
-    withCauseLogging(services.vault.create(request.name, request.masterPassword)),
-  );
+  ipcMain.handle(IpcChannels.vaultCreate, async (_event, request: VaultCreateOptions) => {
+    await withCauseLogging(services.vault.create(request.name, request.masterPassword));
+    onUnlock();
+  });
 
   ipcMain.handle(IpcChannels.vaultUnlock, async (_event, request: VaultUnlockRequest) => {
     const now = Date.now();

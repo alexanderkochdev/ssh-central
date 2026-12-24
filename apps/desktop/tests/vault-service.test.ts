@@ -82,6 +82,27 @@ describe('VaultService', () => {
     expect(status.status).toBe('no-vault');
   });
 
+  it('switchVault sperrt die bisherige Datenbank', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+    const previous = service.underlying;
+    await service.switchVault('other');
+    expect(previous.isUnlocked).toBe(false);
+  });
+
+  it('create mit vergebenem Namen laesst Datei und aktive Datenbank unberuehrt', async () => {
+    const service = new VaultService();
+    await service.create('main', PW);
+    await service.createEntry({ title: 'wichtig' });
+    await service.create('second', PW);
+
+    await expect(service.create('main', PW)).rejects.toThrow(/existiert bereits/);
+    expect((await service.listVaults()).find((vault) => vault.active)?.name).toBe('second');
+    await service.switchVault('main');
+    await service.unlock(PW);
+    expect(service.listEntries()).toHaveLength(1);
+  });
+
   it('changeMasterPassword erlaubt anschliessendes Unlock mit dem neuen Passwort', async () => {
     const service = new VaultService();
     await service.create('main', PW);

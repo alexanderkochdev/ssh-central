@@ -12,14 +12,15 @@ import type { VaultSettingsStorage } from './vault-settings.js';
  * Hinweis: Erfordert einen entsperrten Vault (KdbxVault wirft sonst VaultError).
  */
 export class KdbxVaultSettingsStorage implements VaultSettingsStorage {
-  constructor(private readonly vault: KdbxVault) {}
+  /** `activeVault` liefert bei jedem Zugriff den AKTIVEN Tresor (er wechselt mit der Datenbank). */
+  constructor(private readonly activeVault: () => KdbxVault) {}
 
   async loadSettings(): Promise<Partial<VaultSettingsValues>> {
-    const raw = await this.vault.readSettings();
+    const raw = await this.activeVault().readSettings();
     return (raw ?? {}) as Partial<VaultSettingsValues>;
   }
 
   async saveSettings(values: VaultSettingsValues): Promise<void> {
-    await this.vault.writeSettings(values as unknown as Record<string, unknown>);
+    await this.activeVault().writeSettings(values as unknown as Record<string, unknown>);
   }
 }

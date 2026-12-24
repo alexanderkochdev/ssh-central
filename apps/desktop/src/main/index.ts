@@ -183,7 +183,7 @@ app.whenReady().then(async () => {
   // VaultSettings liegen IN der .kdbx (dedizierter "SSH Central/Settings"-Eintrag).
   // Hinweis: Bei gelocktem/fehlendem Vault bleiben die In-Memory-Defaults aktiv; nach dem
   // Unlock werden die Vault-Settings über den Unlock-Flow neu geladen (siehe router).
-  vaultSettings = new VaultSettings(new KdbxVaultSettingsStorage(vault.underlying));
+  vaultSettings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault.underlying));
   await vaultSettings.load();
 
   // Plugin-Protocol registrieren (serviert plugin://-UI-Dateien).
