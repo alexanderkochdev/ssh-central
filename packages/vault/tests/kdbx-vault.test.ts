@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { KdbxVault } from '../src/kdbx-vault.js';
 import { VaultError } from '../src/types.js';
-import { cheapVault } from './kdf-helpers.js';
+import { fastVault } from './kdf-helpers.js';
 
 let dir: string | undefined;
 
@@ -17,7 +17,7 @@ afterEach(async () => {
 
 async function makeVault(): Promise<KdbxVault> {
   dir = await mkdtemp(join(tmpdir(), 'ssh-central-vault-'));
-  return cheapVault(join(dir, 'vault.kdbx'));
+  return fastVault(join(dir, 'vault.kdbx'));
 }
 
 describe('KdbxVault', () => {

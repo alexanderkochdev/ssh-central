@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { KdbxVault } from '../src/kdbx-vault.js';
 import { VaultError } from '../src/types.js';
-import { cheapVault } from './kdf-helpers.js';
+import { fastVault } from './kdf-helpers.js';
 
 /**
  * Zwei Geraete, eine Datei: `a` und `b` haben dieselbe .kdbx gleichzeitig entsperrt. Es laufen echte
@@ -24,7 +24,7 @@ function advance(ms: number): void {
 }
 
 async function open(path = file, password = PW): Promise<KdbxVault> {
-  const vault = cheapVault(path);
+  const vault = fastVault(path);
   await vault.unlock(password);
   return vault;
 }
@@ -46,7 +46,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: START });
   dir = await mkdtemp(join(tmpdir(), 'ssh-central-sync-'));
   file = join(dir, 'vault.kdbx');
-  a = cheapVault(file);
+  a = fastVault(file);
   await a.create(PW);
 });
 
@@ -220,7 +220,7 @@ describe('KdbxVault: Datei, die nicht ueberschrieben werden darf', () => {
 
   it('andere Datenbank mit demselben Passwort: Fehler, Datei unveraendert', async () => {
     const other = join(dir, 'other.kdbx');
-    await cheapVault(other).create(PW);
+    await fastVault(other).create(PW);
     await rename(other, file);
     const before = await readFile(file);
     await expect(a.createEntry({ title: 'x' })).rejects.toThrow(/andere Datenbank/);
@@ -240,7 +240,7 @@ describe('KdbxVault: Datei, die nicht ueberschrieben werden darf', () => {
 
   it('create ueberschreibt keine bestehende Datenbank', async () => {
     await a.createEntry({ title: 'wichtig' });
-    await expect(cheapVault(file).create('anderes-passwort')).rejects.toThrow(/existiert bereits/);
+    await expect(fastVault(file).create('anderes-passwort')).rejects.toThrow(/existiert bereits/);
     expect(titles(await open())).toEqual(['wichtig']);
   });
 });

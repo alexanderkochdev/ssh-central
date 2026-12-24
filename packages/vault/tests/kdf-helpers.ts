@@ -20,6 +20,9 @@ export function oldVault(path: string): KdbxVault {
   return new KdbxVault(path, { testOnlyKdfTarget: OLD_KDF });
 }
 
+/** Fuer Tests, in denen es nicht um die KDF geht: so billig wie moeglich, damit die CI schnell bleibt. */
+export const fastVault = oldVault;
+
 export function credentials(password: string): kdbxweb.KdbxCredentials {
   return new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(password));
 }
