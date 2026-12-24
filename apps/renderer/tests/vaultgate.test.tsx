@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { useVaultStore } from '../src/store/vault-store.js';
 import { VaultGate } from '../src/features/vault/VaultGate.js';
 
@@ -65,5 +65,37 @@ describe('VaultGate (Login-Flow)', () => {
     // Das fruehere Fenster "Einstellungen" ist entfernt; nur die Benutzer-Einstellungen bleiben.
     expect(screen.queryByRole('button', { name: 'Einstellungen' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Benutzer-Einstellungen' })).toHaveLength(1);
+  });
+
+  it('waehrend des Entsperrens: Fortschritt sichtbar, kein zweiter Aufruf', async () => {
+    mockApi();
+    const api = (window as unknown as { api: { vault: { unlock: ReturnType<typeof vi.fn> } } }).api;
+    api.vault.unlock.mockReturnValue(new Promise(() => undefined));
+    render(<VaultGate />);
+    const input = (await screen.findByLabelText(/passwort|password/i)) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'pw-1234567890' } });
+    fireEvent.submit(input.closest('form')!);
+    expect(await screen.findByRole('progressbar')).toBeTruthy();
+    fireEvent.submit(input.closest('form')!);
+    expect(api.vault.unlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('neue Datenbank: waehrend des Anlegens ist der Button gesperrt', async () => {
+    mockApi();
+    const create = vi.fn().mockReturnValue(new Promise(() => undefined));
+    (window as unknown as { api: { vault: Record<string, unknown> } }).api.vault.create = create;
+    render(<VaultGate />);
+    await screen.findByLabelText(/passwort|password/i);
+    fireEvent.click(screen.getByRole('button', { name: /neue datenbank|new database/i }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/datenbank-name|database name/i), { target: { value: 'zweite' } });
+    const passwords = dialog.getAllByLabelText(/passwort|password/i);
+    passwords.forEach((field) => fireEvent.change(field, { target: { value: 'pw-1234567890' } }));
+    const button = dialog.getByRole('button', { name: /erstellen|create/i }) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(await dialog.findByRole('progressbar')).toBeTruthy();
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 });

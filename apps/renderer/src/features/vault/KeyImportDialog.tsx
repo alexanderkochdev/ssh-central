@@ -17,6 +17,7 @@ interface KeyImportDialogProps {
 export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps) {
   const [privateKey, setPrivateKey] = useState('');
   const [passphrase, setPassphrase] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
@@ -25,6 +26,7 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
       setError('Bitte Private Key einfuegen.');
       return;
     }
+    setIsSaving(true);
     try {
       await window.api.vault.keys.import({
         privateKey,
@@ -36,6 +38,8 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
       onSaved();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -62,7 +66,9 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Abbrechen</Button>
-        <Button variant="contained" onClick={submit}>Importieren</Button>
+        <Button variant="contained" onClick={submit} disabled={isSaving}>
+          Importieren
+        </Button>
       </DialogActions>
     </Dialog>
   );

@@ -19,10 +19,12 @@ interface KeyGenerateDialogProps {
 export function KeyGenerateDialog({ open, onClose, onSaved }: KeyGenerateDialogProps) {
   const [keyType, setKeyType] = useState<SshKeyType>('ed25519');
   const [comment, setComment] = useState('ssh-central');
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
     setError(null);
+    setIsSaving(true);
     try {
       await window.api.vault.keys.generate({
         keyType,
@@ -32,6 +34,8 @@ export function KeyGenerateDialog({ open, onClose, onSaved }: KeyGenerateDialogP
       onSaved();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -48,7 +52,9 @@ export function KeyGenerateDialog({ open, onClose, onSaved }: KeyGenerateDialogP
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Abbrechen</Button>
-        <Button variant="contained" onClick={submit}>Generieren</Button>
+        <Button variant="contained" onClick={submit} disabled={isSaving}>
+          Generieren
+        </Button>
       </DialogActions>
     </Dialog>
   );

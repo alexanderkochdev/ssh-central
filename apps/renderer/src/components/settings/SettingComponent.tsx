@@ -52,6 +52,11 @@ function NumberSettingInput({
       setText(String(value));
       return;
     }
+    // Unveraendert (Feld nur verlassen oder Enter + Verlassen): Tresor-Einstellungen kosten je Schreiben ~0,5 s.
+    if (n === value) {
+      setText(String(value));
+      return;
+    }
     onChange(n);
   }
 
