@@ -7,7 +7,7 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 
 | Bedrohung                                             | Abwehr                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Diebstahl der Vault-Datei (Kopie von `vault.kdbx`)    | Starke Verschlüsselung (AES-256 + Argon2-KDF). Ohne Master-Passwort unbrauchbar.                                                                                                                                                                                                                                                        |
+| Diebstahl der Vault-Datei (Kopie der `.kdbx`-Datei)   | Starke Verschlüsselung (AES-256 + Argon2-KDF). Ohne Master-Passwort unbrauchbar.                                                                                                                                                                                                                                                        |
 | Passwort-Ausspähen im Renderer                        | Secrets leben im Main-Process; der Renderer ist sandboxed und hat keinen generischen Klartext-Zugriff. **Ausnahme:** ein bewusst ausgelöster Copy-/Anzeige-Vorgang (`vault:entryGet`) liefert genau ein Passwort an den Renderer, damit der Clipboard-Guard es kopieren kann — vorher per Dialog bestätigt, danach automatisch geleert. |
 | Malware im Renderer (XSS)                             | `contextIsolation`, `nodeIntegration: false`, `sandbox: true`, CSP.                                                                                                                                                                                                                                                                     |
 | Bösartiges/kompromittiertes Plugin                    | **Nicht abwehrbar** — Plugins laufen als nativer Code im Main-Process mit Benutzerrechten. Abgemildert durch: ausdrückliche Freigabe vor der ersten Ausführung, SDK-Berechtigungen (keine Sandbox), Pfad-Härtung, try/catch + Timeout-Guard. Nur vertrauenswürdige Plugins installieren.                                                |
@@ -28,8 +28,19 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
 - **Verschlüsselung**: AES-256 (KDBX4-Default) oder ChaCha20.
 - **Brute-Force-Throttle**: Nach 5 Fehlversuchen beim Entsperren greift ein exponentiell wachsender
   Backoff im Main-Process; explizites Sperren setzt den Zaehler zurueck.
-- **Speicherort**: `app.getPath('userData')/vault.kdbx`. Optionale Backup-Kopie mit
-  aussagekräftiger Endung `.bak`.
+- **Speicherort**: `app.getPath('userData')/vaults/<name>.kdbx`.
+- **Hosts**: ein Eintrag je Host in der `.kdbx`, Daten im geschützten Feld `SSHCentralHost`. Adressen,
+  Benutzernamen und Host-Key-Fingerprints sind damit verschlüsselt und bei gesperrtem Tresor nicht lesbar
+  (früher Klartext in `hosts.json`). Über `vault:entry*` sind Hosts weder lesbar noch änderbar.
+  Im Klartext bleiben: `host-local-state.json` (zuletzt geöffnetes SFTP-Verzeichnis je Host-ID),
+  `hosts.json.backup` (einmalige Sicherung bei der Übernahme) und `hosts.json` für Hosts, die sich
+  keinem Tresor zuordnen lassen. Keine dieser Dateien enthält Passwörter oder Keys.
+- **Mehrere Geräte**: Vor jedem Schreiben wird die Datei mit dem zuletzt gelesenen Stand verglichen und eine
+  fremde Änderung zusammengeführt. Lässt sie sich mit dem aktuellen Master-Passwort nicht öffnen, ist sie
+  unlesbar oder eine andere Datenbank, wird nichts überschrieben.
+- **Historie**: Beim Ändern eines Eintrags bleibt der vorige Stand in der Eintrags-Historie (wie in
+  KeePassXC, höchstens `HistoryMaxItems`, Standard 10), Gelöschtes liegt im Papierkorb. Alte Passwörter und
+  Keys bleiben also verschlüsselt in der Datei, bis sie in KeePassXC entfernt werden.
 - **In-Memory-Lebenszyklus**:
   - Nach Unlock: entschlüsselte Credentials nur im Main-Process-Speicher.
   - Bei **Lock / Auto-Lock / Quit**: Referenzen auf Key-Material durch `wiping` (Überschreiben)
@@ -96,7 +107,7 @@ Private Keys) unter Windows und Linux, entschlüsselt mit einem vom User gewähl
   zu schicken. Passphrase wird (falls nicht im Vault gespeichert) nur transient abgefragt.
 - Host-Key-Verifizierung (TOFU): Nach dem **ersten erfolgreichen Verbindungsaufbau** wird der
   erhaltene Host-Key-Fingerprint im Main-Process am Host persistiert (`HostStore.setFingerprint`,
-  nur wenn noch keiner gespeichert ist). Bei jeder weiteren Verbindung wird der Fingerprint
+  nur wenn noch keiner gespeichert ist). Er liegt im Tresor, das Vertrauen gilt also auch auf dem zweiten Gerät. Bei jeder weiteren Verbindung wird der Fingerprint
   gegen den gespeicherten geprüft; bei Abweichung bricht die Verbindung ab (MitM-Warnung).
   Die Prüfung erfolgt in `ConnectionManager.connect()` für SSH und SFTP.
 

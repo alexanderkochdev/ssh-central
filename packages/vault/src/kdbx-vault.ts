@@ -3,6 +3,16 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { registerArgon2 } from './argon2.js';
 import { runExclusive } from './exclusive.js';
+import {
+  countUnreadableHosts,
+  findHostDeletionTime,
+  findHostEntries,
+  isHostEntry,
+  isKnownEntry,
+  readHostRecords,
+  writeHostRecord,
+  type HostRecord,
+} from './host-entries.js';
 import { changeEntry, mergeDatabase, normalizeNewTimes, removeEntry, stableUuid } from './kdbx-merge.js';
 import type { SecretFields, VaultEntry, VaultState } from './types.js';
 import { VaultError } from './types.js';
@@ -17,6 +27,8 @@ const MIN_MASTER_PASSWORD_LENGTH = 12;
  */
 const APP_SETTINGS_GROUP = 'SSH Central App';
 const APP_SETTINGS_TITLE = 'Settings';
+/** Untergruppe der App-Gruppe mit einem Eintrag je Host. */
+const HOSTS_GROUP = 'Hosts';
 
 /** So oft darf die Datei waehrend EINES Speichervorgangs erneut von aussen geaendert werden. */
 const MAX_SAVE_ATTEMPTS = 5;
@@ -160,7 +172,10 @@ export class KdbxVault {
         continue;
       }
       for (const entry of group.entries) {
-        entries.push(this.toEntry(entry));
+        // Hosts sind keine Passwoerter, auch wenn sie jemand in KeePassXC hierher verschoben hat.
+        if (!isHostEntry(entry)) {
+          entries.push(this.toEntry(entry));
+        }
       }
     }
     return entries;
@@ -231,6 +246,71 @@ export class KdbxVault {
     });
   }
 
+  // ------------------------------------------------------------------ Hosts
+
+  /** Alle lesbaren Hosts des Tresors. */
+  listHosts(): HostRecord[] {
+    return readHostRecords(this.requireDb());
+  }
+
+  countUnreadableHosts(): number {
+    return countUnreadableHosts(this.requireDb());
+  }
+
+  /**
+   * Speichert Hosts in EINEM Schreibvorgang. `build` erhaelt den Stand inklusive der Aenderungen
+   * anderer Geraete und liefert nur die zu schreibenden Hosts (keine: es wird nicht gespeichert).
+   * Ergebnis sind die IDs der gespeicherten Hosts; unlesbare Eintraege werden nicht ueberschrieben.
+   */
+  async saveHosts(build: (current: HostRecord[]) => HostRecord[]): Promise<string[]> {
+    return this.mutate(
+      (db) =>
+        build(readHostRecords(db))
+          .filter((record) => writeHostRecord(db, record, () => this.getOrCreateHostsGroup(db)))
+          .map((record) => record.id),
+      (saved) => saved.length > 0,
+    );
+  }
+
+  /** Verschiebt einen Host in den Papierkorb. Unbekannte IDs sind kein Fehler. */
+  async deleteHost(id: string): Promise<void> {
+    await this.mutate(
+      (db) => {
+        const entries = findHostEntries(db, id);
+        entries.forEach((entry) => removeEntry(db, entry));
+        return entries.length;
+      },
+      (removed) => removed > 0,
+    );
+  }
+
+  /** Zeitpunkt, zu dem ein Host in diesem Tresor geloescht wurde (undefined = nicht geloescht). */
+  hostDeletedAt(id: string): number | undefined {
+    return findHostDeletionTime(this.requireDb(), id);
+  }
+
+  /** true, wenn ein Eintrag dieser ID in diesem Tresor liegt oder lag (auch geloescht). */
+  knowsEntry(id: string): boolean {
+    return isKnownEntry(this.requireDb(), id);
+  }
+
+  private getOrCreateHostsGroup(db: kdbxweb.Kdbx): kdbxweb.KdbxGroup {
+    const existing = this.findAppGroups(db)
+      .flatMap((group) => group.groups)
+      .find((group) => group.name === HOSTS_GROUP);
+    if (existing) {
+      return existing;
+    }
+    const uuid = stableUuid(db, 'hosts-group');
+    const group = db.createGroup(this.getOrCreateAppGroup(db), HOSTS_GROUP);
+    group.uuid = uuid;
+    group.enableAutoType = false;
+    normalizeNewTimes(group);
+    return group;
+  }
+
+  // ------------------------------------------------------------------ App-Gruppe
+
   /** Nach einem Merge kann es mehrere App-Gruppen geben (von aelteren Versionen angelegt). */
   private findAppGroups(db: kdbxweb.Kdbx): kdbxweb.KdbxGroup[] {
     return db.getDefaultGroup().groups.filter((group) => group.name === APP_SETTINGS_GROUP);
@@ -262,14 +342,18 @@ export class KdbxVault {
    * Der einzige Weg, den Tresor zu aendern. `change` laeuft auf dem Stand, der bereits alle
    * Aenderungen aus der Datei enthaelt, und muss bei einem Fehler VOR der ersten Aenderung werfen.
    * Schlaegt das Speichern fehl, gilt im Speicher wieder der zuletzt gespeicherte Stand.
+   * `hasChanged` verneint fuer ein Ergebnis ohne Aenderung den Schreibvorgang.
    */
-  private mutate<T>(change: (db: kdbxweb.Kdbx) => T): Promise<T> {
+  private mutate<T>(change: (db: kdbxweb.Kdbx) => T, hasChanged: (result: T) => boolean = () => true): Promise<T> {
     return runExclusive(this.filePath, async () => {
       const open = this.requireOpen();
       return this.withRollback(open, async () => {
         const onDisk = await this.pullFromDisk(open, open.synced);
         const result = change(open.db);
-        await this.save(open, onDisk);
+        const isMerged = onDisk !== undefined && !isSameContent(onDisk, open.synced);
+        if (hasChanged(result) || isMerged) {
+          await this.save(open, onDisk);
+        }
         return result;
       });
     });
@@ -404,7 +488,7 @@ export class KdbxVault {
   private findEntry(db: kdbxweb.Kdbx, id: string): kdbxweb.KdbxEntry | undefined {
     for (const group of db.groups) {
       for (const entry of group.entries) {
-        if (entry.uuid.equals(id)) {
+        if (entry.uuid.equals(id) && !isHostEntry(entry)) {
           return entry;
         }
       }

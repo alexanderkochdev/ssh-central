@@ -1,19 +1,21 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { HostStore } from '../src/main/services/host-store.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
+
+vi.mock('electron', () => ({ app: { getPath: vi.fn() } }));
+
+import { KdbxVault } from '@ssh-central/vault';
+import { PASSWORD, copyVault, readJson, removeDevices, startDevice, type Device } from './helpers/device.js';
 import type { ResolvedHostInput } from '../src/main/services/host-store.js';
 
-let dir: string;
-let file: string;
+let device: Device;
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'host-store-'));
-  file = join(dir, 'hosts.json');
+  device = await startDevice();
+  await device.vault.create('default', PASSWORD);
 });
 afterEach(async () => {
-  await rm(dir, { recursive: true, force: true });
+  vi.restoreAllMocks();
+  await removeDevices();
 });
 
 function input(overrides: Partial<ResolvedHostInput> = {}): ResolvedHostInput {
@@ -30,93 +32,156 @@ function input(overrides: Partial<ResolvedHostInput> = {}): ResolvedHostInput {
 }
 
 describe('HostStore', () => {
-  it('erstellt und liest einen Host', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    const host = await store.upsert(input());
-    expect(host.id).toBeTruthy();
-    expect(host.createdAt).toBeGreaterThan(0);
-    expect(store.getById(host.id)?.name).toBe('Web');
-    expect(store.list()).toHaveLength(1);
+  it('zweites Geraet: nur die .kdbx kopiert -> Hosts sind nach dem ersten Entsperren da', async () => {
+    const passwordRef = await device.vault.createEntry({ title: 'pw', password: 'geheim' });
+    const host = await device.hosts.upsert(
+      input({
+        secrets: { passwordRef },
+        notes: 'Notiz',
+        sftpBookmarks: [{ slug: 'w', label: 'Web', description: '', path: '/var/www' }],
+      }),
+    );
+    await device.hosts.setFingerprint(host.id, 'SHA256:abc');
+
+    const second = await startDevice();
+    await copyVault(device, second);
+    await second.unlock();
+
+    expect(second.hosts.list()).toEqual([
+      expect.objectContaining({
+        id: host.id,
+        name: 'Web',
+        secrets: { passwordRef },
+        notes: 'Notiz',
+        fingerprint: 'SHA256:abc',
+        sftpBookmarks: [{ slug: 'w', label: 'Web', description: '', path: '/var/www' }],
+      }),
+    ]);
+    expect(second.vault.underlying.getSecret(passwordRef, 'password')).toBe('geheim');
   });
 
-  it('aktualisiert einen Host (id und createdAt bleiben stabil)', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    const created = await store.upsert(input({ name: 'Alt' }));
-    await new Promise((r) => setTimeout(r, 5));
-    const updated = await store.upsert(input({ id: created.id, name: 'Neu' }));
+  it('erstellt, aktualisiert und entfernt einen Host (id und createdAt bleiben stabil)', async () => {
+    const created = await device.hosts.upsert(input({ name: 'Alt', notes: 'weg damit' }));
+    expect(created.createdAt).toBeGreaterThan(0);
+    const updated = await device.hosts.upsert(input({ id: created.id, name: 'Neu', notes: undefined }));
 
-    expect(updated.id).toBe(created.id);
-    expect(updated.createdAt).toBe(created.createdAt);
-    expect(updated.name).toBe('Neu');
-    expect(updated.updatedAt).toBeGreaterThanOrEqual(created.updatedAt);
-    expect(store.list()).toHaveLength(1);
+    expect(updated).toMatchObject({ id: created.id, createdAt: created.createdAt, name: 'Neu' });
+    expect(device.hosts.list()).toHaveLength(1);
+    expect(device.hosts.getById(created.id)?.notes).toBeUndefined();
+
+    await device.hosts.remove({ id: created.id });
+    expect(device.hosts.list()).toEqual([]);
+    await device.hosts.remove({ id: 'gibt-es-nicht' });
+    await expect(device.hosts.upsert(input({ id: created.id }))).rejects.toThrow('Host nicht gefunden.');
   });
 
-  it('entfernt einen Host', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    const host = await store.upsert(input());
-    await store.remove({ id: host.id });
-    expect(store.list()).toHaveLength(0);
-    expect(store.getById(host.id)).toBeUndefined();
+  it('setFingerprint speichert nur beim ersten Mal (TOFU), unbekannte IDs sind ein No-Op', async () => {
+    const { id } = await device.hosts.upsert(input());
+    await device.hosts.setFingerprint(id, 'SHA256:first');
+    await device.hosts.setFingerprint(id, 'SHA256:second');
+    await device.hosts.setFingerprint('gibt-es-nicht', 'SHA256:x');
+    expect(device.hosts.getById(id)?.fingerprint).toBe('SHA256:first');
   });
 
-  it('persistiert auf die Platte und laedt sie in einer neuen Instanz', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    const host = await store.upsert(input({ tags: ['a', 'b'] }));
+  it('lastSftpDir bleibt lokal: kein Schreibvorgang im Tresor, ueberlebt den Neustart, reist nicht mit', async () => {
+    const { id } = await device.hosts.upsert(input());
+    const before = await readFile(device.path('vaults/default.kdbx'));
+    await device.hosts.persistLastSftpDir(id, '/var/www');
+    await device.hosts.persistLastSftpDir(id, '');
+    await device.hosts.persistLastSftpDir('gibt-es-nicht', '/x');
+    expect((await readFile(device.path('vaults/default.kdbx'))).equals(before)).toBe(true);
+    expect(await readJson(device.path('host-local-state.json'))).toEqual({ [id]: { lastSftpDir: '/var/www' } });
 
-    const reloaded = new HostStore(file);
-    await reloaded.load();
-    expect(reloaded.getById(host.id)?.name).toBe('Web');
-    expect(reloaded.getById(host.id)?.tags).toEqual(['a', 'b']);
+    // Auch ein spaeteres Speichern des Hosts traegt das Verzeichnis nicht in den Tresor.
+    await device.hosts.upsert(input({ id, name: 'Neu' }));
+    const restarted = await device.restart();
+    await restarted.unlock();
+    expect(restarted.hosts.getById(id)?.lastSftpDir).toBe('/var/www');
+
+    const second = await startDevice();
+    await copyVault(restarted, second);
+    await second.unlock();
+    expect(second.hosts.getById(id)).toMatchObject({ name: 'Neu', lastSftpDir: undefined });
+
+    await restarted.hosts.remove({ id });
+    expect(await readJson(restarted.path('host-local-state.json'))).toEqual({});
   });
 
-  it('setFingerprint speichert nur beim ersten Mal (TOFU)', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    const host = await store.upsert(input());
-
-    await store.setFingerprint(host.id, 'SHA256:first');
-    expect(store.getById(host.id)?.fingerprint).toBe('SHA256:first');
-
-    await store.setFingerprint(host.id, 'SHA256:second');
-    expect(store.getById(host.id)?.fingerprint).toBe('SHA256:first');
+  it('gesperrt: keine Hosts, keine Aenderungen; nach dem Entsperren wieder da', async () => {
+    const { id } = await device.hosts.upsert(input());
+    device.vault.lock();
+    expect(device.hosts.list()).toEqual([]);
+    expect(device.hosts.getById(id)).toBeUndefined();
+    await expect(device.hosts.upsert(input())).rejects.toThrow(/entsperrt/);
+    await expect(device.hosts.remove({ id })).rejects.toThrow(/entsperrt/);
+    await device.unlock();
+    expect(device.hosts.list().map((host) => host.id)).toEqual([id]);
   });
 
-  it('setFingerprint fuer unbekannte id ist ein No-Op', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    await expect(store.setFingerprint('gibt-es-nicht', 'SHA256:x')).resolves.toBeUndefined();
+  it('Wechsel der Datenbank: jede zeigt nur ihre eigenen Hosts', async () => {
+    await device.hosts.upsert(input({ name: 'in default' }));
+    await device.vault.create('second', PASSWORD);
+    expect(device.hosts.list()).toEqual([]);
+    await device.hosts.upsert(input({ name: 'in second' }));
+
+    await device.vault.switchVault('default');
+    expect(device.hosts.list()).toEqual([]);
+    await device.unlock();
+    expect(device.hosts.list().map((host) => host.name)).toEqual(['in default']);
   });
 
-  it('persistLastSftpDir aktualisiert den letzten Standort (nur bei Aenderung)', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    const host = await store.upsert(input());
-
-    await store.persistLastSftpDir(host.id, '/var/www');
-    expect(store.getById(host.id)?.lastSftpDir).toBe('/var/www');
-
-    // Unveraendert -> kein Schreibvorgang (persist erneut aufrufen ist idempotent).
-    await store.persistLastSftpDir(host.id, '/var/www');
-    expect(store.getById(host.id)?.lastSftpDir).toBe('/var/www');
-
-    // Persistiert auf die Platte.
-    const reloaded = new HostStore(file);
-    await reloaded.load();
-    expect(reloaded.getById(host.id)?.lastSftpDir).toBe('/var/www');
+  it('Hosts tauchen nie als Passwort auf und sind ueber die Eintrags-API nicht erreichbar', async () => {
+    const { id } = await device.hosts.upsert(input());
+    const entryId = Buffer.from(id.replaceAll('-', ''), 'hex').toString('base64');
+    expect(device.vault.underlying.knowsEntry(entryId)).toBe(true);
+    expect(device.vault.listEntries()).toEqual([]);
+    expect(device.vault.getEntryPassword(entryId)).toBeUndefined();
+    await expect(device.vault.updateEntry(entryId, { title: 'x' })).rejects.toThrow('Eintrag nicht gefunden.');
+    await expect(device.vault.deleteEntry(entryId)).rejects.toThrow('Eintrag nicht gefunden.');
+    expect(device.hosts.list()).toHaveLength(1);
   });
 
-  it('persistLastSftpDir fuer unbekannte id oder leeren Pfad ist ein No-Op', async () => {
-    const store = new HostStore(file);
-    await store.load();
-    await expect(store.persistLastSftpDir('gibt-es-nicht', '/x')).resolves.toBeUndefined();
+  it('ein unbrauchbarer Eintrag verdeckt die anderen nicht und wird nicht zerstoert', async () => {
+    const good = await device.hosts.upsert(input({ name: 'gut' }));
+    const broken = { id: 'kaputt', title: 'kaputt', data: { id: 'kaputt', port: 'zweiundzwanzig' } };
+    await device.vault.underlying.saveHosts(() => [broken]);
+    await device.hosts.upsert(input({ id: good.id, name: 'gut 2' }));
 
-    const host = await store.upsert(input());
-    await store.persistLastSftpDir(host.id, '');
-    expect(store.getById(host.id)?.lastSftpDir).toBeUndefined();
+    const restarted = await device.restart();
+    await restarted.unlock();
+    expect(restarted.hosts.list().map((host) => host.name)).toEqual(['gut 2']);
+    expect(restarted.vault.underlying.listHosts()).toContainEqual(broken);
+  });
+
+  it('zwei Geraete gleichzeitig: Hosts beider Seiten bleiben, geloeschte bleiben geloescht', async () => {
+    const x = await device.hosts.upsert(input({ name: 'X' }));
+    const y = await device.hosts.upsert(input({ name: 'Y' }));
+    const second = new KdbxVault(device.path('vaults/default.kdbx'));
+    await second.unlock(PASSWORD);
+
+    // Das zweite Geraet loescht X und legt Z an, waehrend dieses hier noch den alten Stand hat.
+    await second.deleteHost(x.id);
+    await second.saveHosts((current) => {
+      const data = { ...current[0]!.data, id: 'z', name: 'Z' };
+      return [{ id: 'z', title: 'Z', data }];
+    });
+    await device.hosts.upsert(input({ id: y.id, name: 'Y2' }));
+
+    expect(
+      device.hosts
+        .list()
+        .map((host) => host.name)
+        .sort(),
+    ).toEqual(['Y2', 'Z']);
+  });
+
+  it('Fingerprint nachtragen ueberschreibt keine juengere Aenderung eines anderen Geraets', async () => {
+    const { id } = await device.hosts.upsert(input({ name: 'alt' }));
+    const second = new KdbxVault(device.path('vaults/default.kdbx'));
+    await second.unlock(PASSWORD);
+    await second.saveHosts((current) => [{ id, title: 'neu', data: { ...current[0]!.data, name: 'neu' } }]);
+
+    await device.hosts.setFingerprint(id, 'SHA256:abc');
+    expect(device.hosts.getById(id)).toMatchObject({ name: 'neu', fingerprint: 'SHA256:abc' });
   });
 });

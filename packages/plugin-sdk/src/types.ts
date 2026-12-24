@@ -255,7 +255,7 @@ export interface PluginApi {
   };
   services: {
     hosts: {
-      /** Host-Metadaten lesen (Permission 'hosts', nie Klartext-Secrets). */
+      /** Host-Metadaten lesen (Permission 'hosts', nie Klartext-Secrets). Bei gesperrtem Tresor leer. */
       list(): Promise<Host[]>;
       /** Einen einzelnen Host lesen (Permission 'hosts'). */
       get(hostId: string): Promise<Host | undefined>;

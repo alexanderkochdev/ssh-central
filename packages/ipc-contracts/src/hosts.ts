@@ -1,4 +1,7 @@
-/** Host-Metadaten. Sensible Felder (Passwort/Key) liegen NIE hier, sondern im Vault. */
+/**
+ * Host-Metadaten. Sie liegen als eigene Eintraege im Vault und reisen mit der .kdbx. Passwoerter und
+ * Keys stehen NIE im Host, sondern in den referenzierten Vault-Eintraegen.
+ */
 
 export type AuthMethod = 'password' | 'key';
 
@@ -42,7 +45,7 @@ export interface Host {
   notes?: string;
   /** SFTP-Lesezeichen (schneller Einstieg an oft genutzte Orte). */
   sftpBookmarks?: SftpBookmark[];
-  /** Zuletzt verwendetes SFTP-Verzeichnis (automatisch gepflegt). */
+  /** Zuletzt verwendetes SFTP-Verzeichnis (automatisch gepflegt, nur auf diesem Geraet). */
   lastSftpDir?: string;
   /** SFTP-Startmodus beim Verbinden (Default 'ask' = nachfragen). */
   sftpStartMode?: SftpStartMode;
@@ -55,7 +58,7 @@ export interface HostUpsertRequest {
   host: Omit<Host, 'id' | 'createdAt' | 'updatedAt' | 'secrets'> & { id?: string };
   /**
    * Transiente Secrets fuer diese Speicherung. Sie werden im Main-Process in den
-   * (entsperrten) Vault geschrieben und NIE in hosts.json oder an den Renderer
+   * (entsperrten) Vault geschrieben und NIE am Host gespeichert oder an den Renderer
    * zurueckgegeben. Fehlt ein Feld, bleibt die bestehende Referenz erhalten.
    */
   secrets?: HostSecretInput;

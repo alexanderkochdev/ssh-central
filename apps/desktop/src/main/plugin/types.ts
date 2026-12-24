@@ -152,7 +152,7 @@ export interface PluginApi {
   };
   services: {
     hosts: {
-      /** Host-Metadaten lesen (Permission 'hosts'). */
+      /** Host-Metadaten lesen (Permission 'hosts'). Bei gesperrtem Tresor leer. */
       list(): Promise<Host[]>;
       /** Einen einzelnen Host lesen (Permission 'hosts'). */
       get(hostId: string): Promise<Host | undefined>;

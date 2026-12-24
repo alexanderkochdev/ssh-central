@@ -56,10 +56,15 @@ graph TD
 
 ## Datenfluss
 
-1. **Unlock**: Renderer ruft `vault.unlock(masterPassword)` → Main entschlüsselt `vault.kdbx`
-   (Argon2id) → hält entschlüsselte Credentials nur im Main-Process-Speicher. Nach dem Unlock
+1. **Unlock**: Renderer ruft `vault.unlock(masterPassword)` → Main entschlüsselt die aktive
+   `.kdbx` (Argon2id) → hält entschlüsselte Credentials nur im Main-Process-Speicher. Nach dem Unlock
    werden die `VaultSettings` aus der `.kdbx` geladen, ihre Main-Wirkungen (Auto-Lock,
    SFTP-Parallelität) angewandt und der Stand an die UI gepusht.
+   Auch die Hosts liegen in der `.kdbx`; Hosts einer alten `hosts.json` werden übernommen, bevor der
+   Aufruf antwortet. Gesperrt ist die Host-Liste leer.
+   **Speichern** (`KdbxVault.mutate`): Datei lesen → bei fremder Änderung `Kdbx.merge()` → Änderung →
+   verschlüsseln → Datei erneut prüfen → atomar ersetzen. Passt das Master-Passwort oder die Datenbank
+   nicht mehr, bricht der Vorgang ab, ohne zu überschreiben.
 2. **Verbinden**: Renderer ruft `ssh.connect(hostRef)` → Main holt Credentials aus dem
    entschlüsselten Vault, baut ssh2-Verbindung auf, erstellt einen Terminal-Kanal. Die
    TOFU-Host-Key-Prüfung läuft im `hostVerifier` **während** des Handshakes — ein abweichender
@@ -72,7 +77,7 @@ graph TD
    liefert neben dem Handle das Startverzeichnis-Kontext (`home`, `startMode`, `bookmarks`,
    `lastSftpDir`); bei "Nachfragen" zeigt der Renderer den `SftpStartDirectoryDialog`. Beim
    Schließen der Session speichert der Main-Process das zuletzt angezeigte Verzeichnis als
-   `lastSftpDir` am Host (automatisch, nicht im Home).
+   `lastSftpDir` zum Host in `host-local-state.json` (automatisch, nur auf diesem Gerät, nicht im Home).
 
 ## Paket-Grenzen & Abhängigkeiten
 
@@ -191,7 +196,7 @@ packages/
 
 ## Security-Architektur
 
-- Secrets leben **nur im Main-Process**, entschlüsselt aus `vault.kdbx`.
+- Secrets leben **nur im Main-Process**, entschlüsselt aus der aktiven `.kdbx`.
 - Renderer ist `contextIsolation: true` + `nodeIntegration: false` + `sandbox: true`.
 - Keine Berechtigung im Renderer auf `fs`/`net`/`child_process`.
 - Auto-Lock bei Inaktivität (konfigurierbar, **Default 15 min**, 0 = nie) → entschlüsselter Speicher

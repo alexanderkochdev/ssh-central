@@ -132,6 +132,59 @@ describe('useVaultStore', () => {
   });
 });
 
+describe('Hosts folgen dem Tresor', () => {
+  it('unlock laedt die Hosts, bevor der Tresor als entsperrt gilt', async () => {
+    const statusWhileLoading: string[] = [];
+    const list = vi.fn(async () => {
+      statusWhileLoading.push(useVaultStore.getState().status);
+      return [makeHost()];
+    });
+    setApi({ vault: { unlock: vi.fn().mockResolvedValue(undefined) }, hosts: { list } });
+    await useVaultStore.getState().unlock('pw');
+    expect(statusWhileLoading).toEqual(['checking']);
+    expect(useHostsStore.getState()).toMatchObject({ loaded: true, hosts: [{ id: 'h1' }] });
+  });
+
+  it('Sperren und Wechseln leeren die Liste, der naechste Unlock laedt neu', async () => {
+    const onEvent = vi.fn();
+    const list = vi.fn().mockResolvedValue([makeHost({ id: 'neu' })]);
+    const api = {
+      vault: { lock: vi.fn(), switch: vi.fn().mockResolvedValue({ status: 'locked' }) },
+      hosts: { list },
+      onEvent,
+    };
+    setApi(api);
+    useVaultStore.getState().init();
+    const listener = (onEvent.mock.calls as unknown[][])[0]![1] as (payload: { type: string }) => void;
+
+    const actions = [
+      () => useVaultStore.getState().lock(),
+      () => useVaultStore.getState().switchVault('other'),
+      async () => listener({ type: 'locked' }),
+      async () => listener({ type: 'autoLocked' }),
+    ];
+    for (const action of actions) {
+      useHostsStore.setState({ hosts: [makeHost({ id: 'alt' })], loaded: true });
+      await action();
+      expect(useHostsStore.getState()).toMatchObject({ hosts: [], loaded: false });
+    }
+
+    listener({ type: 'unlocked' });
+    await flush();
+    expect(useHostsStore.getState().hosts.map((host) => host.id)).toEqual(['neu']);
+  });
+
+  it('eine verspaetete Antwort fuellt die Liste nach dem Sperren nicht wieder', async () => {
+    let answer: (hosts: Host[]) => void = () => undefined;
+    setApi({ hosts: { list: () => new Promise<Host[]>((resolve) => (answer = resolve)) } });
+    const pending = useHostsStore.getState().load();
+    useHostsStore.getState().reset();
+    answer([makeHost()]);
+    await pending;
+    expect(useHostsStore.getState()).toMatchObject({ hosts: [], loaded: false });
+  });
+});
+
 describe('useHostsStore', () => {
   it('load befüllt hosts', async () => {
     const hosts = [makeHost({ id: 'h1', name: 'prod' })];

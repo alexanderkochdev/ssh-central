@@ -10,8 +10,8 @@ import type { ResolvedHostInput } from '../services/host-store.js';
 
 /**
  * Registriert die Host-Ipc-Handler. Secrets werden hier im Main-Process aus den
- * transienten `request.secrets` in den (entsperrten) Vault geschrieben; hosts.json
- * enthält nur Referenzen, nie Klartext.
+ * transienten `request.secrets` in den (entsperrten) Vault geschrieben; der Host selbst
+ * enthält nur Referenzen, nie Klartext. Bei gesperrtem Tresor ist die Host-Liste leer.
  */
 export function registerHostsIpc(services: AppServices): void {
   ipcMain.handle(IpcChannels.hostsList, () => services.hosts.list());

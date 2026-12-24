@@ -14,6 +14,7 @@ import { VaultError } from './types.js';
 type KdbxItem = kdbxweb.KdbxEntry | kdbxweb.KdbxGroup;
 
 const SECOND_MS = 1000;
+const RECYCLE_BIN = 'recycle-bin';
 
 function toWholeSecond(ms: number): number {
   return Math.floor(ms / SECOND_MS) * SECOND_MS;
@@ -68,14 +69,17 @@ function ensureRecycleBin(db: kdbxweb.Kdbx): void {
     return;
   }
   // Feste ID: legen zwei Geraete den Papierkorb unabhaengig an, bleibt es nach dem Merge einer.
-  const uuid = stableUuid(db, 'recycle-bin');
-  db.createRecycleBin();
-  const bin = db.getGroup(meta.recycleBinUuid!);
-  if (bin) {
+  const previousChange = meta.recycleBinChanged;
+  const existing = db.getGroup(deriveUuid(RECYCLE_BIN));
+  const uuid = existing?.uuid ?? stableUuid(db, RECYCLE_BIN);
+  if (!existing) {
+    db.createRecycleBin();
+    const bin = db.getGroup(meta.recycleBinUuid!)!;
     bin.uuid = uuid;
-    meta.recycleBinUuid = uuid;
     normalizeNewTimes(bin);
   }
+  meta.recycleBinUuid = uuid;
+  meta.recycleBinChanged = nextChange(previousChange);
 }
 
 /** Aus einem Namen abgeleitete, auf allen Geraeten gleiche KDBX-UUID. */

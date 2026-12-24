@@ -40,11 +40,32 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
    außer es ist für eine Verbindung unvermeidbar (dann nur für die Dauer des Verbindungsaufbaus).
 3. **Sensitive Streams** (Terminal-Daten, SFTP) über `MessageChannel`/`MessagePort`
    übertragen (structured-clone, hoher Durchsatz) statt über Einzel-Events.
-4. **KDBX-Vault**: Datei `vault.kdbx` im Electron `userData`-Verzeichnis. Master-Passwort
+4. **KDBX-Vault**: Dateien `userData/vaults/<name>.kdbx` (aktive Datenbank in `vault-config.json`). Master-Passwort
    wird vom User eingegeben; KDF = Argon2. Datei ist mit KeePassXC interoperabel.
    Niemals `.kdbx`-Dateien committen (siehe `.gitignore`).
 5. **Performance ist ein Muss**: virtualisierte Listen (`react-virtuoso`), xterm WebGL-Renderer,
    konfigurierbare SFTP-Parallelität, kein unnötiges Re-Rendering.
+
+## Hosts im Tresor & mehrere Geraete
+
+- **Hosts liegen in der `.kdbx`** (`packages/vault/src/host-entries.ts`): ein Eintrag je Host unter
+  `SSH Central App/Hosts`, JSON im geschuetzten Feld `SSHCentralHost`, KDBX-UUID aus der Host-ID abgeleitet.
+  Erkannt wird ein Host am Feld, nicht an der Gruppe. `listEntries()` und alle `vault:entry*`-Wege blenden
+  Hosts aus.
+- **`HostStore`** (`services/host-store.ts`) liest immer den AKTIVEN Tresor (`activeVault()`), haelt keine Kopie
+  und liefert gesperrt eine leere Liste. Nie `vault.underlying` festhalten: die Instanz wechselt mit der Datenbank.
+- **Geraetelokal** bleibt nur `lastSftpDir` (`host-local-state.json`); es aendert sich beim Blaettern und darf
+  keinen Tresor-Schreibvorgang ausloesen.
+- **Uebernahme der alten `hosts.json`**: `importLegacyHosts()` laeuft in `vault:unlock`/`vault:create`, BEVOR der
+  IPC-Aufruf antwortet, und wirft nie. Reihenfolge: Tresor speichern -> `hosts.json.backup` -> `hosts.json` kuerzen.
+  Nicht zuordenbare Hosts (Passwort liegt in einem anderen Tresor) bleiben dort und sichtbar. Eine unlesbare
+  `hosts.json` wird nie ueberschrieben.
+- **Jede Tresor-Aenderung laeuft ueber `KdbxVault.mutate()`**: Datei pruefen, fremde Aenderungen einmischen
+  (`kdbx-merge.ts`), dann schreiben; Fehler stellen den gespeicherten Stand wieder her. Keinen zweiten
+  Schreibweg daneben bauen. Bestehende Eintraege nur ueber `changeEntry`/`removeEntry` aendern: KDBX speichert ganze
+  Sekunden, ohne streng steigende Zeiten verliert `Kdbx.merge()` Aenderungen.
+- **Renderer**: `vault-store` laedt die Hosts beim Entsperren und verwirft sie bei Sperren/Wechsel (`reset()`).
+- Nutzer-Erklaerung: README, Abschnitt "Ein Tresor auf zwei Geraeten".
 
 ## Plugin-System
 
