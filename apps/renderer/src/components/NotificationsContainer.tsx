@@ -60,7 +60,11 @@ export function NotificationsContainer({ children }: NotificationsContainerProps
               <CloseIcon fontSize="small" />
             </IconButton>
           </Box>
-          {n.message && <Typography variant="caption">{n.message}</Typography>}
+          {n.message && (
+            <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>
+              {n.message}
+            </Typography>
+          )}
           {n.type === 'progress' && <LinearProgress variant="determinate" value={n.progress ?? 0} sx={{ mt: 1 }} />}
         </Paper>
       ))}

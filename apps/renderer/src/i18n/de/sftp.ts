@@ -57,4 +57,7 @@ export const sftp: Record<string, string> = {
   'sftp.path': 'Pfad',
   'sftp.modified': 'Geändert',
   'sftp.selectedCount': '{count} ausgewählt',
+  'sftp.editNotUploaded': 'Änderung nicht hochgeladen',
+  'sftp.editNotUploadedDisconnected': 'Verbindung beendet',
+  'sftp.editLocalCopy': 'Lokale Fassung:',
 };

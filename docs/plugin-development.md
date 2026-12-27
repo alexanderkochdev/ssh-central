@@ -841,7 +841,7 @@ interface PluginApi {
 `api.events.on('ssh:event', (event) => …)`.
 
 - `ssh:event`: `sessionCreated | sessionStatus | sessionData | sessionClosed`
-- `sftp:event`: `transferQueued | transferProgress | transferDone | transferError | transferBatchTotal | directoryChanged | connectionClosed`
+- `sftp:event`: `transferQueued | transferProgress | transferDone | transferError | transferBatchTotal | directoryChanged | remoteEditFailed | connectionClosed`
 - `vault:event`: `unlocked | locked | autoLocked`
 
 ---

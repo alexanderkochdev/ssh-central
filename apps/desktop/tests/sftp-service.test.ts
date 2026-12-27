@@ -1,4 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 const mocks = vi.hoisted(() => {
   const cmInstances: Array<{
@@ -30,7 +33,8 @@ const mocks = vi.hoisted(() => {
     wait: ReturnType<typeof vi.fn>;
   }> = [];
   const openWithMock = vi.fn();
-  return { cmInstances, engineInstances, tmInstances, limiterInstances, openWithMock };
+  const temp = { dir: '' };
+  return { cmInstances, engineInstances, tmInstances, limiterInstances, openWithMock, temp };
 });
 
 vi.mock('@ssh-central/ssh-core', () => {
@@ -84,11 +88,15 @@ vi.mock('@ssh-central/sftp', () => {
 vi.mock('../src/main/services/openers.js', () => ({
   openWith: mocks.openWithMock,
 }));
-vi.mock('electron', () => ({ app: { getPath: vi.fn(() => 'C:/Temp') } }));
+vi.mock('electron', () => ({ app: { getPath: vi.fn(() => mocks.temp.dir) } }));
 vi.mock('electron-log', () => ({
   default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
-vi.mock('node:fs', () => ({ watch: vi.fn(() => ({ close: vi.fn() })) }));
+// Echtes Dateisystem; `watch` ist beobachtbar und je Test ersetzbar.
+vi.mock('node:fs', async (importActual) => {
+  const actual = await importActual<typeof import('node:fs')>();
+  return { ...actual, watch: vi.fn(actual.watch) };
+});
 
 import { SftpService } from '../src/main/services/sftp-service.js';
 
@@ -137,6 +145,12 @@ beforeEach(() => {
   mocks.tmInstances.length = 0;
   mocks.limiterInstances.length = 0;
   mocks.openWithMock.mockReset();
+  mocks.temp.dir = mkdtempSync(path.join(tmpdir(), 'sftp-service-test-'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  rmSync(mocks.temp.dir, { recursive: true, force: true });
 });
 
 describe('SftpService', () => {
@@ -405,6 +419,7 @@ describe('SftpService', () => {
     await service.openRemoteFile(handle, '/docs/readme.md', 'default');
     expect(engine.fastGet).toHaveBeenCalledWith('/docs/readme.md', expect.stringContaining('readme.md'));
     expect(mocks.openWithMock).toHaveBeenCalled();
+    await service.dispose();
   });
 
   it('dispose schliesst alle Transfers und Verbindungen', async () => {
@@ -425,5 +440,209 @@ describe('SftpService', () => {
     expect(down).toBeTruthy();
     expect(up!.setBytesPerSecond).toHaveBeenCalledWith(10 * 1024 * 1024);
     expect(down!.setBytesPerSecond).toHaveBeenCalledWith(20 * 1024 * 1024);
+  });
+});
+
+describe('SftpService: extern geoeffnete Dateien', () => {
+  const remotePath = '/docs/readme.md';
+
+  /** Oeffnet eine Remote-Datei und ahmt den Server nach: `uploads` sind die angekommenen Staende. */
+  async function openEdit({ realWatch = false } = {}) {
+    let onChange: (event: string, filename: string | null) => void = () => undefined;
+    const watcher = { on: vi.fn(), close: vi.fn() };
+    if (!realWatch) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      vi.mocked(watch).mockImplementationOnce(((_dir: string, listener: typeof onChange) => {
+        onChange = listener;
+        return watcher;
+      }) as never);
+    }
+    const { service, emit } = makeService();
+    const client = makeClient(makeSftp());
+    const connections = mocks.cmInstances[0]!;
+    connections.acquire.mockResolvedValue(client);
+    const { handle } = await service.open('h1');
+    const engine = mocks.engineInstances[0]!;
+    engine.fastGet.mockImplementation(async (_remote: string, local: string) => writeFileSync(local, 'v0'));
+    const uploads: string[] = [];
+    engine.fastPut.mockImplementation(async (local: string) => {
+      uploads.push(readFileSync(local, 'utf8'));
+    });
+    await service.openRemoteFile(handle, remotePath, 'default');
+    const localPath = mocks.openWithMock.mock.calls[0]![0] as string;
+    const save = (content: string) => {
+      writeFileSync(localPath, content);
+      onChange('change', path.basename(localPath));
+    };
+    /** Speichert wie viele Editoren: daneben schreiben, dann umbenennen. */
+    const saveAtomic = (content: string) => {
+      writeFileSync(`${localPath}.tmp`, content);
+      renameSync(`${localPath}.tmp`, localPath);
+    };
+    const failure = (error?: string) => ({ type: 'remoteEditFailed', remotePath, localPath, error });
+    return {
+      service,
+      emit,
+      client,
+      connections,
+      handle,
+      engine,
+      uploads,
+      localPath,
+      save,
+      saveAtomic,
+      failure,
+      watcher,
+      notify: () => onChange('rename', null),
+    };
+  }
+
+  /** Ein von Hand abschliessbarer Upload. */
+  function deferUpload(engine: (typeof mocks.engineInstances)[number]) {
+    let finish!: () => void;
+    let fail!: (err: Error) => void;
+    engine.fastPut.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          finish = resolve;
+          fail = reject;
+        }),
+    );
+    return { finish: () => finish(), fail: (err: Error) => fail(err) };
+  }
+
+  const settle = () => vi.advanceTimersByTimeAsync(800);
+
+  it('legt je Datei einen eigenen Ordner mit dem Originalnamen an', async () => {
+    const { service, handle, localPath } = await openEdit();
+    await service.openRemoteFile(handle, '/other/readme.md', 'default');
+    const second = mocks.openWithMock.mock.calls[1]![0] as string;
+
+    expect(path.basename(localPath)).toBe('readme.md');
+    expect(path.basename(second)).toBe('readme.md');
+    expect(path.dirname(second)).not.toBe(path.dirname(localPath));
+    await service.dispose();
+  });
+
+  it('laedt auch das zweite Speichern per Umbenennen hoch (echter Watcher)', async () => {
+    const { service, uploads, saveAtomic } = await openEdit({ realWatch: true });
+
+    saveAtomic('version 1');
+    await vi.waitFor(() => expect(uploads.at(-1)).toBe('version 1'), { timeout: 8000 });
+    saveAtomic('version 2!');
+    await vi.waitFor(() => expect(uploads.at(-1)).toBe('version 2!'), { timeout: 8000 });
+
+    await service.dispose();
+  });
+
+  it('laedt eine Aenderung waehrend eines laufenden Uploads danach hoch', async () => {
+    const { engine, uploads, save } = await openEdit();
+    const first = deferUpload(engine);
+    save('eins');
+    await settle();
+    save('zwei!');
+    await settle();
+    expect(engine.fastPut).toHaveBeenCalledTimes(1);
+
+    first.finish();
+    await settle();
+
+    expect(uploads).toEqual(['zwei!']);
+  });
+
+  it('meldet nichts, wenn die Datei beim Umbenennen kurz fehlt', async () => {
+    const { engine, emit, localPath, notify } = await openEdit();
+    rmSync(localPath);
+    notify();
+    await settle();
+
+    expect(engine.fastPut).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('meldet einen fehlgeschlagenen Upload und behaelt die lokale Fassung', async () => {
+    const { service, connections, handle, engine, emit, localPath, save, failure } = await openEdit();
+    engine.fastPut.mockRejectedValue(new Error('Permission denied'));
+    save('neu!');
+    await settle();
+    expect(emit).toHaveBeenCalledWith(failure('Permission denied'));
+
+    service.close(handle);
+    await settle();
+
+    expect(connections.release).toHaveBeenCalledTimes(1);
+    expect(readFileSync(localPath, 'utf8')).toBe('neu!');
+  });
+
+  it('close direkt nach dem Speichern laedt erst hoch, gibt dann genau einmal frei und raeumt auf', async () => {
+    const { service, connections, handle, engine, emit, localPath, save, watcher } = await openEdit();
+    const upload = deferUpload(engine);
+    save('neu!');
+    service.close(handle);
+    service.close(handle);
+    await settle();
+
+    expect(watcher.close).toHaveBeenCalled();
+    expect(mocks.tmInstances[0]!.cancelAll).toHaveBeenCalled();
+    expect(engine.fastPut).toHaveBeenCalledWith(localPath, remotePath);
+    expect(connections.release).not.toHaveBeenCalled();
+
+    upload.finish();
+    await settle();
+
+    expect(connections.release).toHaveBeenCalledTimes(1);
+    expect(existsSync(path.dirname(localPath))).toBe(false);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('close ohne Aenderung laedt nichts hoch und raeumt auf', async () => {
+    const { service, connections, handle, engine } = await openEdit();
+    service.close(handle);
+    await settle();
+
+    expect(engine.fastPut).not.toHaveBeenCalled();
+    expect(connections.release).toHaveBeenCalledTimes(1);
+    expect(readdirSync(mocks.temp.dir)).toEqual([]);
+  });
+
+  it('dispose meldet eine nicht hochgeladene Aenderung und behaelt sie, sonst raeumt es auf', async () => {
+    const { service, handle, engine, emit, localPath, save, failure } = await openEdit();
+    vi.mocked(watch).mockImplementationOnce((() => ({ on: vi.fn(), close: vi.fn() })) as never);
+    await service.openRemoteFile(handle, '/docs/unchanged.md', 'default');
+    save('neu!');
+    await service.dispose();
+    await settle();
+
+    expect(engine.fastPut).not.toHaveBeenCalled();
+    expect(emit.mock.calls).toEqual([[failure()]]);
+    expect(readdirSync(mocks.temp.dir)).toEqual([path.basename(path.dirname(localPath))]);
+    expect(readFileSync(localPath, 'utf8')).toBe('neu!');
+  });
+
+  it('Verbindungsabbruch waehrend des abschliessenden Uploads meldet genau einen Fehler', async () => {
+    const { service, client, connections, handle, engine, emit, localPath, save, failure } = await openEdit();
+    const upload = deferUpload(engine);
+    save('neu!');
+    service.close(handle);
+    client.emitClose();
+    upload.fail(new Error('No response from server'));
+    await settle();
+
+    expect(emit.mock.calls).toEqual([[failure()]]);
+    expect(connections.release).toHaveBeenCalledTimes(1);
+    expect(existsSync(localPath)).toBe(true);
+  });
+
+  it('raeumt auf, wenn das Fenster waehrend des Herunterladens geschlossen wird', async () => {
+    const { service, handle, engine, localPath } = await openEdit();
+    engine.fastGet.mockImplementationOnce(async (_remote: string, local: string) => {
+      writeFileSync(local, 'v0');
+      service.close(handle);
+    });
+
+    await expect(service.openRemoteFile(handle, '/docs/b.md', 'default')).rejects.toThrow('nicht gefunden');
+    await settle();
+    expect(existsSync(localPath)).toBe(false);
+    expect(readdirSync(mocks.temp.dir)).toEqual([]);
   });
 });
