@@ -40,10 +40,12 @@ export function attachEditContextMenu(win: BrowserWindow): () => void {
       Menu.buildFromTemplate(template).popup({ window: win });
     }
   };
-  win.webContents.on('context-menu', listener);
+  // Merken: Nach `closed` wirft schon der Zugriff auf `win.webContents`.
+  const { webContents } = win;
+  webContents.on('context-menu', listener);
   return () => {
-    if (!win.webContents.isDestroyed()) {
-      win.webContents.removeListener('context-menu', listener);
+    if (!webContents.isDestroyed()) {
+      webContents.removeListener('context-menu', listener);
     }
   };
 }
