@@ -11,6 +11,10 @@ Kurze Zusammenfassung der Änderung. Verlinke das zugehörige Issue: `Fixes #123
 - [ ] CI / Build
 - [ ] Sonstiges
 
+## Changelog
+
+Ein bis zwei Sätze aus Nutzersicht für das nächste Release, oder „keiner“. `CHANGELOG.md` selbst bleibt im PR unverändert.
+
 ## Checkliste
 
 - [ ] Branch von `develop` abgezweigt (keine direkten `main`-Commits)

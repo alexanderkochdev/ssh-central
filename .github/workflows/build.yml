@@ -228,16 +228,20 @@ jobs:
           # Electron-builder otherwise derives/creates the release tag implicitly. Creating
           # the pre-release explicitly first makes the tag, commit target and release metadata
           # deterministic and avoids GitHub rejecting a missing or unresolved tag.
+          # The notes list all PRs since the latest stable release. `edit` (second platform)
+          # leaves them untouched, it cannot generate notes.
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release edit "${TAG}" \
               --title "Develop ${DEVELOP_VERSION}" \
-              --notes "${NOTES}" \
               --prerelease
           else
+            STABLE_TAG="$(gh release view --json tagName --jq .tagName)"
             gh release create "${TAG}" \
               --target "${GITHUB_SHA}" \
               --title "Develop ${DEVELOP_VERSION}" \
               --notes "${NOTES}" \
+              --generate-notes \
+              --notes-start-tag "${STABLE_TAG}" \
               --prerelease
           fi
 

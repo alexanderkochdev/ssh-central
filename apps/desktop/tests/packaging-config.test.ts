@@ -180,6 +180,13 @@ describe('Develop-Pre-Release', () => {
     expect(publishStep.run).toContain('GITHUB_SHA');
   });
 
+  it('erzeugt die Notes einmal beim Anlegen, die zweite Plattform laesst sie stehen', () => {
+    const [edit, create] = publishStep.run!.split('gh release create');
+    expect(create).toContain('--generate-notes');
+    expect(create).toContain('--notes-start-tag "${STABLE_TAG}"');
+    expect(edit).not.toContain('--notes');
+  });
+
   it('nutzt ausschliesslich GITHUB_TOKEN (keine neuen Secrets)', () => {
     expect(publishStep.env?.['GH_TOKEN']).toBe('${{ secrets.GITHUB_TOKEN }}');
   });

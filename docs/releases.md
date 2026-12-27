@@ -104,8 +104,10 @@ feature/foo ──► develop ◄── feature/bar
 1. **Branch** `release/x.y.z` von `develop`.
 2. **Version bumpen** — in `package.json` (Root) **und** `apps/desktop/package.json`
    (electron-builder liest die Version der Desktop-App).
-3. **`CHANGELOG.md`** ergänzen: `## [x.y.z] - JJJJ-MM-TT` mit
-   `Added` / `Changed` / `Fixed` / `Removed` / `Security`.
+3. **`CHANGELOG.md`** schreiben: `## [x.y.z] - JJJJ-MM-TT` mit
+   `Added` / `Changed` / `Fixed` / `Removed` / `Security`. Quelle ist das Feld „Changelog“ der PRs seit
+   dem letzten Stable (Liste: Notes des neuesten Develop-Pre-Releases), dazu Einträge, die noch unter
+   `[Unreleased]` stehen. Zusammenfassen und kürzen, aus Nutzersicht. Nur hier wird die Datei geändert.
 4. **Living Docs** prüfen: `AGENTS.md`, `ARCHITECTURE.md`, `docs/roadmap.md`, dieses Dokument.
 5. **Checks grün**: `pnpm verify` (ohne Turbo-Cache, wie die CI).
 6. **Commit** `chore(release): vx.y.z`, PR gegen `main`, Review, Merge.
@@ -178,7 +180,8 @@ sondern für electron-updater sichtbar sind.
    `package.json` und `apps/desktop/package.json`.
 4. Die Version erhält den expliziten Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`. Der Workflow legt
    diesen Tag auf `GITHUB_SHA` gezielt als Pre-Release an; wenn er durch den ersten
-   Matrix-Job bereits existiert, werden Titel und Notes aktualisiert.
+   Matrix-Job bereits existiert, wird nur der Titel aktualisiert. Die Notes erzeugt GitHub beim Anlegen
+   aus den PRs seit dem letzten Stable-Release.
    Vorher prüft `package:check` die gepackte App; bei einem Fehler entsteht kein Pre-Release.
 5. `electron-builder --publish always -c.publish.channel=dev -c.publish.releaseType=prerelease`
    findet das Pre-Release über den aus der Paketversion abgeleiteten Tag
