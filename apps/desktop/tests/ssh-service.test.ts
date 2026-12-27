@@ -177,13 +177,30 @@ describe('SshService', () => {
     expect(info.status).toBe('error');
   });
 
-  it('dispose schliesst alle Sessions', async () => {
-    const { service, sm } = makeService();
+  it('dispose schliesst alle Sessions und Verbindungen', async () => {
+    const { service, sm, cm } = makeService();
     sm.open.mockResolvedValue(makeTerminal());
     await service.connect('h1');
 
     await service.dispose();
     expect(sm.closeAll).toHaveBeenCalled();
+    expect(cm.disposeAll).toHaveBeenCalled();
+  });
+
+  it('nach dispose kommt sessionClosed genau einmal, danach ist connect wieder moeglich', async () => {
+    const terminal = makeTerminal();
+    const { service, emit, sm } = makeService();
+    sm.open.mockResolvedValueOnce(terminal).mockResolvedValueOnce(makeTerminal('t2'));
+    await service.connect('h1');
+
+    await service.dispose();
+    terminal.emitClose();
+    terminal.emitClose();
+    const closed = emit.mock.calls.filter((c) => (c[0] as { type?: string })?.type === 'sessionClosed');
+    expect(closed).toHaveLength(1);
+
+    const info = await service.connect('h1');
+    expect(service.listSessions()).toEqual([info]);
   });
 
   it('disconnect emittet sessionClosed sofort und raeumt auf (kein Doppel-Event)', async () => {

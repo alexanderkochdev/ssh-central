@@ -36,8 +36,6 @@ export class CommandRunner {
     try {
       client = await this.connections.acquire(hostId, config);
     } catch (err) {
-      // acquire hat den refcount bereits erhoeht; balancieren, damit keine Verbindung leakt.
-      this.connections.release(hostId);
       return { success: false, output: '', error: (err as Error).message };
     }
     let stream: import('ssh2').ClientChannel | undefined;
@@ -49,7 +47,7 @@ export class CommandRunner {
       }
       settled = true;
       clearTimeout(timer);
-      this.connections.release(hostId);
+      this.connections.release(hostId, client);
       resolve(outcome);
     };
 
