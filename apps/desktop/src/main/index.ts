@@ -20,6 +20,7 @@ import { VaultSettings } from './services/vault-settings.js';
 import { KdbxVaultSettingsStorage } from './services/kdbx-vault-settings-storage.js';
 import { SshService } from './services/ssh-service.js';
 import { SftpService } from './services/sftp-service.js';
+import { AutoLock } from './services/auto-lock.js';
 import { ReleaseChecker } from './services/release-checker.js';
 import {
   AutoUpdateService,
@@ -93,13 +94,7 @@ function emitSettings(scope: SettingsScope, values: UserSettingsValues | VaultSe
 
 /** Wendet Vault-Settings an, die im Main wirken (Auto-Lock). */
 function applyVaultSettings(values: VaultSettingsValues): void {
-  // Auto-Lock
-  const minutes = values.autoLockMinutes;
-  autoLockMs = minutes > 0 ? minutes * 60_000 : 0;
-  clearAutoLock();
-  if (autoLockMs > 0) {
-    scheduleAutoLock();
-  }
+  autoLock.setMinutes(values.autoLockMinutes);
 }
 
 /** Synchronisiert den Update-Kanal mit Updater und Release-Checker. */
@@ -126,22 +121,10 @@ async function reloadVaultSettings(): Promise<void> {
 }
 
 // ------------------------------------------------------------------ Auto-Lock
-let autoLockMs = 15 * 60 * 1000;
-let autoLockTimer: NodeJS.Timeout | null = null;
-
-function clearAutoLock(): void {
-  if (autoLockTimer) {
-    clearTimeout(autoLockTimer);
-    autoLockTimer = null;
-  }
-}
-
-function scheduleAutoLock(): void {
-  if (autoLockMs <= 0 || !services.vault?.underlying || services.vault.underlying.state !== 'unlocked') {
-    return;
-  }
-  clearAutoLock();
-  autoLockTimer = setTimeout(() => {
+const autoLock = new AutoLock({
+  isUnlocked: () => services.vault?.underlying?.state === 'unlocked',
+  isBusy: () => services.sftp?.hasActiveTransfers() ?? false,
+  lock: () => {
     log.info('[main] auto-lock nach Inaktivität');
     void services.ssh?.dispose();
     void services.sftp?.dispose();
@@ -150,8 +133,13 @@ function scheduleAutoLock(): void {
       type: 'autoLocked',
       reason: 'Inaktivitaet',
     });
-  }, autoLockMs);
-}
+  },
+});
+
+// Aktivitaet = echte Eingaben in jedem App-Fenster. IPC zaehlt nicht: die Statusleiste pollt.
+app.on('browser-window-created', (_event, win) => {
+  win.webContents.on('input-event', () => autoLock.activity());
+});
 
 /** Sendet ein Ereignis an das Hauptfenster, Session-Fenster UND alle Plugin-Listener. */
 function emit(channel: string, payload: unknown): void {
@@ -353,7 +341,7 @@ app.whenReady().then(async () => {
     emit,
     () => emit(IpcChannels.vaultEvent, { type: 'locked' }),
     () => {
-      scheduleAutoLock();
+      autoLock.start();
       // Nach dem Entsperren die VaultSettings aus der geöffneten .kdbx laden.
       void reloadVaultSettings();
       // Alle Fenster laden ihre Host-Liste neu (sie ist bei gesperrtem Tresor leer).
@@ -426,11 +414,7 @@ app.whenReady().then(async () => {
 
   // Einstellungen, die im Main wirken.
   ipcMain.on(IpcChannels.settingsAutoLock, (_event, minutes: number) => {
-    autoLockMs = minutes > 0 ? minutes * 60_000 : 0;
-    clearAutoLock();
-    if (autoLockMs > 0) {
-      scheduleAutoLock();
-    }
+    autoLock.setMinutes(minutes);
     log.info(`[main] auto-lock auf ${minutes} min gesetzt`);
   });
   ipcMain.on(IpcChannels.settingsSftpConcurrency, (_event, concurrency: number) => {
@@ -546,8 +530,6 @@ app.whenReady().then(async () => {
   });
 
   mainWindow = createMainWindow();
-  // Jede Renderer-Ipc-Aktivität setzt den Auto-Lock-Timer zurück.
-  mainWindow.webContents.on('ipc-message', () => scheduleAutoLock());
   log.info('[main] window created');
 });
 
