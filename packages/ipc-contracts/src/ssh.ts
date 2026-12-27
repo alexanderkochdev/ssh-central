@@ -31,6 +31,10 @@ export interface WriteRequest {
   data: string;
 }
 
+export interface AttachRequest {
+  sessionId: string;
+}
+
 export interface DisconnectRequest {
   sessionId: string;
 }
@@ -66,3 +70,10 @@ export type SshEvent =
   | { type: 'sessionStatus'; sessionId: string; status: SessionStatus; error?: string }
   | { type: 'sessionData'; sessionId: string; data: string }
   | { type: 'sessionClosed'; sessionId: string };
+
+/** Bisherige Ausgabe einer Session; geht ueber `ssh:event` nur an das Fenster, das `ssh:attach` aufruft. */
+export interface SshReplayEvent {
+  type: 'sessionReplay';
+  sessionId: string;
+  data: string;
+}

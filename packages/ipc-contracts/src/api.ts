@@ -18,6 +18,7 @@ import type {
 } from './vault.js';
 import type { Host, HostDeleteRequest, HostUpsertRequest } from './hosts.js';
 import type {
+  AttachRequest,
   CommandRunRequest,
   CommandRunResult,
   ConnectRequest,
@@ -113,6 +114,11 @@ export interface SshCentralApi {
   };
   ssh: {
     connect(request: ConnectRequest): Promise<{ sessionId: string }>;
+    /**
+     * Uebernimmt die bisherige Ausgabe einer Session (kommt als `sessionReplay` ueber `ssh:event`).
+     * false, wenn die Session bereits beendet ist.
+     */
+    attach(request: AttachRequest): Promise<boolean>;
     disconnect(request: DisconnectRequest): Promise<void>;
     resize(request: ResizeRequest): Promise<void>;
     write(request: WriteRequest): Promise<void>;

@@ -9,6 +9,9 @@ import type { CommandRunResult, SessionInfo, SshEvent } from '@ssh-central/ipc-c
 
 export type SshEventSink = (event: SshEvent) => void;
 
+/** Obergrenze des Wiedergabepuffers je Session (Zeichen). */
+const REPLAY_LIMIT = 256 * 1024;
+
 /**
  * Orchestriert SSH-Sessions im Main-Process: baut Verbindungen auf, öffnet Terminal-
  * Kanäle und streamt Daten/Status an den Renderer. Beliebig viele parallele Sessions.
@@ -19,6 +22,8 @@ export class SshService {
   private readonly runner = new CommandRunner(this.connections);
   private readonly infos = new Map<string, SessionInfo>();
   private readonly terminals = new Map<string, TerminalSession>();
+  /** Ausgabe je Session bis zur ersten Uebernahme durch ein Terminal-Fenster (siehe attach). */
+  private readonly replays = new Map<string, { chunks: string[]; size: number }>();
 
   constructor(
     private readonly getConfig: (hostId: string) => Promise<HostConnectionConfig>,
@@ -30,13 +35,6 @@ export class SshService {
     const config = await this.getConfig(hostId);
     const terminal = await this.sessions.open(hostId, config, cols, rows, command);
 
-    // TOFU: Nach erfolgreichem Verbindungsaufbau den Host-Key-Fingerprint persistieren
-    // (nur beim ersten Mal, da HostStore bereits vorhandene Fingerprints unangetastet laesst).
-    const fingerprint = this.connections.getFingerprint(hostId);
-    if (fingerprint) {
-      await this.persistFingerprint(hostId, fingerprint);
-    }
-
     const info: SessionInfo = {
       id: terminal.id,
       hostId,
@@ -46,9 +44,14 @@ export class SshService {
     };
     this.infos.set(terminal.id, info);
     this.terminals.set(terminal.id, terminal);
+    this.replays.set(terminal.id, { chunks: [], size: 0 });
 
+    // Der Stream fliesst bereits: bis hierher und bis sessionCreated darf kein await stehen,
+    // sonst gehen die ersten Ausgaben verloren.
     terminal.onData((chunk) => {
-      this.emit({ type: 'sessionData', sessionId: terminal.id, data: chunk.toString('utf8') });
+      const data = chunk.toString('utf8');
+      this.record(terminal.id, data);
+      this.emit({ type: 'sessionData', sessionId: terminal.id, data });
     });
     terminal.onClose((err) => {
       // Bereits per disconnect geschlossen -> kein doppeltes sessionClosed/Status-Event.
@@ -69,10 +72,44 @@ export class SshService {
       this.emit({ type: 'sessionClosed', sessionId: terminal.id });
       this.infos.delete(terminal.id);
       this.terminals.delete(terminal.id);
+      this.replays.delete(terminal.id);
     });
 
     this.emit({ type: 'sessionCreated', session: info });
+
+    // TOFU: Nach erfolgreichem Verbindungsaufbau den Host-Key-Fingerprint persistieren
+    // (nur beim ersten Mal, da HostStore bereits vorhandene Fingerprints unangetastet laesst).
+    const fingerprint = this.connections.getFingerprint(hostId);
+    if (fingerprint) {
+      await this.persistFingerprint(hostId, fingerprint);
+    }
     return info;
+  }
+
+  /**
+   * Liefert die bisherige Ausgabe fuer das erste Terminal-Fenster und gibt den Puffer frei;
+   * null, wenn die Session nicht (mehr) existiert.
+   */
+  attach(sessionId: string): string | null {
+    if (!this.terminals.has(sessionId)) {
+      return null;
+    }
+    const output = this.replays.get(sessionId)?.chunks.join('') ?? '';
+    this.replays.delete(sessionId);
+    return output;
+  }
+
+  /** Haelt Ausgaben fuer attach fest; ueber dem Limit fallen die aeltesten Stuecke weg. */
+  private record(sessionId: string, data: string): void {
+    const replay = this.replays.get(sessionId);
+    if (!replay) {
+      return;
+    }
+    replay.chunks.push(data);
+    replay.size += data.length;
+    while (replay.size > REPLAY_LIMIT) {
+      replay.size -= replay.chunks.shift()!.length;
+    }
   }
 
   write(sessionId: string, data: string): void {
@@ -88,6 +125,7 @@ export class SshService {
     // SessionManager) ausgeloestes close-Event den onClose-Guard trifft und kein zweites
     // sessionClosed/Status emittiert.
     this.terminals.delete(sessionId);
+    this.replays.delete(sessionId);
     if (current) {
       this.infos.delete(sessionId);
     }
@@ -136,6 +174,7 @@ export class SshService {
 
   /** Schließt alle Sessions und Verbindungen (App-Quit / Vault-Lock). */
   async dispose(): Promise<void> {
+    this.replays.clear();
     await this.sessions.closeAll();
     // Auch laufende Verbindungsaufbauten und Kommandos beenden.
     await this.connections.disposeAll();

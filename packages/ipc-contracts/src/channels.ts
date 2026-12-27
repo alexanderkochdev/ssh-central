@@ -30,6 +30,7 @@ export const IpcChannels = {
 
   // SSH
   sshConnect: 'ssh:connect',
+  sshAttach: 'ssh:attach',
   sshDisconnect: 'ssh:disconnect',
   sshResize: 'ssh:resize',
   sshWrite: 'ssh:write',

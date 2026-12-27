@@ -44,6 +44,7 @@ const api: SshCentralApi = {
   },
   ssh: {
     connect: (request) => ipcRenderer.invoke(IpcChannels.sshConnect, request),
+    attach: (request) => ipcRenderer.invoke(IpcChannels.sshAttach, request),
     disconnect: (request) => ipcRenderer.invoke(IpcChannels.sshDisconnect, request),
     resize: (request) => ipcRenderer.invoke(IpcChannels.sshResize, request),
     write: (request) => ipcRenderer.invoke(IpcChannels.sshWrite, request),

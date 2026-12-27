@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { IpcChannels } from '@ssh-central/ipc-contracts';
-import type { SshEvent } from '@ssh-central/ipc-contracts';
+import type { SshEvent, SshReplayEvent } from '@ssh-central/ipc-contracts';
 import '@xterm/xterm/css/xterm.css';
 
 interface TerminalSessionProps {
@@ -53,20 +53,54 @@ export function TerminalSession({ sessionId, fontSize }: TerminalSessionProps) {
     }
     termRef.current = term;
 
+    // Bis zur Wiedergabe (sessionReplay) verwerfen: diese Daten stecken bereits darin.
+    let attached = false;
+    let ended = false;
+    let disposed = false;
+    const showEnd = (status: 'closed' | 'error', error = '') => {
+      if (!ended) {
+        ended = true;
+        term.write(
+          `\r\n\x1b[31m[SSH Central] Session ${status === 'closed' ? 'geschlossen' : 'Fehler'}: ${error}\x1b[0m\r\n`,
+        );
+      }
+    };
+
     // Daten + Status von der Session empfangen.
     const off = window.api.onEvent(IpcChannels.sshEvent, (payload) => {
-      const event = payload as SshEvent;
-      if (event.type === 'sessionData' && event.sessionId === sessionId) {
+      const event = payload as SshEvent | SshReplayEvent;
+      if (event.type === 'sessionReplay' && event.sessionId === sessionId) {
+        attached = true;
         term.write(event.data);
+      } else if (event.type === 'sessionData' && event.sessionId === sessionId) {
+        if (attached) {
+          term.write(event.data);
+        }
       } else if (
         event.type === 'sessionStatus' &&
         event.sessionId === sessionId &&
         (event.status === 'closed' || event.status === 'error')
       ) {
-        term.write(
-          `\r\n\x1b[31m[SSH Central] Session ${event.status === 'closed' ? 'geschlossen' : 'Fehler'}: ${event.error ?? ''}\x1b[0m\r\n`,
-        );
+        showEnd(event.status, event.error);
       }
+    });
+
+    // Erst nach dem Listener uebernehmen. Als Microtask, weil StrictMode (Dev) den Effekt sofort
+    // verwirft und neu startet: nur der bleibende Mount darf den Puffer abholen.
+    queueMicrotask(() => {
+      if (disposed) {
+        return;
+      }
+      window.api.ssh.attach({ sessionId }).then(
+        (alive) => {
+          if (!alive && !disposed) {
+            showEnd('closed');
+          }
+        },
+        () => {
+          attached = true; // ohne Wiedergabe wenigstens alles Weitere zeigen
+        },
+      );
     });
 
     // Eingaben senden.
@@ -87,6 +121,7 @@ export function TerminalSession({ sessionId, fontSize }: TerminalSessionProps) {
     observer.observe(container);
 
     return () => {
+      disposed = true;
       off();
       observer.disconnect();
       term.dispose();

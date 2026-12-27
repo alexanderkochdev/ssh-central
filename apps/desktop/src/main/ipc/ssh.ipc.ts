@@ -1,10 +1,12 @@
 import { ipcMain } from 'electron';
 import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type {
+  AttachRequest,
   CommandRunRequest,
   ConnectRequest,
   DisconnectRequest,
   ResizeRequest,
+  SshReplayEvent,
   WriteRequest,
 } from '@ssh-central/ipc-contracts';
 import type { AppServices } from './types.js';
@@ -18,6 +20,18 @@ export function registerSshIpc(services: AppServices): void {
       request.rows ?? 24,
     );
     return { sessionId: session.id };
+  });
+
+  // Die Wiedergabe geht als Event raus, nicht als Antwort: Electron stellt Events und invoke-Antworten
+  // ueber getrennte Mojo-Pipes zu, nur Events untereinander behalten ihre Reihenfolge. Zwischen
+  // attach() und send() darf kein await stehen, sonst schieben sich neuere Daten davor.
+  ipcMain.handle(IpcChannels.sshAttach, (event, { sessionId }: AttachRequest) => {
+    const data = services.ssh.attach(sessionId);
+    if (data === null) {
+      return false;
+    }
+    event.sender.send(IpcChannels.sshEvent, { type: 'sessionReplay', sessionId, data } satisfies SshReplayEvent);
+    return true;
   });
 
   ipcMain.handle(IpcChannels.sshWrite, (_event, request: WriteRequest) =>
