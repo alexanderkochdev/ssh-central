@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { app } from 'electron';
-import { watch, type FSWatcher } from 'node:fs';
+import { mkdtempSync, rmdirSync, rmSync, statSync, watch, type FSWatcher } from 'node:fs';
 import log from 'electron-log';
 import type { Client, SFTPWrapper } from 'ssh2';
 import { ConnectionManager, type HostConnectionConfig } from '@ssh-central/ssh-core';
@@ -35,9 +35,14 @@ interface ManagedSftp {
 
 interface EditSession {
   remotePath: string;
-  handle: string;
+  /** Lokale Fassung; liegt allein in einem eigenen Ordner. */
+  tempPath: string;
+  managed: ManagedSftp;
   timer: NodeJS.Timeout | null;
-  suppress: boolean;
+  /** Zuletzt mit dem Server abgeglichener Stand der lokalen Datei (siehe `fileVersion`). */
+  synced: string | undefined;
+  /** Laufender Upload: je Datei hoechstens einer. */
+  upload: Promise<void> | null;
   watcher: FSWatcher | null;
 }
 
@@ -56,7 +61,9 @@ export class SftpService {
   private readonly downloadLimiter = new RateLimiter(0);
 
   /** Gelöschte Remote-Dateien (Temp->Remote) für Auto-Rückupload beim Speichern. */
-  private readonly editSessions = new Map<string, EditSession>();
+  private readonly editSessions = new Set<EditSession>();
+  /** Geschlossene Sessions, deren Verbindung noch fuer abschliessende Uploads gebraucht wird. */
+  private readonly closing = new Set<ManagedSftp>();
 
   /** Setzt die maximale Anzahl paralleler Transfers für NEUE SFTP-Sessions. */
   setConcurrency(n: number): void {
@@ -218,7 +225,6 @@ export class SftpService {
 
   /** Schließt eine einzelne SFTP-Session (z.B. wenn das SFTP-Fenster geschlossen wird). */
   close(handle: string): void {
-    this.stopEditSessions(handle);
     const managed = this.handles.get(handle);
     if (!managed) {
       return;
@@ -236,38 +242,64 @@ export class SftpService {
     // gleichen Host teilen sich beide eine Verbindung (Multiplexing) - ein `client.end()`
     // hier haette auch die andere Session gekappt. release() beendet sie erst, wenn
     // niemand mehr sie nutzt.
-    this.connections.release(managed.connectionKey);
+    const edits = [...this.editSessions].filter((session) => session.managed === managed);
+    if (edits.length === 0) {
+      this.connections.release(managed.connectionKey);
+      return;
+    }
+    // Gespeicherte Aenderungen erst noch hochladen, dann freigeben.
+    this.closing.add(managed);
+    void Promise.all(edits.map((session) => this.finishEdit(session))).then(() => this.releaseClosing(managed));
+  }
+
+  /** Gibt die Verbindung einer geschlossenen Session genau einmal frei. */
+  private releaseClosing(managed: ManagedSftp): void {
+    if (this.closing.delete(managed)) {
+      this.connections.release(managed.connectionKey);
+    }
   }
 
   /** Lädt eine Remote-Datei in einen Temp-Ordner, öffnet sie und lädt bei Speicherung zurück. */
   async openRemoteFile(handle: string, remotePath: string, openerId: string): Promise<void> {
     const managed = this.require(handle);
-    const tempDir = app.getPath('temp');
+    const tempDir = mkdtempSync(path.join(app.getPath('temp'), 'sshcentral-'));
     const name = path.basename(remotePath);
-    const tempPath = path.join(tempDir, `sshcentral-${randomUUID()}-${name}`);
-    await managed.engine.fastGet(remotePath, tempPath);
+    const tempPath = path.join(tempDir, name);
+    try {
+      await managed.engine.fastGet(remotePath, tempPath);
+      // Waehrend des Herunterladens geschlossen? Dann raeumt sonst niemand mehr auf.
+      this.require(handle);
+    } catch (err) {
+      removeTempDir(tempDir, true);
+      throw err;
+    }
 
     // Temp-Datei überwachen -> bei Speicherung automatisch auf den Server zurückladen.
     const session: EditSession = {
       remotePath,
-      handle,
+      tempPath,
+      managed,
       timer: null,
-      suppress: false,
+      synced: fileVersion(tempPath),
+      upload: null,
       watcher: null,
     };
-    this.editSessions.set(tempPath, session);
+    this.editSessions.add(session);
     try {
-      session.watcher = watch(tempPath, () => {
-        if (session.suppress) {
+      // Den Ordner statt der Datei: viele Editoren ersetzen die Datei beim Speichern, ein
+      // Watcher auf der Datei haengt danach an der alten.
+      session.watcher = watch(tempDir, (_event, filename) => {
+        if (filename !== null && filename !== name) {
           return;
         }
         if (session.timer) {
           clearTimeout(session.timer);
         }
         session.timer = setTimeout(() => {
-          void this.pushEdit(tempPath);
+          void this.pushEdit(session);
         }, 800);
       });
+      session.watcher.on('error', (err) => log.warn('[sftp] Datei-ueberwachung abgebrochen:', err));
     } catch (err) {
       log.warn('[sftp] Datei-ueberwachung nicht verfuegbar:', err);
     }
@@ -280,35 +312,64 @@ export class SftpService {
     await this.require(handle).engine.createFile(path);
   }
 
-  private async pushEdit(tempPath: string): Promise<void> {
-    const session = this.editSessions.get(tempPath);
-    if (!session) {
-      return;
-    }
-    const managed = this.handles.get(session.handle);
-    if (!managed) {
-      return;
-    }
-    session.suppress = true;
-    try {
-      await managed.engine.fastPut(tempPath, session.remotePath);
-      log.info(`[sftp] Datei zurueckgeladen: ${session.remotePath}`);
-    } catch (err) {
-      log.error(`[sftp] Zurueckladen fehlgeschlagen: ${session.remotePath}`, err);
-    } finally {
-      session.suppress = false;
+  /** Laedt ungesicherte Aenderungen hoch; ein laufender Upload nimmt spaetere Aenderungen mit. */
+  private pushEdit(session: EditSession): Promise<void> {
+    session.upload ??= this.uploadChanges(session).finally(() => {
+      session.upload = null;
+    });
+    return session.upload;
+  }
+
+  private async uploadChanges(session: EditSession): Promise<void> {
+    const { remotePath, tempPath, managed } = session;
+    while (this.editSessions.has(session)) {
+      const version = fileVersion(tempPath);
+      // Unveraendert, oder die Datei fehlt gerade (Umbenennen beim Speichern).
+      if (!version || version === session.synced) {
+        return;
+      }
+      try {
+        await managed.engine.fastPut(tempPath, remotePath);
+        session.synced = version;
+        log.info(`[sftp] Datei zurueckgeladen: ${remotePath}`);
+      } catch (err) {
+        // Inzwischen neu gespeichert: der naechste Durchlauf laedt den neuen Stand.
+        if (fileVersion(tempPath) !== version) {
+          continue;
+        }
+        log.error(`[sftp] Zurueckladen fehlgeschlagen: ${remotePath}`, err);
+        // Nach einem Abbruch (abandonEdit) ist der Fehler schon gemeldet.
+        if (this.editSessions.has(session)) {
+          this.emit({ type: 'remoteEditFailed', remotePath, localPath: tempPath, error: (err as Error).message });
+        }
+        return;
+      }
     }
   }
 
-  private stopEditSessions(handle: string): void {
-    for (const [tempPath, session] of this.editSessions) {
-      if (session.handle === handle) {
-        if (session.timer) {
-          clearTimeout(session.timer);
-        }
-        session.watcher?.close();
-        this.editSessions.delete(tempPath);
-      }
+  private stopWatching(session: EditSession): void {
+    if (session.timer) {
+      clearTimeout(session.timer);
+    }
+    session.watcher?.close();
+  }
+
+  /** Regulaeres Ende: letzte Aenderung hochladen, dann aufraeumen. */
+  private async finishEdit(session: EditSession): Promise<void> {
+    this.stopWatching(session);
+    await this.pushEdit(session);
+    if (this.editSessions.delete(session)) {
+      discardTempFile(session);
+    }
+  }
+
+  /** Ende ohne Verbindung: nichts mehr hochladen, eine offene Aenderung melden und behalten. */
+  private abandonEdit(session: EditSession): void {
+    this.stopWatching(session);
+    this.editSessions.delete(session);
+    if (!discardTempFile(session)) {
+      log.warn(`[sftp] Aenderung nicht hochgeladen: ${session.remotePath}`);
+      this.emit({ type: 'remoteEditFailed', remotePath: session.remotePath, localPath: session.tempPath });
     }
   }
 
@@ -322,13 +383,11 @@ export class SftpService {
 
   /** Schließt alle SFTP-Sessions (App-Quit / Vault-Lock). */
   async dispose(): Promise<void> {
-    for (const session of this.editSessions.values()) {
-      if (session.timer) {
-        clearTimeout(session.timer);
-      }
-      session.watcher?.close();
+    for (const session of this.editSessions) {
+      this.abandonEdit(session);
     }
-    this.editSessions.clear();
+    // disposeAll() verwirft alle Referenzen: danach nicht noch einmal freigeben.
+    this.closing.clear();
     for (const managed of this.handles.values()) {
       managed.transfers.cancelAll();
     }
@@ -343,6 +402,16 @@ export class SftpService {
    * des letzten Fensters beendet, sind keine Handles mehr vorhanden -> kein Event.
    */
   private handleConnectionClose(connectionKey: string): void {
+    for (const session of this.editSessions) {
+      if (session.managed.connectionKey === connectionKey) {
+        this.abandonEdit(session);
+      }
+    }
+    for (const managed of this.closing) {
+      if (managed.connectionKey === connectionKey) {
+        this.releaseClosing(managed);
+      }
+    }
     const dangling = [...this.handles.values()].filter((m) => m.connectionKey === connectionKey);
     if (dangling.length === 0) {
       return;
@@ -353,7 +422,6 @@ export class SftpService {
     }
     for (const [handle, m] of this.handles) {
       if (m.connectionKey === connectionKey) {
-        this.stopEditSessions(handle);
         this.handles.delete(handle);
       }
     }
@@ -366,6 +434,39 @@ export class SftpService {
       throw new Error('SFTP-Session nicht gefunden oder abgelaufen.');
     }
     return managed;
+  }
+}
+
+/** Kennung des aktuellen Dateistands; undefined, wenn die Datei (gerade) nicht lesbar ist. */
+function fileVersion(filePath: string): string | undefined {
+  try {
+    const { ino, size, mtimeMs } = statSync(filePath);
+    return `${ino}:${size}:${mtimeMs}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Loescht den Ordner einer lokalen Fassung. false (und nichts geloescht), wenn sie nicht hochgeladen ist. */
+function discardTempFile(session: EditSession): boolean {
+  const version = fileVersion(session.tempPath);
+  if (version && version !== session.synced) {
+    return false;
+  }
+  // Fehlt die Datei, nur einen leeren Ordner loeschen: daneben kann ein gerade gespeicherter Stand liegen.
+  removeTempDir(path.dirname(session.tempPath), version !== undefined);
+  return true;
+}
+
+function removeTempDir(dir: string, recursive: boolean): void {
+  try {
+    if (recursive) {
+      rmSync(dir, { recursive: true, force: true });
+    } else {
+      rmdirSync(dir);
+    }
+  } catch (err) {
+    log.warn('[sftp] Temp-Ordner nicht geloescht:', err);
   }
 }
 

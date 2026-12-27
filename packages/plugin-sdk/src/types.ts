@@ -129,6 +129,8 @@ export type SftpEvent =
   | { type: 'transferError'; transfer: TransferInfo }
   | { type: 'transferBatchTotal'; total: number; totalBytes: number }
   | { type: 'directoryChanged'; handle: string; path: string }
+  /** Eine extern bearbeitete Datei kam nicht auf dem Server an; ohne `error` endete die Verbindung vorher. */
+  | { type: 'remoteEditFailed'; remotePath: string; localPath: string; error?: string }
   | { type: 'connectionClosed'; hostId: string };
 
 export type VaultEvent = { type: 'unlocked' } | { type: 'locked' } | { type: 'autoLocked'; reason: string };

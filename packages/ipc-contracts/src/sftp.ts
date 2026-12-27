@@ -86,5 +86,7 @@ export type SftpEvent =
   | { type: 'transferError'; transfer: TransferInfo }
   | { type: 'transferBatchTotal'; total: number; totalBytes: number }
   | { type: 'directoryChanged'; handle: string; path: string }
+  /** Eine extern bearbeitete Datei kam nicht auf dem Server an; ohne `error` endete die Verbindung vorher. */
+  | { type: 'remoteEditFailed'; remotePath: string; localPath: string; error?: string }
   /** Die SFTP-Verbindung zu einem Host ist unerwartet beendet (z.B. Netzwerkabriss). */
   | { type: 'connectionClosed'; hostId: string };

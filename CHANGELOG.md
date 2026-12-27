@@ -125,6 +125,9 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - **Änderungen eines anderen Geräts gingen verloren**, wenn beide denselben Tresor offen hatten: Speichern
   überschrieb die ganze Datei. Jetzt werden beide Stände zusammengeführt. Wurde das Master-Passwort anderswo
   geändert oder die Datei durch eine andere ersetzt, bricht das Speichern mit einer Meldung ab.
+- **Mit „Öffnen mit“ bearbeitete Dateien kamen nicht immer auf dem Server an.** Jetzt wird jedes Speichern hochgeladen,
+  auch direkt vor dem Schließen des Fensters. Schlägt es fehl, nennt eine Meldung den Ort der lokalen Fassung;
+  Zwischendateien werden aufgeräumt.
 - Eine neue Datenbank mit vergebenem Namen anzulegen überschrieb die vorhandene. Das wird jetzt abgelehnt.
 - Tresor-Einstellungen blieben nach einem Wechsel der Datenbank an der alten hängen.
 - Ein fehlgeschlagenes Löschen eines Hosts wird jetzt gemeldet.
