@@ -136,6 +136,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Ursache steht im Protokoll.
 - **CI**: Jede gepackte App wird vor dem Veröffentlichen geprüft (DLL-Importe der nativen Module,
   Argon2-Probelauf mit dem mitgelieferten Electron), auch in Pull Requests.
+- **SSH-Verbindungen und Shells** bleiben nach Schließen, Fehlversuch oder Sperren nicht mehr offen. Das Schließen
+  eines Terminals beendet dessen Shell auf dem Server und trennt kein zweites Terminal zum selben Host.
 - **Meldungen unten rechts in der installierten App**: `app://` und `plugin://` wurden in zwei Aufrufen
   von `registerSchemesAsPrivileged` angemeldet, der zweite ersetzte den ersten. Die Oberfläche lief
   dadurch nicht als sicherer Kontext, `crypto.randomUUID` und `navigator.clipboard` fehlten. Betroffen

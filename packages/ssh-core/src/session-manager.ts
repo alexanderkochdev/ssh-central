@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ConnectionManager } from './connection-manager.js';
+import { ABORTED_MESSAGE, type ConnectionManager } from './connection-manager.js';
 import type { HostConnectionConfig, TerminalSession } from './types.js';
 
 interface SessionRecord {
@@ -40,15 +40,23 @@ export class SessionManager {
     } catch (err) {
       // Kanal konnte nicht geoeffnet werden: Referenz freigeben, sonst bleibt die
       // Verbindung fuer immer offen (refcount-Leak).
-      this.connections.release(hostId);
+      this.connections.release(hostId, client);
       throw err;
+    }
+    // Waehrend der Kanaloeffnung getrennt (z.B. Tresor gesperrt): nicht mehr registrieren.
+    // Die Referenz ist mit der Verbindung bereits verworfen.
+    if (!this.connections.isCurrent(hostId, client)) {
+      stream.close();
+      throw new Error(ABORTED_MESSAGE);
     }
 
     const id = randomUUID();
     const session = this.buildSession(id, hostId, stream);
     const cleanup = () => {
-      this.sessions.delete(id);
-      this.connections.release(hostId);
+      // Laeuft bei close() und spaeter beim Stream-'close' erneut: nur einmal freigeben.
+      if (this.sessions.delete(id)) {
+        this.connections.release(hostId, client);
+      }
     };
 
     stream.on('close', () => cleanup());
@@ -64,6 +72,8 @@ export class SessionManager {
       return;
     }
     record.stream.end();
+    // end() sendet nur EOF, eine PTY-Shell laeuft damit weiter. Erst CHANNEL_CLOSE beendet sie.
+    record.stream.close();
     record.cleanup();
   }
 

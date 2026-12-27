@@ -52,6 +52,10 @@ const { MockClient, HOST_KEY } = vi.hoisted(() => {
       this.ended = true;
       this.emit('close');
     }
+
+    destroy(): void {
+      this.end();
+    }
   }
   return { MockClient, HOST_KEY };
 });
@@ -242,5 +246,100 @@ describe('ConnectionManager (ssh2-Mock)', () => {
     expect(mockClient(1).ended).toBe(true);
     expect(manager.getFingerprint('h1')).toBeUndefined();
     expect(manager.getFingerprint('h2')).toBeUndefined();
+  });
+
+  it('fehlgeschlagener Aufbau hinterlaesst keine Referenz (auch bei mehreren Wartenden)', async () => {
+    const manager = new ConnectionManager();
+    const failed = Promise.allSettled([manager.acquire('h1', makeConfig()), manager.acquire('h1', makeConfig())]);
+    mockClient().emit('error', new Error('connection refused'));
+    expect((await failed).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+
+    const next = manager.acquire('h1', makeConfig());
+    mockClient(1).emit('ready');
+    await next;
+    manager.release('h1');
+    expect(mockClient(1).ended).toBe(true);
+  });
+
+  it('release mit altem Client trifft nach closeConnection/disposeAll nicht die neue Verbindung', async () => {
+    const manager = new ConnectionManager();
+    const first = manager.acquire('h1', makeConfig());
+    mockClient(0).emit('ready');
+    const oldClient = await first;
+    manager.closeConnection('h1');
+
+    const second = manager.acquire('h1', makeConfig());
+    mockClient(1).emit('ready');
+    const newClient = await second;
+    manager.release('h1', oldClient);
+    expect(mockClient(1).ended).toBe(false);
+
+    await manager.disposeAll();
+    const third = manager.acquire('h1', makeConfig());
+    mockClient(2).emit('ready');
+    await third;
+    manager.release('h1', newClient);
+    expect(mockClient(2).ended).toBe(false);
+    manager.release('h1', await third);
+    expect(mockClient(2).ended).toBe(true);
+  });
+
+  it.each(['closeConnection', 'disposeAll'] as const)(
+    '%s verwirft einen laufenden Aufbau, ein sofort folgender neuer bleibt unberuehrt',
+    async (method) => {
+      const manager = new ConnectionManager();
+      const aborted = Promise.allSettled([manager.acquire('h1', makeConfig()), manager.acquire('h1', makeConfig())]);
+      void manager[method]('h1');
+      const next = manager.acquire('h1', makeConfig());
+
+      expect(mockClient(0).ended).toBe(true);
+      mockClient(0).emit('ready'); // spaetes ready darf nichts mehr eintragen
+      for (const result of await aborted) {
+        expect(result).toMatchObject({
+          status: 'rejected',
+          reason: { message: expect.stringContaining('abgebrochen') },
+        });
+      }
+
+      // Weiterer Aufruf haengt sich an den NEUEN Aufbau an.
+      const joined = manager.acquire('h1', makeConfig());
+      expect(MockClient.all).toHaveLength(2);
+      mockClient(1).emit('ready');
+      await expect(next).resolves.toBe(mockClient(1));
+      await expect(joined).resolves.toBe(mockClient(1));
+      manager.release('h1');
+      expect(mockClient(1).ended).toBe(false);
+      manager.release('h1');
+      expect(mockClient(1).ended).toBe(true);
+    },
+  );
+
+  it('verwirft einen gerade fertig gewordenen Aufbau, der vor der Rueckgabe geschlossen wird', async () => {
+    const manager = new ConnectionManager();
+    const promise = manager.acquire('h1', makeConfig());
+    mockClient().emit('ready');
+    manager.closeConnection('h1');
+    await expect(promise).rejects.toThrow('abgebrochen');
+  });
+
+  it('Verbindungsende waehrend der Anmeldung lehnt acquire ab', async () => {
+    const manager = new ConnectionManager();
+    const promise = manager.acquire('h1', makeConfig());
+    mockClient().emit('close');
+    await expect(promise).rejects.toThrow('geschlossen');
+  });
+
+  it('nach einem Verbindungsabriss zaehlt die neue Verbindung wieder bei null', async () => {
+    const manager = new ConnectionManager();
+    const first = manager.acquire('h1', makeConfig());
+    mockClient().emit('ready');
+    await first;
+    mockClient().emit('close');
+
+    const second = manager.acquire('h1', makeConfig());
+    mockClient(1).emit('ready');
+    await second;
+    manager.release('h1');
+    expect(mockClient(1).ended).toBe(true);
   });
 });

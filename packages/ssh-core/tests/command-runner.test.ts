@@ -88,7 +88,7 @@ describe('CommandRunner', () => {
     const result = await promise;
     expect(result).toEqual({ success: true, exitCode: 0, output: ' 10:00  up 2 days\n' });
     expect(connections.acquire).toHaveBeenCalledWith('h1', makeConfig());
-    expect(connections.release).toHaveBeenCalledWith('h1');
+    expect(connections.release).toHaveBeenCalledWith('h1', client);
   });
 
   it('meldet Fehlschlag bei Exit-Code ungleich 0', async () => {
@@ -131,17 +131,17 @@ describe('CommandRunner', () => {
     const result = await runner.run('h1', makeConfig(), 'cmd', 1000);
     expect(result.success).toBe(false);
     expect(result.error).toBe('exec fehlgeschlagen');
-    expect(connections.release).toHaveBeenCalledWith('h1');
+    expect(connections.release).toHaveBeenCalledWith('h1', failingClient);
   });
 
-  it('Verbindungsfehler wird abgefangen und der refcount balanciert', async () => {
+  it('Verbindungsfehler wird abgefangen, ohne eine fremde Referenz freizugeben', async () => {
     const connections = makeConnections(client, new Error('connection refused'));
     const runner = new CommandRunner(connections);
 
     const result = await runner.run('h1', makeConfig(), 'cmd', 1000);
     expect(result.success).toBe(false);
     expect(result.error).toBe('connection refused');
-    expect(connections.release).toHaveBeenCalledWith('h1');
+    expect(connections.release).not.toHaveBeenCalled();
   });
 
   it('kappt riesige Ausgaben am Limit und markiert sie als truncated', async () => {
@@ -189,6 +189,6 @@ describe('CommandRunner', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('Timeout');
     expect(stream.end).toHaveBeenCalled();
-    expect(connections.release).toHaveBeenCalledWith('h1');
+    expect(connections.release).toHaveBeenCalledWith('h1', client);
   });
 });

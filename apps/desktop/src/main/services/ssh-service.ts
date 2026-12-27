@@ -137,6 +137,8 @@ export class SshService {
   /** Schließt alle Sessions und Verbindungen (App-Quit / Vault-Lock). */
   async dispose(): Promise<void> {
     await this.sessions.closeAll();
+    // Auch laufende Verbindungsaufbauten und Kommandos beenden.
+    await this.connections.disposeAll();
   }
 
   /**
