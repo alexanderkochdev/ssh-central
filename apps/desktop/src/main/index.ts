@@ -138,7 +138,11 @@ const autoLock = new AutoLock({
 
 // Aktivitaet = echte Eingaben in jedem App-Fenster. IPC zaehlt nicht: die Statusleiste pollt.
 app.on('browser-window-created', (_event, win) => {
-  win.webContents.on('input-event', () => autoLock.activity());
+  const onActivity = (): void => autoLock.activity();
+  win.webContents.on('input-event', onActivity);
+  // Eingaben in Plugin-Tabs (iframe) meldet `input-event` nicht, diese beiden schon.
+  win.webContents.on('before-input-event', onActivity);
+  win.webContents.on('before-mouse-event', onActivity);
 });
 
 /** Sendet ein Ereignis an das Hauptfenster, Session-Fenster UND alle Plugin-Listener. */
