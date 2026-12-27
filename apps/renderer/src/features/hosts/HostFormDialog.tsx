@@ -61,6 +61,8 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
   const [keyComment, setKeyComment] = useState('ssh-central');
   const [importKey, setImportKey] = useState('');
   const [importPassphrase, setImportPassphrase] = useState('');
+  const [hostKeyFingerprint, setHostKeyFingerprint] = useState<string | undefined>();
+  const [resetHostKey, setResetHostKey] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,6 +94,14 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
     setPasswordChoice(host?.secrets?.passwordRef ?? NEW_PASSWORD);
     setKeyChoice(host?.secrets?.keyRef ?? '');
     void window.api.vault.entries.list().then(setEntries);
+    setResetHostKey(false);
+    setHostKeyFingerprint(host?.fingerprint);
+    if (host) {
+      // Der Fingerprint entsteht erst beim Verbinden: `host` aus der Liste kennt ihn evtl. noch nicht.
+      void window.api.hosts
+        .list()
+        .then((hosts) => setHostKeyFingerprint(hosts.find((h) => h.id === host.id)?.fingerprint));
+    }
   }, [open, host]);
 
   async function generateKey() {
@@ -177,6 +187,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
         sftpBookmarks,
       },
       secrets,
+      resetHostKey,
     };
 
     setBusy(true);
@@ -188,6 +199,12 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  function requestHostKeyReset() {
+    if (window.confirm(t('hosts.hostKeyResetConfirm'))) {
+      setResetHostKey(true);
     }
   }
 
@@ -205,6 +222,22 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
             <TextField label={t('hosts.address')} value={hostAddress} onChange={(e) => setHostAddress(e.target.value)} fullWidth required />
             <TextField label={t('hosts.port')} value={port} onChange={(e) => setPort(e.target.value)} type="number" sx={{ width: 100 }} />
           </Box>
+          {isEditing && hostKeyFingerprint && (
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              <Typography variant="body2" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>
+                {t('hosts.hostKey')}: <code>{hostKeyFingerprint}</code>
+              </Typography>
+              {resetHostKey ? (
+                <Typography variant="body2" color="warning.main">
+                  {t('hosts.hostKeyResetPending')}
+                </Typography>
+              ) : (
+                <Button size="small" color="warning" onClick={requestHostKeyReset} disabled={busy}>
+                  {t('hosts.hostKeyReset')}
+                </Button>
+              )}
+            </Box>
+          )}
           <TextField label={t('hosts.username')} value={username} onChange={(e) => setUsername(e.target.value)} fullWidth required />
           <TextField
             label={t('hosts.authMethod')}

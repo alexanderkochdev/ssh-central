@@ -63,14 +63,19 @@ export function registerHostsIpc(services: AppServices): void {
     }
 
     const resolved: ResolvedHostInput = { ...request.host, secrets: refs };
-    const saved = await services.hosts.upsert(resolved);
+    const saved = await services.hosts.upsert(resolved, request.resetHostKey);
 
-    // Credentials geaendert -> bestehende SSH-/SFTP-Verbindungen invalidiert, damit die
+    // Ziel, Credentials oder Host-Key geaendert -> bestehende SSH-/SFTP-Verbindungen invalidiert, damit die
     // naechste Verbindung die NEUEN Username/Passwort verwendet (der ConnectionManager
-    // cached sonst die alte, bereits authentifizierte Verbindung).
+    // cached sonst die alte, bereits authentifizierte Verbindung). Ein neues Passwort aendert den
+    // Vault-Eintrag an Ort und Stelle: die Referenz bleibt dann gleich.
     const credentialsChanged =
       Boolean(existing) &&
-      (existing!.authMethod !== request.host.authMethod ||
+      (Boolean(request.resetHostKey || secrets.password || secrets.privateKey) ||
+        existing!.host !== request.host.host ||
+        existing!.port !== request.host.port ||
+        existing!.username !== request.host.username ||
+        existing!.authMethod !== request.host.authMethod ||
         JSON.stringify(existing!.secrets) !== JSON.stringify(refs));
     if (credentialsChanged) {
       services.ssh.invalidateHost(saved.id);
