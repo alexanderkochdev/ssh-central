@@ -26,6 +26,6 @@
 
 ## Branch-Regeln
 
-- `develop` = Integrationsbranch (Standard). Niemals direkt auf `main` committen.
+- `develop` = Integrationsbranch (Standard). Änderungen nur per PR.
 - `feature/*` von `develop` → PR → `develop`.
-- `release/x.y.z` von `develop` → PR → `main`, Tag `vx.y.z`.
+- `release/x.y.z` von `develop` → PR → `develop`, Tag `vx.y.z`.

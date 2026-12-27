@@ -25,7 +25,7 @@ Terminal-Sessions und SFTP-Dateiübertragungen in einer Side-by-Side-Ansicht —
 | **Lizenz**      | [GPL-3.0](LICENSE) (OSI Open Source, Copyleft)                        |
 | **Stack**       | Electron · React · Material UI · TypeScript · pnpm + Turborepo        |
 | **Plattformen** | Windows 10/11 · Linux (AppImage/deb)                                  |
-| **Status**      | **v1.6.0** — Gehärtete Plugin-Plattform & SDK 2 (GPL-3.0 Open Source) |
+| **Status**      | **v1.7.0** — Hosts im Tresor & Plugin-Updates (GPL-3.0 Open Source) |
 
 ---
 
@@ -188,7 +188,7 @@ pnpm package        # erstellt Installer (Windows NSIS / Linux AppImage+deb)
 
 Standard-Branch ist **`develop`** (Integrationsbranch). Features kommen über
 `feature/*`-Branches herein; Releases werden einzeln über `release/x.y.z`-Branches
-geschnitten, auf `main` gemerged und als `vx.y.z`-Tag veröffentlicht. Der Tag-Push
+geschnitten, per PR nach `develop` gemerged und als `vx.y.z`-Tag veröffentlicht. Der Tag-Push
 baut die Installer in der CI und legt die GitHub-Release automatisch an.
 
 Details: [docs/releases.md](docs/releases.md) (Release, CI/CD, Auto-Update) ·

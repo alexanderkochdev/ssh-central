@@ -98,7 +98,7 @@ Der In-App-Update-Fluss lässt sich in einem Dev-Build **nicht** testen: `app.is
 ```
 feature/foo ──► develop ◄── feature/bar
                     │
-             release/1.4.0 ──► main ──► Tag v1.4.0 ──► CI baut + veröffentlicht
+             release/1.4.0 ──► develop ──► Tag v1.4.0 ──► CI baut + veröffentlicht
 ```
 
 1. **Branch** `release/x.y.z` von `develop`.
@@ -110,18 +110,21 @@ feature/foo ──► develop ◄── feature/bar
    `[Unreleased]` stehen. Zusammenfassen und kürzen, aus Nutzersicht. Nur hier wird die Datei geändert.
 4. **Living Docs** prüfen: `AGENTS.md`, `ARCHITECTURE.md`, `docs/roadmap.md`, dieses Dokument.
 5. **Checks grün**: `pnpm verify` (ohne Turbo-Cache, wie die CI).
-6. **Commit** `chore(release): vx.y.z`, PR gegen `main`, Review, Merge.
+6. **Commit** `chore(release): vx.y.z`, PR gegen `develop`, Review, Merge.
 7. **Tag setzen und pushen** — das ist der Auslöser für die Veröffentlichung:
 
    ```bash
-   git tag vx.y.z                # auf dem Release-Commit
-   git push origin main
+   git fetch origin
+   git tag vx.y.z origin/develop # der Merge-Commit des Release-PRs
    git push origin vx.y.z
    ```
 
 8. **CI beobachten**: `build` → `package` → `release`. Der `release`-Job legt die
-   GitHub-Release an (Release-Notes werden aus den Commits generiert) und hängt die Assets an.
-9. `main` nach `develop` zurückmergen, damit die Versionsstände nicht auseinanderlaufen.
+   GitHub-Release an (Release-Notes werden aus den PRs generiert) und hängt die Assets an.
+9. **Release-Notes** ergänzen: den Abschnitt aus `CHANGELOG.md` voranstellen, wichtige Hinweise zuerst.
+
+Einen Branch `main` gibt es nicht. Der Merge des Release-PRs erzeugt wie jeder Push auf `develop` auch einen
+Develop-Build mit der nächsten Patch-Version, der Develop-Kanal bleibt damit neuer als das Stable.
 
 > **Tag-Format**: genau `vX.Y.Z` (mit `v`, ohne Suffix). Der Workflow reagiert auf `v*`,
 > `release-checker.ts` strippt das `v` beim Vergleich.

@@ -16,13 +16,13 @@ Pull Request öffnest.
 
 ## Branching
 
-- Standard-Branch ist **`develop`** (einziger Integrationsbranch). **Niemals direkt auf
-  `main` committen.**
+- Standard-Branch ist **`develop`** (einziger Integrationsbranch). **Änderungen nur per
+  Pull Request.**
 - Jedes Feature/Fix kommt über einen Branch von `develop`:
   - `feature/<kürzel>` — neue Features
   - `fix/<kürzel>` — Bugfixes
   - `docs/<kürzel>` — reine Doku-Änderungen
-- Releases werden als `release/<version>` geschnitten und nach Review auf `main` gemerged
+- Releases werden als `release/<version>` geschnitten und nach Review nach `develop` gemerged
   (+ Tag `v<version>`). Der Tag-Push löst Build und Veröffentlichung in der CI aus —
   Schritt für Schritt in [`docs/releases.md`](docs/releases.md).
 

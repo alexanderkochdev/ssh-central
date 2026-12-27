@@ -6,176 +6,65 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
+> **Vor dem Update:** Hosts liegen jetzt im Tresor. Wer denselben Tresor auf mehreren Geräten nutzt, aktualisiert
+> bitte alle Geräte: Ältere Versionen zeigen Hosts aus dem Tresor nicht an. Installationen ab v1.4.0 bieten das
+> Update selbst an (Windows und AppImage), `.deb` wird von Hand aktualisiert.
+
 ### Added
 
-- **Plugins per GitHub-Link installieren**: Link einfügen, Vorschau bestätigen, fertig. Die App lädt das
-  neueste stabile Release, prüft es und zeigt vor der Installation Version, Repo, Größe und angefragte
-  Berechtigungen in Alltagssprache. Warnung, wenn ein Plugin aus einem anderen Repo ersetzt würde.
-- **Plugin-Updates in der App**: einmaliger Check beim Start mit Hinweis unten rechts (auch bei
-  gesperrtem Tresor), „Nach Updates suchen“ im Plugin-Dialog, Installation auf Klick ohne Neustart.
-  Zusätzliche Berechtigungen werden vorher angezeigt.
-- **Plugins aus privaten Repos**: GitHub-Token in den Benutzer-Einstellungen unter „Updates“,
-  verschlüsselt über den System-Keystore.
-- **Doku**: Nutzer-Anleitung [docs/plugins.md](docs/plugins.md); Veröffentlichung von Plugins mit fertigem
-  GitHub-Actions-Workflow in [docs/plugin-development.md](docs/plugin-development.md).
-- **CI: Develop-Builds als GitHub-Pre-Release im Update-Kanal `dev`** (#9):
-  - Neuer CI-Job `develop-release` in `.github/workflows/build.yml`: jeder Push auf `develop`
-    setzt im Runner die Version `<major>.<minor>.<patch+1>-dev.<GITHUB_RUN_NUMBER>` (kein Commit,
-    SemVer-Pre-Release, immer größer als das aktuelle Stable), baut mit electron-builder für
-    Windows und Linux und veröffentlicht per electron-builder
-    (`--publish always`, `-c.publish.channel=dev`, `-c.publish.releaseType=prerelease`) ein
-    Pre-Release (`prerelease: true`, Tag `v<version>`, Titel `Develop <version>`, Notes mit
-    Commit-SHA und Link zum Commit). Kanal-Dateien:
-    `dev.yml` / `dev-linux.yml` + `*.blockmap`; `latest*.yml` (Stable) bleiben unberührt,
-    Artifact-Namen bleiben leerzeichenfrei. `contents: write` nur im Release-Job, Token ist
-    `GITHUB_TOKEN`.
-  - Aufräum-Schritt nach dem Veröffentlichen: löscht alle Develop-Pre-Releases außer den neuesten
-    5 inklusive Tag (`gh release delete --cleanup-tag`) - abgesichert über Tag-Muster
-    `v<x.y.z>-dev.<run>` **und** `prerelease == true`, Stable-Releases werden nie angefasst.
-  - Doku: `docs/releases.md` Abschnitt "Develop-Kanal" (Ablauf, Versionsschema, Kanal-Dateien,
-    Aufräumen, Kanalwahl in der App, Hinweis auf das App-Issue), `AGENTS.md` (Git-Workflow).
-    Regressionstests in `apps/desktop/tests/packaging-config.test.ts`.
-- **Einstellungsfenster "Einstellungen" mit installierter Version und Update-Kanal** (#10):
-  - Neues, drittes Einstellungsfenster `AppSettingsDialog` (neben `UserSettingsDialog` und
-    `VaultSettingsDialog`), erreichbar im Hauptfenster und auf dem Login-Screen. Zeigt die
-    installierte Version aus dem Main-Process (`app:version`, `app.getVersion()`,
-    schreibgeschützt) und erlaubt die Wahl des Update-Kanals **Stable** oder **Develop**
-    (Standard: Stable, auf Dev-Builds ohne gespeicherte Wahl Develop). Bei "Develop" erscheint
-    eine gelbe Warnung (Vorabversionen, kein automatisches Downgrade beim Rückwechsel zu
-    Stable). Texte in DE und EN.
-  - Neues geräteweites Setting `updateChannel: 'stable' | 'dev'` (Default `'stable'`) im
-    schema-getriebenen `UserSettings`-System inkl. Validierung und Sanitizer-Fallback auf
-    `'stable'` bei ungültigen Werten.
-  - Updater und Release-Checker beachten den Kanal: `'dev'` setzt electron-updater auf Kanal
-    `dev` mit `allowPrerelease = true` und berücksichtigt `-dev.<n>`-Pre-Releases; `'stable'`
-    nutzt Kanal `latest` ohne Pre-Releases; `allowDowngrade` bleibt immer `false`.
-    `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt. Nach dem Speichern mit geändertem
-    Kanal löst `update:checkNow` einmalig einen Check im neuen Kanal aus, Ergebnis wie beim
-    Start-Check über den `UpdateDialog`.
-- **SSH-Keys wie Passwörter bearbeiten und kopieren** (#7):
-  - **Key-Einträge bearbeiten** (Main-Process + IPC): `vault:keyUpdate` und `vault:keyCopyPrivate`
-    in `packages/ipc-contracts` (`SshKeyUpdateRequest`, `SshKeyCopyPrivateRequest`, `SshKeyResult`).
-    Änderbar sind Titel, Kommentar/Notizen, Passphrase (setzen/ändern/entfernen) und der
-    private Key per Einfügen oder Datei-Import; öffentlicher Key und Fingerprint werden neu
-    berechnet (und für Listen gecacht statt bei jedem Refresh neu entschlüsselt), die
-    Eintrags-ID bleibt stabil (Host-`keyRef` bleibt gültig). Key-Text wird als reine Funktion
-    `validateSshKey` (`packages/vault/src/keychain.ts`) auf OpenSSH-/PEM-Format und Passphrase
-    validiert; Fehlermeldungen ohne Key-Inhalte.
-  - **Key-Ansicht im Renderer**: `KeyEditDialog` mit read-only Public Key/Fingerprint,
-    "Öffentlichen Key kopieren" ohne Bestätigung sowie "Privaten Key kopieren" mit
-    `CopyPasswordConfirmDialog` (`kind: 'privateKey'`). Der private Key wird über
-    `vault:keyCopyPrivate` vollständig im Main-Process inklusive Clipboard-Guard
-    (`clipboardClearSeconds`) in die Zwischenablage kopiert und verlässt den Main nie.
-    Löschen mit Bestätigung.
-  - **Normales Einfügen** (Strg+V und Kontextmenü) in Dialogen über ein Standard-Kontextmenü
-    (`apps/desktop/src/main/context-menu.ts`).
-  - **Command Palette** findet SSH-Keys und bietet "Öffentlichen Key kopieren" an
-    (`buildVaultPaletteItems`).
+- **Plugins per GitHub-Link installieren und in der App aktualisieren**, mit Vorschau von Version, Quelle und
+  Berechtigungen. Private Repos funktionieren mit einem Lese-Token. Anleitung: [docs/plugins.md](docs/plugins.md).
+- **SSH-Keys bearbeiten und kopieren** wie Passwörter, auch über die Command Palette (öffentlicher Key).
+- **Update-Kanal Stable oder Develop**, installierte Version und „Nach Updates suchen“ in den
+  Benutzer-Einstellungen, auch vor dem Entsperren.
+- **Host-Key zurücksetzen** im Host-Dialog, zum Beispiel nach einer Neuinstallation des Servers.
+- Ausschneiden, Kopieren und Einfügen per Kontextmenü im Hauptfenster.
 
 ### Changed
 
-- **Hosts liegen jetzt im Tresor** statt in einer Datei auf dem Gerät. Wer dieselbe `.kdbx` auf einem zweiten
-  Gerät öffnet, hat dort auch alle Hosts. Bestehende Hosts werden beim ersten Entsperren übernommen, die alte
-  Datei bleibt als `hosts.json.backup` erhalten. Beide Geräte brauchen diese Version. Anleitung im
-  [README](README.md#ein-tresor-auf-zwei-geräten).
-- Hosts sind bei gesperrtem Tresor nicht mehr lesbar, auch nicht für Plugins (`services.hosts.list()` ist leer).
-  Hat jemand mehrere Datenbanken, zeigt jede nur ihre eigenen Hosts.
-- **Passwort-Einträge: Benutzername und Passwort getrennt kopieren**: Wie bei den SSH-Keys kopiert
-  das Copy-Icon jetzt den nicht-geheimen Wert (Benutzername, ohne Bestätigung und ohne Auto-Clear,
-  deaktiviert ohne Benutzernamen) und das Schlüssel-Icon daneben das Passwort (unverändert mit
-  Bestätigung und Clipboard-Guard).
-- **Update-Einstellungen wandern in die Benutzer-Einstellungen** (#15):
-  - Installierte Version und Update-Kanal (Stable/Develop inkl. Develop-Warnung) liegen jetzt im
-    ausklappbaren Bereich "Updates" der geräteweiten `UserSettingsDialog` und sind damit auch vor
-    dem Entsperren des Vaults erreichbar. Die Window-übergreifende Logik bleibt unverändert
-    (`useUpdateChannelSettings`, `useInstalledVersion`, `app-settings.ts`).
-  - Neuer Button "Nach Updates suchen" im Bereich "Updates": prüft manuell im aktuellen Kanal
-    (während der Prüfung gesperrt, keine parallelen Prüfungen) und zeigt Update verfügbar
-    (`UpdateDialog`), "Du bist auf dem neuesten Stand" oder eine verständliche Fehlermeldung.
-  - Das separate Einstellungsfenster `AppSettingsDialog` samt Info-Button (i) auf dem Login-Screen
-    und Menüeintrag im Hauptfenster ist entfernt (keine toten Verweise).
-- **Develop-Builds folgen dem Develop-Kanal und sind immer neuer als Stable** (#13):
-  - CI berechnet die Develop-Version als nächste Patch-Version der Basis plus `-dev.<run>`
-    (`1.6.0` -> `1.6.1-dev.80`, `scripts/develop-version.mjs`), damit sie semantisch neuer ist
-    als das aktuelle Stable; `latest*.yml` bleibt unverändert.
-  - `UserSettings` wählt ohne gespeicherten Kanal automatisch `dev` auf Dev-Builds (`-dev.<n>`)
-    und `stable` sonst; ein explizit gespeicherter Kanal gewinnt immer, der Standard wird nicht
-    persistiert. Das Einstellungsfenster zeigt den effektiven Kanal inklusive Develop-Warnung.
-- **Einheitliche Doku zum Bearbeiten von Einträgen** (`docs/editing-entries.md`): gemeinsames
-  Muster für Hosts, Passwörter und SSH-Keys (Liste, Detail/Dialog, Speichern/Abbrechen,
-  Kopier-Aktionen, Bestätigungspflicht, Clipboard-Guard, Validierung, i18n, Command Palette)
-  inklusive Aktionsmatrix je Eintragstyp und Vorgabe für künftige Typen. Verweise aus
-  `README.md` (Features) und `AGENTS.md` (Konventionen, Code map).
+- **Hosts liegen im Tresor** statt in einer Datei auf dem Gerät und sind damit auf jedem Gerät da. Bestehende Hosts
+  werden beim ersten Entsperren übernommen, die alte Datei bleibt als `hosts.json.backup` erhalten.
+  Bei gesperrtem Tresor sind sie nicht lesbar, auch nicht für Plugins.
+  Anleitung: [Ein Tresor auf zwei Geräten](README.md#ein-tresor-auf-zwei-geräten).
+- **Passwort-Einträge:** Das Copy-Icon kopiert den Benutzernamen, das Schlüssel-Icon das Passwort.
+- Geänderte Verbindungsdaten eines Hosts trennen dessen offene Terminals und SFTP-Fenster.
+- `api.ssh.exec` liefert Plugins jetzt auch Fehlermeldungen des Kommandos (stderr), neues Ereignis
+  `remoteEditFailed` in `sftp:event`.
+- Electron 43.10.1.
 
 ### Fixed
 
-- **Tresor-Dateien waren zu schwach gegen Durchprobieren des Master-Passworts geschützt.** Argon2 lief mit nur
-  1 MiB Speicher und 2 Durchläufen (rund 2 ms je Versuch), entgegen der Angabe in `docs/security.md`. Jetzt sind
-  es mindestens 256 MiB, 3 Durchläufe und 4 Bahnen.
-  - Bestehende Tresore werden beim nächsten Entsperren automatisch umgestellt. Dieses erste Mal dauert etwa
-    eine Sekunde länger; danach brauchen Entsperren und Speichern rund eine halbe Sekunde. In KeePassXC höher
-    eingestellte Werte und Tresore mit AES-KDF bleiben unverändert.
-  - **Alte Kopien** (Backups, Versionsverlauf eines Sync-Dienstes) behalten den schwachen Schutz. Bei einem kurzen
-    oder erratbaren Master-Passwort: alte Kopien löschen und das Passwort ändern. Der Wechsel allein schützt
-    alte Kopien nicht, sie bleiben mit dem alten Passwort lesbar.
-- Der SFTP-Dateimanager bildet lokale Pfade jetzt passend zum System: Unter Linux landeten Downloads und neue
-  Dateien neben dem Zielordner statt darin. Ungültige Dateinamen werden mit einer Meldung abgelehnt.
-- Beim Beenden wartet die App auf einen laufenden Tresor-Schreibvorgang, statt die letzte Änderung zu verlieren.
-- Doppelklick beim Anlegen einer Datenbank, eines Passworts oder eines Keys löst keinen zweiten Vorgang mehr aus.
-  Ein Zahlenfeld der Tresor-Einstellungen nur zu verlassen speichert den Tresor nicht mehr neu.
-- **SFTP-Transfers konnten Dateien beschädigen**: Eine nicht lesbare lokale Datei leerte beim Hochladen die Datei auf
-  dem Server, und kurze Antworten des Servers hinterließen Lücken trotz Status „fertig“. Beides ist behoben;
-  unvollständige Transfers enden jetzt mit einem Fehler.
-- **Hosts fehlten auf dem zweiten Gerät**, obwohl Passwörter und Keys nach dem Entsperren da waren.
-- **Auto-Lock sperrte mitten in der Arbeit**: Eingaben in Terminal- und SFTP-Fenstern zählten nicht als Aktivität.
-  Jetzt verschieben Tastatur und Maus in jedem Fenster die Sperre, und laufende SFTP-Transfers werden abgewartet.
-- **Änderungen eines anderen Geräts gingen verloren**, wenn beide denselben Tresor offen hatten: Speichern
-  überschrieb die ganze Datei. Jetzt werden beide Stände zusammengeführt. Wurde das Master-Passwort anderswo
-  geändert oder die Datei durch eine andere ersetzt, bricht das Speichern mit einer Meldung ab.
-- **Mit „Öffnen mit“ bearbeitete Dateien kamen nicht immer auf dem Server an.** Jetzt wird jedes Speichern hochgeladen,
-  auch direkt vor dem Schließen des Fensters. Schlägt es fehl, nennt eine Meldung den Ort der lokalen Fassung;
-  Zwischendateien werden aufgeräumt.
-- Eine neue Datenbank mit vergebenem Namen anzulegen überschrieb die vorhandene. Das wird jetzt abgelehnt.
-- Tresor-Einstellungen blieben nach einem Wechsel der Datenbank an der alten hängen.
-- Nach geänderter Adresse, Port, Benutzer oder Passwort lief ein neues Terminal noch über die alte Verbindung, und ein
-  neuer Server scheiterte an „Host-Key geändert!“. Für neu installierte Server gibt es im Host-Dialog jetzt
-  „Host-Key zurücksetzen“.
-- Ein fehlgeschlagenes Löschen eines Hosts wird jetzt gemeldet.
-- **Tresor ließ sich unter Windows ohne Visual-C++-Laufzeit nicht entsperren** („Cannot find native binding …“): Das native
-  Argon2-Modul brauchte diese Laufzeit, die nicht auf jedem PC installiert ist und nicht
-  mitgeliefert wurde. SSH Central nutzt jetzt `argon2` statt `@node-rs/argon2`; das Modul braucht nur
-  Windows selbst. Bestehende Tresore und KeePassXC-Kompatibilität bleiben unverändert.
-- **„Neues Passwort“ an einem Host änderte auch andere Hosts**, die denselben Passwort-Eintrag nutzen. Jetzt
-  bekommt der Host dann einen eigenen Eintrag, ebenso wenn der bisherige im Tresor gelöscht wurde.
-- Lädt Argon2 trotzdem nicht, erscheint eine verständliche Meldung statt des npm-Hinweises; die technische
-  Ursache steht im Protokoll.
-- **CI**: Jede gepackte App wird vor dem Veröffentlichen geprüft (DLL-Importe der nativen Module,
-  Argon2-Probelauf mit dem mitgelieferten Electron), auch in Pull Requests.
-- **SSH-Verbindungen und Shells** bleiben nach Schließen, Fehlversuch oder Sperren nicht mehr offen. Das Schließen
-  eines Terminals beendet dessen Shell auf dem Server und trennt kein zweites Terminal zum selben Host.
-- **Meldungen unten rechts in der installierten App**: `app://` und `plugin://` wurden in zwei Aufrufen
-  von `registerSchemesAsPrivileged` angemeldet, der zweite ersetzte den ersten. Die Oberfläche lief
-  dadurch nicht als sicherer Kontext, `crypto.randomUUID` und `navigator.clipboard` fehlten. Betroffen
-  waren Erfolgs- und Fehlermeldungen sowie Kopieraktionen, die `navigator.clipboard` nutzen.
-- **Befehl auf mehreren Hosts und `api.ssh.exec`**: Fehlermeldungen des Kommandos (stderr) fehlten in der
-  Ausgabe, bei einem Timeout fehlte sie ganz. Beides wird jetzt angezeigt bzw. an Plugins geliefert.
-- **Ersetzen eines installierten Plugins** (betraf jede ZIP-Installation über ein vorhandenes Plugin):
-  - Gespeicherte Plugin-Daten (`data/`) gingen verloren. Sie bleiben jetzt erhalten.
-  - Der alte Code lief bis zum Neustart weiter. Die alte Version wird jetzt beendet und die neue geladen.
-  - Ein deaktiviertes Plugin wurde wieder aktiv. Der gewählte Zustand bleibt jetzt erhalten.
-- Lässt sich eine neue Plugin-Version nicht laden, wird die vorherige wiederhergestellt. Reste
-  abgebrochener Installationen räumt der nächste App-Start auf.
-- Begrüßung und Prompt des Servers fehlen beim Öffnen eines Terminals nicht mehr. Bisher blieb es vor
-  allem beim ersten Verbinden mit einem neuen Host leer, bis eine Taste gedrückt wurde.
-- Rückfragen von Plugins erscheinen auch bei gesperrtem Tresor, statt unbeantwortet zu bleiben.
+- **Tresor und Hosts**
+  - Entsperren funktioniert unter Windows auch ohne installierte Visual-C++-Laufzeit.
+  - Änderungen zweier Geräte am selben Tresor werden zusammengeführt statt überschrieben.
+  - „Neues Passwort“ an einem Host ändert nicht mehr das Passwort anderer Hosts.
+  - Auto-Lock sperrt nicht mehr während der Arbeit in Terminals, SFTP-Fenstern und Plugin-Tabs oder bei
+    laufenden Transfers.
+  - Eine neue Datenbank überschreibt keine vorhandene mit gleichem Namen.
+  - Beim Beenden geht die letzte Tresor-Änderung nicht mehr verloren.
+- **Terminal und Verbindungen**
+  - Begrüßung und Prompt fehlen beim ersten Verbinden nicht mehr.
+  - Nach Schließen, Fehlversuch oder Sperren bleiben keine Verbindungen und Shells offen.
+  - Nach geänderter Adresse wird nicht mehr die alte Verbindung weiterverwendet.
+  - Befehle auf mehreren Hosts zeigen Fehlermeldungen und bei Timeout die bisherige Ausgabe.
+- **SFTP**
+  - Downloads und neue Dateien landen unter Linux im richtigen Ordner.
+  - Eine nicht lesbare Quelle leert die Datei auf dem Server nicht mehr, unvollständige Transfers enden mit Fehler.
+  - Mit „Öffnen mit“ bearbeitete Dateien kommen zuverlässig auf dem Server an, sonst erscheint eine Meldung.
+- **Plugins:** Beim Ersetzen bleiben Daten und Aktiv-Zustand erhalten, der neue Code läuft ohne Neustart. Lässt sich
+  die neue Version nicht laden, kommt die alte zurück.
+- Erfolgs- und Fehlermeldungen unten rechts erscheinen in der installierten App wieder.
 
 ### Security
 
-- Pakete von GitHub werden vor der Installation gegen die SHA-256-Prüfsumme von GitHub geprüft; die
-  Update-Quelle ist je Plugin festgelegt. Kein Schutz vor einem gekaperten GitHub-Konto.
-- Plugin-Archive sind auf 200 MiB und 5000 Dateien begrenzt (Schutz vor ZIP-Bomben).
-- Der GitHub-Token wird nur an `api.github.com` gesendet und nie an den Renderer zurückgegeben. Ohne
-  sicheren Keystore wird er nicht gespeichert.
+- **Tresor-Dateien sind deutlich besser gegen Durchprobieren des Master-Passworts geschützt** (Argon2 mit 256 MiB
+  statt 1 MiB). Bestehende Tresore werden beim ersten Entsperren umgestellt. **Alte Kopien** behalten den schwachen
+  Schutz: Bei einem kurzen oder erratbaren Master-Passwort alte Kopien löschen und das Passwort ändern.
+- Dateinamen vom Server können den gewählten Zielordner bei Downloads nicht mehr verlassen.
+- Zwischenkopien bearbeiteter Serverdateien sind nur für den eigenen Benutzer lesbar und werden aufgeräumt.
+- Plugin-Pakete von GitHub werden per SHA-256 geprüft, Archive sind in der Größe begrenzt.
 
 ## [1.6.0] - 2026-12-16
 
