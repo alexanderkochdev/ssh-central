@@ -9,7 +9,9 @@ const PASSPHRASE = 'key-passphrase-123';
 
 /** Erzeugt einen passphrase-geschuetzten OpenSSH-Key (Format "new"). */
 function makeEncryptedKey(passphrase: string): string {
-  return utils.generateKeyPairSync('ed25519', {
+  // ecdsa statt ed25519: ssh2 serialisiert etwa jeden 256. ed25519-Key fehlerhaft.
+  return utils.generateKeyPairSync('ecdsa', {
+    bits: 256,
     format: 'new',
     passphrase,
     cipher: 'aes256-gcm@openssh.com',
@@ -101,7 +103,7 @@ describe('keychain', () => {
       const result = validateSshKey(privateKey, PASSPHRASE);
       expect(result.isValid).toBe(true);
       if (!result.isValid) return;
-      expect(result.info.keyType).toBe('ssh-ed25519');
+      expect(result.info.keyType).toBe('ecdsa-sha2-nistp256');
       expect(result.info.fingerprint).toMatch(FINGERPRINT_RE);
     }, 30_000);
 

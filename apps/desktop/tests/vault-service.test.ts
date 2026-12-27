@@ -229,7 +229,9 @@ describe('VaultService', () => {
     const service = new VaultService(CHEAP_VAULT);
     await service.create('main', PW);
 
-    const encryptedKey = utils.generateKeyPairSync('ed25519', {
+    // ecdsa statt ed25519: ssh2 serialisiert etwa jeden 256. ed25519-Key fehlerhaft.
+    const encryptedKey = utils.generateKeyPairSync('ecdsa', {
+      bits: 256,
       format: 'new',
       passphrase: 'alt',
       cipher: 'aes256-gcm@openssh.com',
@@ -253,7 +255,8 @@ describe('VaultService', () => {
     expect(rawVault.getSecret(created.id, 'password')).toBe('alt');
 
     // Neu verschluesselter Key mit neuer Passphrase -> beides wird uebernommen.
-    const reencrypted = utils.generateKeyPairSync('ed25519', {
+    const reencrypted = utils.generateKeyPairSync('ecdsa', {
+      bits: 256,
       format: 'new',
       passphrase: 'neu',
       cipher: 'aes256-gcm@openssh.com',

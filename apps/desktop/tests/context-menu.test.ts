@@ -47,4 +47,21 @@ describe('attachEditContextMenu', () => {
     detach();
     expect(webContents.listenerCount('context-menu')).toBe(0);
   });
+
+  it('Abmelden nach dem Schliessen greift nicht mehr auf das zerstoerte Fenster zu', () => {
+    const webContents = Object.assign(new EventEmitter(), { isDestroyed: () => true });
+    let isClosed = false;
+    const win = {
+      get webContents() {
+        if (isClosed) {
+          throw new TypeError('Object has been destroyed');
+        }
+        return webContents;
+      },
+    } as never;
+
+    const detach = attachEditContextMenu(win);
+    isClosed = true;
+    expect(detach).not.toThrow();
+  });
 });
