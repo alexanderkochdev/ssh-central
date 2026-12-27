@@ -16,8 +16,20 @@ export interface ClipboardState {
   mode: 'copy' | 'cut';
 }
 
-export function joinLocalPath(base: string, name: string): string {
-  return `${base.replace(/[\\/]+$/, '')}\\${name}`;
+/**
+ * Verbindet Ordner und Dateiname mit dem Trenner des Zielsystems (am Basispfad erkannt).
+ * Wirft bei Namen, die dort kein einfacher Dateiname sind.
+ */
+export function joinLocalPath(base: string, name: string, t: (key: string) => string = (key) => key): string {
+  if (!base) {
+    throw new Error(t('sftp.selectDriveFirst'));
+  }
+  // Unter Linux ist der Backslash ein normales Zeichen im Namen.
+  const isWindows = /^[A-Za-z]:/.test(base) || (!base.startsWith('/') && base.includes('\\'));
+  if (['', '.', '..'].includes(name) || /[/\0]/.test(name) || (isWindows && name.includes('\\'))) {
+    throw new Error(`${t('sftp.invalidFileName')} "${name}"`);
+  }
+  return isWindows ? `${base.replace(/[\\/]+$/, '')}\\${name}` : joinPath(base, name);
 }
 
 interface UseSftpActionsOptions {
@@ -180,7 +192,7 @@ export function useSftpActions({
 
   async function downloadInto(entry: PaneEntry, localDir: string): Promise<void> {
     const h = handleRef.current!;
-    const localPath = joinLocalPath(localDir, entry.name);
+    const localPath = joinLocalPath(localDir, entry.name, t);
     if (entry.isDirectory) {
       await window.api.fs.mkdirLocal({ path: localPath });
       const sub = await window.api.sftp.list({ handle: h, path: entry.path });
@@ -217,7 +229,7 @@ export function useSftpActions({
     const { side, entry } = renameTarget;
     try {
       if (side === 'local') {
-        const newPath = joinLocalPath(parentLocalPath(entry.path), newName);
+        const newPath = joinLocalPath(parentLocalPath(entry.path), newName, t);
         await window.api.fs.renameLocal({ oldPath: entry.path, newPath });
         localCache.current.delete(parentLocalPath(entry.path));
         await refreshLocal(local.path);
@@ -267,7 +279,7 @@ export function useSftpActions({
       if (type === 'folder') {
         if (side === 'local') {
           await window.api.fs.mkdirLocal({
-            path: joinLocalPath(local.path, name),
+            path: joinLocalPath(local.path, name, t),
           });
           localCache.current.delete(local.path);
           await refreshLocal(local.path);
@@ -281,7 +293,7 @@ export function useSftpActions({
         }
       } else {
         if (side === 'local') {
-          await window.api.fs.createFileLocal(joinLocalPath(local.path, name));
+          await window.api.fs.createFileLocal(joinLocalPath(local.path, name, t));
           localCache.current.delete(local.path);
           await refreshLocal(local.path);
         } else {
@@ -398,7 +410,7 @@ export function useSftpActions({
       } else if (c.mode === 'cut') {
         for (const entry of c.entries) {
           if (side === 'local') {
-            const target = joinLocalPath(local.path, entry.name);
+            const target = joinLocalPath(local.path, entry.name, t);
             if (target !== entry.path) {
               await window.api.fs.renameLocal({
                 oldPath: entry.path,

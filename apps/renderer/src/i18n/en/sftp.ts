@@ -10,6 +10,7 @@ export const sftp: Record<string, string> = {
   'sftp.downloadTo': 'Download to ...',
   'sftp.notConnected': 'No SFTP connection.',
   'sftp.selectDriveFirst': 'Open a drive or folder on the left side first.',
+  'sftp.invalidFileName': 'Invalid file name:',
   'sftp.up': 'Up one level',
   'sftp.refresh': 'Refresh',
   'sftp.empty': 'Empty folder',

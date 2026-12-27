@@ -362,10 +362,13 @@ export function joinPath(base: string, name: string): string {
   return `${base.replace(/\/+$/, '')}/${name}`;
 }
 
-/** Eltern-Pfad fuer lokale (Windows-)Pfade. Laufwerk-Root fuehrt zurueck zur Laufwerks-Auswahl (''). */
+/** Eltern-Pfad fuer lokale Pfade. Laufwerk-Root bzw. '/' fuehrt zurueck zur Laufwerks-Auswahl (''). */
 export function parentLocalPath(p: string): string {
   if (!p) {
     return '';
+  }
+  if (p.startsWith('/')) {
+    return p === '/' ? '' : parentPath(p);
   }
   const normalized = p.replace(/[\\/]+$/, '');
   // Aktueller Pfad IST das Laufwerk-Root (z.B. "C:\") -> Laufwerks-Auswahl.

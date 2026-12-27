@@ -41,3 +41,15 @@ describe('parentLocalPath (Windows, lokale Laufwerke)', () => {
     expect(parentLocalPath('C:\\Users\\alex')).toBe('C:\\Users');
   });
 });
+
+describe('parentLocalPath (Linux)', () => {
+  it('liefert den Eltern-Pfad bis zur Wurzel, danach die Auswahl', () => {
+    expect(parentLocalPath('/home/u/a')).toBe('/home/u');
+    expect(parentLocalPath('/home')).toBe('/');
+    expect(parentLocalPath('/')).toBe('');
+  });
+
+  it('behandelt einen Backslash als Teil des Namens', () => {
+    expect(parentLocalPath('/home/u/a\\b')).toBe('/home/u');
+  });
+});
