@@ -204,7 +204,8 @@ Beiträge sind willkommen. Bitte:
 2. Conventional Commits (`feat:`, `fix:`, `refactor:`, …) verwenden.
 3. `pnpm verify` grün halten (Typecheck, Lint, Coverage, Build — ohne Turbo-Cache)
    (inkl. Coverage-Thresholds, siehe [CONTRIBUTING.md](CONTRIBUTING.md)).
-4. Alle Änderungen an `CHANGELOG.md`, `AGENTS.md` & `ARCHITECTURE.md` spiegeln.
+4. Änderungen in `AGENTS.md` & `ARCHITECTURE.md` spiegeln. `CHANGELOG.md` entsteht erst beim Release
+   aus dem Feld „Changelog“ der PRs.
 5. Keine Secrets/`.kdbx`-Dateien committen — siehe `.gitignore`.
 
 Verhaltenskodex: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

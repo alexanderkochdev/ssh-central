@@ -112,7 +112,8 @@ bleiben für schnelle Zwischenläufe sinnvoll.
   Abbruch. Thresholds verhindern Regressionen.
 - **i18n**: Bei UI-Änderungen Strings in **BEIDEN** Sprachen (`de` + `en`) pflegen.
 - **Docs**: Living Docs (`AGENTS.md`, `ARCHITECTURE.md`) bei Architektur-/Tooling-Änderungen
-  mitziehen; Releases in `CHANGELOG.md` dokumentieren.
+  mitziehen. `CHANGELOG.md` nicht im PR ändern: Das Feld „Changelog“ der PR-Vorlage ausfüllen, der
+  Eintrag entsteht beim Release.
 
 ## Doku-Änderungen
 

@@ -22,7 +22,7 @@
 10. **Clean Code**: DRY, KISS, SRP. Keine toten Imports/Code, kein `console.log` im Product.
 11. **Fehlerbehandlung**: async → try/catch; Resourcen (Listener/Timer/Streams) aufräumen.
 12. **Security**: Eingaben validieren, Safe-Path-Guard für Pfade, keine Hardcoded Secrets.
-13. **Living Documents pflegen**: `AGENTS.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `.clinerules`.
+13. **Living Documents pflegen**: `AGENTS.md`, `ARCHITECTURE.md`, `.clinerules`. `CHANGELOG.md` nur im Release-Branch.
 
 ## Branch-Regeln
 

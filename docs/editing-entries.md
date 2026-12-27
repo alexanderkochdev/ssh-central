@@ -150,7 +150,7 @@ Ein neuer Eintragstyp ist fertig, wenn er:
 4. Eingaben im Main-Process validiert und validierbare Logik als reine Funktion exportiert;
 5. alle Texte in DE und EN pflegt;
 6. Referenzen über eine stabile ID auflöst und sich in die Command Palette einreiht;
-7. in der Tabelle oben ergänzt und in `CHANGELOG.md` unter `[Unreleased]` dokumentiert wird.
+7. in der Tabelle oben ergänzt und im Feld „Changelog“ des PRs beschrieben wird.
 
 ## Code map
 

@@ -144,7 +144,7 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   Kompletter Ablauf inkl. Fehlerbilder: `docs/releases.md`.
 - **Develop-Pre-Releases (Kanal `dev`)**: jeder Push auf `develop` veroeffentlicht nach den
   Checks ein GitHub-**Pre-Release** (`prerelease: true`, Tag `v<version>-dev.<GITHUB_RUN_NUMBER>`,
-  Titel `Develop <version>`, Notes mit Commit-SHA + Link) mit den Kanal-Dateien `dev.yml` /
+  Titel `Develop <version>`, Notes mit Commit-Link + allen PRs seit dem letzten Stable) mit den Kanal-Dateien `dev.yml` /
   `dev-linux.yml` (+ `*.blockmap`). Version ist die **naechste Patch-Version** der Basis aus
   `package.json` + `-dev.<run>` (z. B. `1.6.0` -> `1.6.1-dev.80`, per `scripts/develop-version.mjs`
   berechnet) und damit immer neuer als das aktuelle Stable; sie wird nur im CI-Runner gesetzt,
@@ -359,7 +359,8 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 5. **Resourcen**: Event-Listener, Timer, Streams immer sauber aufräumen (keine Leaks).
 6. **Security**: Eingaben validieren; Pfade mit Safe-Path-Guard prüfen; keine Hardcoded Secrets.
 7. **Keine Version-Bumps/Commits/Tags ohne expliziten User-Wunsch.**
-8. **Living Documents pflegen**: `AGENTS.md`, `ARCHITECTURE.md`, `CHANGELOG.md`, `.clinerules`.
+8. **Living Documents pflegen**: `AGENTS.md`, `ARCHITECTURE.md`, `.clinerules`. `CHANGELOG.md` nur im
+   Release-Branch ändern; PRs beschreiben die Änderung im Feld „Changelog“ der PR-Vorlage.
 9. **OSS-Metadaten**: `CONTRIBUTING.md` (Beitragsregeln), `SECURITY.md` (verantwortungsvolle
    Offenlegung), `CODE_OF_CONDUCT.md`, Issue-/PR-Templates unter `.github/` — bei Prozess- oder
    Strukturänderungen mitziehen.
