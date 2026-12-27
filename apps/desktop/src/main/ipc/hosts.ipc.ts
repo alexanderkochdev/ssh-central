@@ -41,7 +41,13 @@ export function registerHostsIpc(services: AppServices): void {
         userName: secrets.userName,
         password: secrets.password,
       };
-      if (refs.passwordRef) {
+      // Nur einen vorhandenen Eintrag aktualisieren, den kein anderer Host nutzt.
+      const canUpdate =
+        vault.listEntries().some((entry) => entry.id === refs.passwordRef) &&
+        !services.hosts
+          .list()
+          .some((host) => host.id !== request.host.id && host.secrets.passwordRef === refs.passwordRef);
+      if (refs.passwordRef && canUpdate) {
         await vault.updateEntry(refs.passwordRef, fields);
       } else {
         refs.passwordRef = await vault.createEntry(fields);

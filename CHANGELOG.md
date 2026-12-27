@@ -132,6 +132,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Argon2-Modul brauchte diese Laufzeit, die nicht auf jedem PC installiert ist und nicht
   mitgeliefert wurde. SSH Central nutzt jetzt `argon2` statt `@node-rs/argon2`; das Modul braucht nur
   Windows selbst. Bestehende Tresore und KeePassXC-Kompatibilität bleiben unverändert.
+- **„Neues Passwort“ an einem Host änderte auch andere Hosts**, die denselben Passwort-Eintrag nutzen. Jetzt
+  bekommt der Host dann einen eigenen Eintrag, ebenso wenn der bisherige im Tresor gelöscht wurde.
 - Lädt Argon2 trotzdem nicht, erscheint eine verständliche Meldung statt des npm-Hinweises; die technische
   Ursache steht im Protokoll.
 - **CI**: Jede gepackte App wird vor dem Veröffentlichen geprüft (DLL-Importe der nativen Module,
