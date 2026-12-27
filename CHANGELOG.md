@@ -121,6 +121,9 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - Beim Beenden wartet die App auf einen laufenden Tresor-Schreibvorgang, statt die letzte Änderung zu verlieren.
 - Doppelklick beim Anlegen einer Datenbank, eines Passworts oder eines Keys löst keinen zweiten Vorgang mehr aus.
   Ein Zahlenfeld der Tresor-Einstellungen nur zu verlassen speichert den Tresor nicht mehr neu.
+- **SFTP-Transfers konnten Dateien beschädigen**: Eine nicht lesbare lokale Datei leerte beim Hochladen die Datei auf
+  dem Server, und kurze Antworten des Servers hinterließen Lücken trotz Status „fertig“. Beides ist behoben;
+  unvollständige Transfers enden jetzt mit einem Fehler.
 - **Hosts fehlten auf dem zweiten Gerät**, obwohl Passwörter und Keys nach dem Entsperren da waren.
 - **Änderungen eines anderen Geräts gingen verloren**, wenn beide denselben Tresor offen hatten: Speichern
   überschrieb die ganze Datei. Jetzt werden beide Stände zusammengeführt. Wurde das Master-Passwort anderswo

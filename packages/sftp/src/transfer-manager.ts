@@ -151,15 +151,16 @@ export class TransferManager {
     total: number,
   ): Promise<void> {
     const { signal } = task.abort;
-    const remoteHandle = await this.openRemote(remotePath, 'w');
-    let fh: FileHandle | null = null;
+    // Quelle zuerst: 'w' leert die Remote-Datei bereits beim Oeffnen.
+    const fh = await open(localPath, 'r');
+    let remoteHandle: Buffer | null = null;
     try {
-      fh = await open(localPath, 'r');
+      remoteHandle = await this.openRemote(remotePath, 'w');
       await this.pipeline(
-        (offset, length) => readLocal(fh!, offset, length),
+        (offset, length) => readLocal(fh, offset, length),
         async (offset, buf) => {
           await this.uploadLimiter?.wait(buf.length);
-          await writeRemote(this.sftp, remoteHandle, offset, buf);
+          await writeRemote(this.sftp, remoteHandle!, offset, buf);
         },
         total,
         signal,
@@ -169,8 +170,10 @@ export class TransferManager {
         },
       );
     } finally {
-      await fh?.close().catch(() => undefined);
-      await closeRemote(this.sftp, remoteHandle);
+      await fh.close().catch(() => undefined);
+      if (remoteHandle) {
+        await closeRemote(this.sftp, remoteHandle);
+      }
     }
   }
 
@@ -188,7 +191,10 @@ export class TransferManager {
       fh = await open(localPath, 'w');
       await this.pipeline(
         async (offset, length) => {
-          await this.downloadLimiter?.wait(length);
+          // Nur am Chunk-Anfang zaehlen: Nachlesen nach einem kurzen Read ist darin schon enthalten.
+          if (offset % PIPELINE_CHUNK === 0) {
+            await this.downloadLimiter?.wait(length);
+          }
           return readRemote(this.sftp, remoteHandle, offset, length);
         },
         (offset, buf) => writeLocal(fh!, offset, buf),
@@ -231,17 +237,18 @@ export class TransferManager {
         const offset = index * chunkSize;
         const length = hasKnownTotal ? Math.min(chunkSize, totalBytes - offset) : chunkSize;
         try {
-          const buf = await read(offset, length);
-          if (buf === null || buf.length === 0) {
-            // EOF (bei unbekannter Groesse) bzw. keine Daten an dieser Position.
-            if (!hasKnownTotal) {
-              break;
+          // Ein Read darf weniger liefern als angefragt -> Rest des Chunks nachlesen.
+          let done = 0;
+          while (done < length && !signal.aborted && firstError === null) {
+            const buf = await read(offset + done, length - done);
+            if (buf === null || buf.length === 0) {
+              return; // EOF: dahinter liegen keine Daten mehr.
             }
-            continue;
+            await write(offset + done, buf);
+            done += buf.length;
+            transferred += buf.length;
+            onProgress(transferred);
           }
-          await write(offset, buf);
-          transferred += buf.length;
-          onProgress(transferred);
         } catch (e) {
           firstError = e as Error;
           break;
@@ -252,6 +259,9 @@ export class TransferManager {
     await Promise.all(Array.from({ length: concurrency }, () => worker()));
     if (firstError) {
       throw firstError;
+    }
+    if (hasKnownTotal && !signal.aborted && transferred !== totalBytes) {
+      throw new Error(`Transfer nicht komplett: ${transferred} von ${totalBytes} Bytes`);
     }
   }
 
