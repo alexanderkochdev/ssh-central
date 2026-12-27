@@ -10,6 +10,11 @@ export const hosts: Record<string, string> = {
   'hosts.address': 'Adresse / Host',
   'hosts.port': 'Port',
   'hosts.username': 'Benutzername',
+  'hosts.hostKey': 'Host-Key',
+  'hosts.hostKeyReset': 'Host-Key zurücksetzen',
+  'hosts.hostKeyResetPending': 'Wird beim Speichern zurückgesetzt.',
+  'hosts.hostKeyResetConfirm':
+    'Host-Key wirklich zurücksetzen?\n\nNur bestätigen, wenn der Server bewusst neu installiert oder getauscht wurde. Sonst kann ein geänderter Host-Key auf einen Angriff hindeuten. Die nächste Verbindung vertraut dem dann gemeldeten Key.',
   'hosts.authMethod': 'Authentifizierung',
   'hosts.authPassword': 'Benutzername + Passwort',
   'hosts.authKey': 'SSH-Key',

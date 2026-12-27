@@ -10,6 +10,11 @@ export const hosts: Record<string, string> = {
   'hosts.address': 'Address / Host',
   'hosts.port': 'Port',
   'hosts.username': 'Username',
+  'hosts.hostKey': 'Host key',
+  'hosts.hostKeyReset': 'Reset host key',
+  'hosts.hostKeyResetPending': 'Will be reset when you save.',
+  'hosts.hostKeyResetConfirm':
+    'Really reset the host key?\n\nOnly confirm if the server was deliberately reinstalled or replaced. Otherwise, a changed host key can be a sign of an attack. The next connection will trust the key it receives.',
   'hosts.authMethod': 'Authentication',
   'hosts.authPassword': 'Username + Password',
   'hosts.authKey': 'SSH key',

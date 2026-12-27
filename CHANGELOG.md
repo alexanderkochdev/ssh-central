@@ -135,6 +135,9 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   Zwischendateien werden aufgeräumt.
 - Eine neue Datenbank mit vergebenem Namen anzulegen überschrieb die vorhandene. Das wird jetzt abgelehnt.
 - Tresor-Einstellungen blieben nach einem Wechsel der Datenbank an der alten hängen.
+- Nach geänderter Adresse, Port, Benutzer oder Passwort lief ein neues Terminal noch über die alte Verbindung, und ein
+  neuer Server scheiterte an „Host-Key geändert!“. Für neu installierte Server gibt es im Host-Dialog jetzt
+  „Host-Key zurücksetzen“.
 - Ein fehlgeschlagenes Löschen eines Hosts wird jetzt gemeldet.
 - **Tresor ließ sich unter Windows ohne Visual-C++-Laufzeit nicht entsperren** („Cannot find native binding …“): Das native
   Argon2-Modul brauchte diese Laufzeit, die nicht auf jedem PC installiert ist und nicht

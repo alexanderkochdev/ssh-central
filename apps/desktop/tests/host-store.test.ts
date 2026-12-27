@@ -84,6 +84,22 @@ describe('HostStore', () => {
     expect(device.hosts.getById(id)?.fingerprint).toBe('SHA256:first');
   });
 
+  it('Fingerprint gehoert zu Adresse und Port: nur deren Aenderung oder ein Reset verwirft ihn', async () => {
+    const { id } = await device.hosts.upsert(input());
+    await device.hosts.setFingerprint(id, 'SHA256:alt');
+    await device.hosts.upsert(input({ id, name: 'Neu', username: 'deploy', fingerprint: 'SHA256:fremd' }));
+    expect(device.hosts.getById(id)?.fingerprint).toBe('SHA256:alt');
+
+    await device.hosts.upsert(input({ id, port: 2222, fingerprint: 'SHA256:alt' }));
+    const restarted = await device.restart();
+    await restarted.unlock();
+    expect(restarted.hosts.getById(id)).toMatchObject({ port: 2222, fingerprint: undefined });
+
+    await restarted.hosts.setFingerprint(id, 'SHA256:neu');
+    await restarted.hosts.upsert(input({ id, port: 2222 }), true);
+    expect(restarted.hosts.getById(id)?.fingerprint).toBeUndefined();
+  });
+
   it('lastSftpDir bleibt lokal: kein Schreibvorgang im Tresor, ueberlebt den Neustart, reist nicht mit', async () => {
     const { id } = await device.hosts.upsert(input());
     const before = await readFile(device.path('vaults/default.kdbx'));

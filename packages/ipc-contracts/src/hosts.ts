@@ -62,6 +62,8 @@ export interface HostUpsertRequest {
    * zurueckgegeben. Fehlt ein Feld, bleibt die bestehende Referenz erhalten.
    */
   secrets?: HostSecretInput;
+  /** Verwirft den gespeicherten Host-Key-Fingerprint; der naechste Connect merkt sich den neuen. */
+  resetHostKey?: boolean;
 }
 
 /** Vom User eingegebene Secrets - nur fuer die Dauer dieser Operation relevant. */

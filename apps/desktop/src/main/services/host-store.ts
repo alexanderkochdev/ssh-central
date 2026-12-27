@@ -70,7 +70,8 @@ export class HostStore {
     return this.list().find((host) => host.id === id);
   }
 
-  upsert(input: ResolvedHostInput): Promise<Host> {
+  /** Der Fingerprint gilt nur fuer Adresse und Port; `input` kann ihn weder setzen noch erhalten. */
+  upsert(input: ResolvedHostInput, resetHostKey = false): Promise<Host> {
     return this.enqueue(async () => {
       const vault = this.requireVault();
       const existing = input.id ? this.getById(input.id) : undefined;
@@ -81,7 +82,9 @@ export class HostStore {
       const now = Date.now();
       let saved: Host | undefined;
       const apply = (base: Host | undefined): Host => {
-        saved = { ...base, ...input, id, createdAt: base?.createdAt ?? now, updatedAt: now };
+        const isSameServer = base?.host === input.host && base.port === input.port;
+        const fingerprint = isSameServer && !resetHostKey ? base.fingerprint : undefined;
+        saved = { ...base, ...input, id, fingerprint, createdAt: base?.createdAt ?? now, updatedAt: now };
         return saved;
       };
 
