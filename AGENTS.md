@@ -132,9 +132,9 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 
 ## Git-Workflow
 
-- **Standard-Branch**: `develop` (Integrationsbranch). Niemals direkt auf `main`.
+- **Standard-Branch**: `develop` (Integrationsbranch). Aenderungen nur per PR.
 - Feature-Branches: `feature/<kürzel>` (von `develop` abgezweigt, per PR gemerged).
-- Releases: `release/<version>` (von `develop`), wird auf `main` gemerged + Tag `v<version>`.
+- Releases: `release/<version>` (von `develop`), per PR nach `develop` + Tag `v<version>` auf dem Merge-Commit. Einen Branch `main` gibt es nicht.
 - **Commits**: Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `build:`, `chore:`).
 - **Keine automatischen Versions-Bumps ohne expliziten User-Wunsch.**
 - **CI/CD**: ein Workflow (`.github/workflows/build.yml`). PR -> Checks (typecheck, lint,

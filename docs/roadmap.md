@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Aktuelle Position:** **v1.6.0** veröffentlicht. Kern-Säulen (KDBX-Vault, Terminal, SFTP,
+> **Aktuelle Position:** **v1.7.0** veröffentlicht. Kern-Säulen (KDBX-Vault, Terminal, SFTP,
 > Plugin-Plattform) und Settings-System sind umgesetzt. **v1.3.0** brachte die Quick Wins
 > (Multi-Host Command Runner, Clipboard-Guard, Command Palette, Session-Farben) plus den
 > GitHub-Update-Check; **v1.4.0** die **automatischen Updates** (electron-updater, Ablauf in
@@ -8,7 +8,8 @@
 > Dateityp-Icons und SFTP-Startverzeichnis je Host; **v1.6.0** die **gehärtete Plugin-Plattform**
 > (Pfad-Containment, Freigabe vor Ausführung, Least-Privilege-Berechtigungen,
 > Auto-Freigabe-Option) samt **Plugin-SDK 2** mit erweiterten Host-Fähigkeiten (`ssh.exec`,
-> persistente Shell-Sessions, SFTP-Dateioperationen). Die Deliveries sind im
+> persistente Shell-Sessions, SFTP-Dateioperationen); **v1.7.0** **Hosts im Tresor**, Plugin-Installation und -Updates per
+> GitHub-Link sowie den Update-Kanal Develop. Die Deliveries sind im
 > [CHANGELOG](../CHANGELOG.md) dokumentiert.
 
 Diese Roadmap zeigt die **offenen und geplanten** Punkte. Abgeschlossene Meilensteine finden
@@ -42,11 +43,11 @@ sich im CHANGELOG.
 ```
 feature/foo ──► develop ◄── feature/bar
                      │
-             release/1.4.0 ──► main ──► Tag v1.4.0
+             release/1.4.0 ──► develop ──► Tag v1.4.0
 ```
 
-- `develop` ist der einzige Integrationsbranch (keine direkten `main`-Commits).
+- `develop` ist der einzige Integrationsbranch (Änderungen nur per PR).
 - Jedes Release wird als eigener `release/x.y.z`-Branch geschnitten und reviewt.
-- Nach dem Merge auf `main` wird der Tag `vx.y.z` gesetzt (automatisch in CI oder manuell).
+- Nach dem Merge auf `develop` wird der Tag `vx.y.z` gesetzt.
 - Der Tag-Push baut die Installer und legt die GitHub-Release samt Update-Metadaten an.
   Vollständiger Ablauf: [releases.md](releases.md).
