@@ -40,6 +40,10 @@ export class CommandRunner {
     }
     let stream: import('ssh2').ClientChannel | undefined;
     let settled = false;
+    const chunks: Buffer[] = [];
+    let collected = 0;
+    let truncated = false;
+    const output = (): string => Buffer.concat(chunks).toString('utf8');
 
     const settle = (outcome: CommandRunOutcome): void => {
       if (settled) {
@@ -58,7 +62,12 @@ export class CommandRunner {
 
     const timer = setTimeout(() => {
       stream?.end();
-      settle({ success: false, output: '', error: `Timeout nach ${timeoutMs} ms` });
+      settle({
+        success: false,
+        output: output(),
+        error: `Timeout nach ${timeoutMs} ms`,
+        ...(truncated ? { truncated: true } : {}),
+      });
     }, timeoutMs);
 
     client.exec(command, (err, execStream) => {
@@ -71,11 +80,7 @@ export class CommandRunner {
         execStream.write(stdin);
         execStream.end();
       }
-      const chunks: Buffer[] = [];
-      let collected = 0;
-      let truncated = false;
-      const output = (): string => Buffer.concat(chunks).toString('utf8');
-      execStream.on('data', (chunk: Buffer) => {
+      const collect = (chunk: Buffer): void => {
         if (truncated) {
           return;
         }
@@ -90,7 +95,10 @@ export class CommandRunner {
           collected = MAX_COMMAND_OUTPUT_BYTES;
         }
         truncated = true;
-      });
+      };
+      execStream.on('data', collect);
+      // ssh2 liefert stderr als eigenen Stream.
+      execStream.stderr.on('data', collect);
       execStream.on('close', (code: number | null) => {
         settle({
           success: code === 0,
