@@ -146,6 +146,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   - Ein deaktiviertes Plugin wurde wieder aktiv. Der gewählte Zustand bleibt jetzt erhalten.
 - Lässt sich eine neue Plugin-Version nicht laden, wird die vorherige wiederhergestellt. Reste
   abgebrochener Installationen räumt der nächste App-Start auf.
+- Begrüßung und Prompt des Servers fehlen beim Öffnen eines Terminals nicht mehr. Bisher blieb es vor
+  allem beim ersten Verbinden mit einem neuen Host leer, bis eine Taste gedrückt wurde.
 - Rückfragen von Plugins erscheinen auch bei gesperrtem Tresor, statt unbeantwortet zu bleiben.
 
 ### Security

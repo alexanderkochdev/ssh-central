@@ -227,6 +227,94 @@ describe('SshService', () => {
     expect(closed).toHaveLength(1);
   });
 
+  it('verliert keine Ausgabe, waehrend der Fingerprint gespeichert wird', async () => {
+    const terminal = makeTerminal();
+    const { service, emit, persist, cm, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    cm.getFingerprint.mockReturnValue('SHA256:abc');
+    let saved!: () => void;
+    persist.mockReturnValue(new Promise<void>((resolve) => (saved = resolve)));
+
+    const connecting = service.connect('h1');
+    await vi.waitFor(() => expect(persist).toHaveBeenCalled());
+    terminal.emitData(Buffer.from('Willkommen\r\n'));
+    terminal.emitData(Buffer.from('$ '));
+    saved();
+    const info = await connecting;
+    terminal.emitData(Buffer.from('ls'));
+
+    expect(emit.mock.calls.map(([event]) => event)).toEqual([
+      { type: 'sessionCreated', session: info },
+      { type: 'sessionData', sessionId: 't1', data: 'Willkommen\r\n' },
+      { type: 'sessionData', sessionId: 't1', data: '$ ' },
+      { type: 'sessionData', sessionId: 't1', data: 'ls' },
+    ]);
+    expect(service.attach('t1')).toBe('Willkommen\r\n$ ls');
+  });
+
+  it('endet die Session waehrend der Fingerprint-Speicherung, bleibt sie nicht registriert', async () => {
+    const terminal = makeTerminal();
+    const { service, emit, persist, cm, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    cm.getFingerprint.mockReturnValue('SHA256:abc');
+    persist.mockImplementation(async () => terminal.emitClose());
+
+    const info = await service.connect('h1');
+
+    expect(info.status).toBe('closed');
+    expect(service.listSessions()).toHaveLength(0);
+    expect(emit.mock.calls.map(([event]) => event.type)).toEqual(['sessionCreated', 'sessionStatus', 'sessionClosed']);
+    expect(service.attach('t1')).toBeNull();
+  });
+
+  it('attach liefert die bisherige Ausgabe genau einmal und puffert danach nicht weiter', async () => {
+    const terminal = makeTerminal();
+    const { service, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    await service.connect('h1');
+    terminal.emitData(Buffer.from('Grüße '));
+    terminal.emitData(Buffer.from('$ '));
+
+    expect(service.attach('t1')).toBe('Grüße $ ');
+    terminal.emitData(Buffer.from('spaeter'));
+    expect(service.attach('t1')).toBe('');
+  });
+
+  it('der Wiedergabepuffer ist auf 256 KiB begrenzt und verwirft die aeltesten Daten', async () => {
+    const terminal = makeTerminal();
+    const { service, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    await service.connect('h1');
+
+    terminal.emitData(Buffer.from('a'.repeat(1024)));
+    for (let i = 0; i < 256; i++) {
+      terminal.emitData(Buffer.from('b'.repeat(1024)));
+    }
+
+    // Kein expect(...).toBe auf den Inhalt: ein Diff ueber 256 KiB waere unlesbar.
+    expect(service.attach('t1') === 'b'.repeat(256 * 1024)).toBe(true);
+  });
+
+  it.each(['disconnect', 'close', 'dispose'] as const)('%s gibt den Wiedergabepuffer frei', async (how) => {
+    const terminal = makeTerminal();
+    const { service, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    await service.connect('h1');
+    terminal.emitData(Buffer.from('geheim'));
+
+    if (how === 'disconnect') {
+      service.disconnect('t1');
+    } else if (how === 'close') {
+      terminal.emitClose();
+    } else {
+      await service.dispose();
+    }
+    // Nachzuegler duerfen keinen neuen Puffer anlegen.
+    terminal.emitData(Buffer.from('nachzuegler'));
+
+    expect(service.attach('t1') ?? '').toBe('');
+  });
+
   it('exec fuehrt ein Kommando ueber den CommandRunner aus und liefert das Ergebnis', async () => {
     const { service, getConfig, rr } = makeService();
     rr.run.mockResolvedValue({ success: true, exitCode: 0, output: 'ok\n' });
