@@ -118,6 +118,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   - **Alte Kopien** (Backups, Versionsverlauf eines Sync-Dienstes) behalten den schwachen Schutz. Bei einem kurzen
     oder erratbaren Master-Passwort: alte Kopien löschen und das Passwort ändern. Der Wechsel allein schützt
     alte Kopien nicht, sie bleiben mit dem alten Passwort lesbar.
+- Der SFTP-Dateimanager bildet lokale Pfade jetzt passend zum System: Unter Linux landeten Downloads und neue
+  Dateien neben dem Zielordner statt darin. Ungültige Dateinamen werden mit einer Meldung abgelehnt.
 - Beim Beenden wartet die App auf einen laufenden Tresor-Schreibvorgang, statt die letzte Änderung zu verlieren.
 - Doppelklick beim Anlegen einer Datenbank, eines Passworts oder eines Keys löst keinen zweiten Vorgang mehr aus.
   Ein Zahlenfeld der Tresor-Einstellungen nur zu verlassen speichert den Tresor nicht mehr neu.

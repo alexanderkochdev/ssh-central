@@ -446,6 +446,62 @@ describe('useSftpActions', () => {
     expect(setError).toHaveBeenCalledWith('permission denied');
   });
 
+  it('downloadAs meldet ungueltige Dateinamen in einem Ordner und laedt sie nicht herunter', async () => {
+    const { get, api, setError } = setup();
+    api.sftp.list.mockResolvedValue({
+      path: '/r/dir',
+      entries: [{ name: 'a\\b.txt', path: '/r/dir/a\\b.txt', isDirectory: false }],
+    });
+    await get().downloadAs([{ name: 'dir', path: '/r/dir', isDirectory: true }]);
+    expect(api.sftp.download).not.toHaveBeenCalled();
+    expect(setError).toHaveBeenCalledWith('sftp.invalidFileName "a\\b.txt"');
+  });
+
+  it.each(['downloadEntry', 'pasteInto', 'handlePaneDrop'] as const)(
+    '%s meldet einen ungueltigen Dateinamen',
+    async (action) => {
+      const { get, api, setError } = setup();
+      const entry = { name: '..', path: '/r/..', isDirectory: false };
+      if (action === 'downloadEntry') {
+        await get().downloadEntry(entry);
+      } else if (action === 'pasteInto') {
+        act(() => get().setClipboard({ side: 'remote', entries: [entry], mode: 'copy' }));
+        await act(() => get().pasteInto('local'));
+      } else {
+        get().handlePaneDrop({ dataTransfer: dropData({ side: 'remote', entries: [entry] }) } as never, 'local');
+        await flush();
+      }
+      expect(api.sftp.download).not.toHaveBeenCalled();
+      expect(setError).toHaveBeenCalledWith('sftp.invalidFileName ".."');
+    },
+  );
+
+  it('doCreate und doRename melden ungueltige lokale Namen', async () => {
+    const { get, api, setError } = setup();
+    act(() => get().setCreateTarget({ side: 'local', type: 'file' }));
+    await get().doCreate('a/b');
+    expect(api.fs.createFileLocal).not.toHaveBeenCalled();
+    expect(setError).toHaveBeenLastCalledWith('sftp.invalidFileName "a/b"');
+
+    act(() => get().setRenameTarget({ side: 'local', entry: localFile }));
+    await get().doRename('..');
+    expect(api.fs.renameLocal).not.toHaveBeenCalled();
+    expect(setError).toHaveBeenLastCalledWith('sftp.invalidFileName ".."');
+  });
+
+  it('doRename benennt lokal im selben Ordner um', async () => {
+    const { get, api } = setup();
+    for (const [oldPath, newPath] of [
+      ['/daten', '/neu'],
+      ['/home/u/a\\b', '/home/u/neu'],
+      ['C:\\daten', 'C:\\neu'],
+    ] as const) {
+      act(() => get().setRenameTarget({ side: 'local', entry: { name: 'x', path: oldPath, isDirectory: true } }));
+      await act(() => get().doRename('neu'));
+      expect(api.fs.renameLocal).toHaveBeenLastCalledWith({ oldPath, newPath });
+    }
+  });
+
   it('confirmDelete loescht nach Bestaetigung', async () => {
     const { get, api, setError } = setup();
     const confirmSpy = vi.mocked(window.confirm).mockReturnValue(true);
@@ -454,5 +510,36 @@ describe('useSftpActions', () => {
     expect(confirmSpy).toHaveBeenCalled();
     expect(api.sftp.remove).toHaveBeenCalledWith('h1', '/r/a.txt', false);
     expect(setError).not.toHaveBeenCalled();
+  });
+});
+
+describe('joinLocalPath', () => {
+  it.each([
+    ['/', 'a', '/a'],
+    ['/home/u/', 'a.txt', '/home/u/a.txt'],
+    ['/home/u/a\\b', 'c', '/home/u/a\\b/c'],
+    ['/home/u/a\\', 'c', '/home/u/a\\/c'],
+    ['/home/u', 'a\\b', '/home/u/a\\b'],
+    ['C:\\', 'a', 'C:\\a'],
+    ['C:', 'a', 'C:\\a'],
+    ['C:/Users', 'a', 'C:/Users\\a'],
+    ['C:\\Users\\alex', '..a', 'C:\\Users\\alex\\..a'],
+    ['\\\\server\\share', 'a', '\\\\server\\share\\a'],
+  ])('%s + %s = %s', (base, name, expected) => {
+    expect(joinLocalPath(base, name)).toBe(expected);
+  });
+
+  it.each(['', '.', '..', 'a/b', 'a\0b'])('lehnt den Namen %j auf beiden Plattformen ab', (name) => {
+    expect(() => joinLocalPath('/home/u', name)).toThrow('sftp.invalidFileName');
+    expect(() => joinLocalPath('C:\\Users', name)).toThrow('sftp.invalidFileName');
+  });
+
+  it('lehnt Backslash im Namen nur bei Windows-Zielen ab', () => {
+    expect(() => joinLocalPath('C:\\Users', 'a\\b')).toThrow('sftp.invalidFileName');
+    expect(() => joinLocalPath('\\\\server\\share', 'a\\b')).toThrow('sftp.invalidFileName');
+  });
+
+  it('braucht einen Zielordner (Laufwerksauswahl)', () => {
+    expect(() => joinLocalPath('', 'a')).toThrow('sftp.selectDriveFirst');
   });
 });
