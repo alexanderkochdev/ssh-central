@@ -10,7 +10,8 @@ import type { HostConnectionConfig } from '../src/types.js';
  * Ablaeufe mit echtem ssh2-Server auf 127.0.0.1. Wie OpenSSH beendet er eine Shell NICHT,
  * wenn der Client nur EOF sendet.
  */
-const hostKey = ssh2.utils.generateKeyPairSync('ed25519').private;
+// ecdsa statt ed25519: ssh2 serialisiert etwa jeden 256. ed25519-Key fehlerhaft.
+const hostKey = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).private;
 
 describe('Lebenszyklus geteilter Verbindungen (echter ssh2-Server)', () => {
   let server: InstanceType<typeof ssh2.Server>;
