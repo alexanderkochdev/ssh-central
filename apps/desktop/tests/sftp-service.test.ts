@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
     enqueue: ReturnType<typeof vi.fn>;
     cancel: ReturnType<typeof vi.fn>;
     cancelAll: ReturnType<typeof vi.fn>;
+    all: unknown[];
   }> = [];
   const limiterInstances: Array<{
     setBytesPerSecond: ReturnType<typeof vi.fn>;
@@ -71,6 +72,7 @@ vi.mock('@ssh-central/sftp', () => {
     enqueue = vi.fn();
     cancel = vi.fn();
     cancelAll = vi.fn();
+    all: unknown[] = [];
     constructor() {
       mocks.tmInstances.push(this);
     }
@@ -227,6 +229,18 @@ describe('SftpService', () => {
 
     await service.createFile(handle, '/x.txt');
     expect(engine.createFile).toHaveBeenCalledWith('/x.txt');
+  });
+
+  it('hasActiveTransfers beruecksichtigt die Transfers aller Sessions', async () => {
+    const { service } = makeService();
+    mocks.cmInstances[0]!.acquire.mockResolvedValue(makeClient(makeSftp()));
+    expect(service.hasActiveTransfers()).toBe(false);
+    await service.open('h1');
+    await service.open('h2');
+    expect(service.hasActiveTransfers()).toBe(false);
+
+    mocks.tmInstances[1]!.all = [{ status: 'queued' }];
+    expect(service.hasActiveTransfers()).toBe(true);
   });
 
   it('remove unterscheidet Datei und Verzeichnis', async () => {

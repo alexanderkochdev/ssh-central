@@ -214,6 +214,11 @@ export class SftpService {
     }
   }
 
+  /** Laufen oder warten Transfers? Fertige entfernt der TransferManager selbst aus `all`. */
+  hasActiveTransfers(): boolean {
+    return [...this.handles.values()].some((managed) => managed.transfers.all.length > 0);
+  }
+
   /**
    * Meldet vorab die Gesamtzahl und Gesamtgroesse der Dateien eines Batches an alle Fenster,
    * damit die aggregierte Fortschritts-Anzeige "fertig / gesamt" und die Bytes korrekt zeigen
