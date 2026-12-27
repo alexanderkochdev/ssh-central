@@ -5,29 +5,32 @@ import type { HostConnectionConfig } from '../src/types.js';
 
 /** Event-basierter Stream-Fake (ClientChannel). */
 interface MockStream {
+  stderr: { emit(name: string, ...args: unknown[]): void };
   emit(name: string, ...args: unknown[]): void;
   write: ReturnType<typeof vi.fn>;
   end: ReturnType<typeof vi.fn>;
 }
 
-function makeStream(): MockStream {
+function makeEmitter() {
   const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
-  const stream = {
+  const emitter = {
     on(name: string, fn: (...args: unknown[]) => void) {
       const list = listeners.get(name) ?? [];
       list.push(fn);
       listeners.set(name, list);
-      return stream;
+      return emitter;
     },
-    write: vi.fn(),
-    end: vi.fn(),
     emit(name: string, ...args: unknown[]) {
       for (const fn of listeners.get(name) ?? []) {
         fn(...args);
       }
     },
   };
-  return stream;
+  return emitter;
+}
+
+function makeStream(): MockStream {
+  return { ...makeEmitter(), stderr: makeEmitter(), write: vi.fn(), end: vi.fn() };
 }
 
 interface MockClient {
@@ -89,6 +92,26 @@ describe('CommandRunner', () => {
     expect(result).toEqual({ success: true, exitCode: 0, output: ' 10:00  up 2 days\n' });
     expect(connections.acquire).toHaveBeenCalledWith('h1', makeConfig());
     expect(connections.release).toHaveBeenCalledWith('h1');
+  });
+
+  it('sammelt stdout und stderr in Empfangsreihenfolge, auch bei geteilten Mehrbyte-Zeichen', async () => {
+    const runner = new CommandRunner(makeConnections(client));
+    const umlaut = Buffer.from('ü\n');
+
+    const promise = runner.run('h1', makeConfig(), 'ls . /gibtsnicht', 1000);
+    await flushUntil(() => client.exec.mock.calls.length > 0);
+    stream.emit('data', Buffer.from('eins\n'));
+    stream.stderr.emit('data', Buffer.from('fehler\n'));
+    stream.emit('data', Buffer.from('zwei\n'));
+    stream.stderr.emit('data', umlaut.subarray(0, 1));
+    stream.stderr.emit('data', umlaut.subarray(1));
+    stream.emit('close', 2);
+
+    expect(await promise).toEqual({
+      success: false,
+      exitCode: 2,
+      output: 'eins\nfehler\nzwei\nü\n',
+    });
   });
 
   it('meldet Fehlschlag bei Exit-Code ungleich 0', async () => {
@@ -161,6 +184,22 @@ describe('CommandRunner', () => {
     expect(result.output.endsWith('mehr')).toBe(false);
   });
 
+  it('wendet das Limit auf stdout und stderr gemeinsam an', async () => {
+    const runner = new CommandRunner(makeConnections(client));
+
+    const promise = runner.run('h1', makeConfig(), 'cmd', 1000);
+    await flushUntil(() => client.exec.mock.calls.length > 0);
+    stream.emit('data', Buffer.alloc(MAX_COMMAND_OUTPUT_BYTES - 2, 0x61));
+    stream.stderr.emit('data', Buffer.from('bbbb'));
+    stream.emit('data', Buffer.from('mehr'));
+    stream.emit('close', 0);
+
+    const result = await promise;
+    expect(result.truncated).toBe(true);
+    expect(result.output).toHaveLength(MAX_COMMAND_OUTPUT_BYTES);
+    expect(result.output.endsWith('abb')).toBe(true);
+  });
+
   it('schreibt optionales stdin in den Stream und beendet ihn', async () => {
     const connections = makeConnections(client);
     const runner = new CommandRunner(connections);
@@ -190,5 +229,43 @@ describe('CommandRunner', () => {
     expect(result.error).toContain('Timeout');
     expect(stream.end).toHaveBeenCalled();
     expect(connections.release).toHaveBeenCalledWith('h1');
+  });
+
+  it('Timeout behaelt die bis dahin empfangene Ausgabe samt truncated', async () => {
+    vi.useFakeTimers();
+    const runner = new CommandRunner(makeConnections(client));
+
+    const partial = runner.run('h1', makeConfig(), 'echo teil; sleep 77', 500);
+    await flushUntil(() => client.exec.mock.calls.length > 0);
+    stream.emit('data', Buffer.from('teil\n'));
+    stream.stderr.emit('data', Buffer.from('warnung\n'));
+    vi.advanceTimersByTime(500);
+    expect(await partial).toEqual({
+      success: false,
+      output: 'teil\nwarnung\n',
+      error: 'Timeout nach 500 ms',
+    });
+
+    const flood = runner.run('h1', makeConfig(), 'yes', 500);
+    await flushUntil(() => client.exec.mock.calls.length > 1);
+    stream.emit('data', Buffer.alloc(MAX_COMMAND_OUTPUT_BYTES + 1, 0x61));
+    vi.advanceTimersByTime(500);
+    const result = await flood;
+    expect(result.truncated).toBe(true);
+    expect(result.output).toHaveLength(MAX_COMMAND_OUTPUT_BYTES);
+  });
+
+  it('Timeout vor geoeffnetem Kanal liefert eine leere Ausgabe', async () => {
+    vi.useFakeTimers();
+    const silentClient = { exec: vi.fn() };
+    const connections = makeConnections(silentClient);
+    const runner = new CommandRunner(connections);
+
+    const promise = runner.run('h1', makeConfig(), 'cmd', 500);
+    await flushUntil(() => silentClient.exec.mock.calls.length > 0);
+    vi.advanceTimersByTime(500);
+
+    expect(await promise).toEqual({ success: false, output: '', error: 'Timeout nach 500 ms' });
+    expect(connections.release).toHaveBeenCalledTimes(1);
   });
 });

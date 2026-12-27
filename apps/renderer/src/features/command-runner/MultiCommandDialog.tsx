@@ -251,7 +251,7 @@ export function MultiCommandDialog() {
                       color: '#c9d1d9',
                     }}
                   >
-                    {result.output || result.error || t('commands.emptyOutput')}
+                    {[result.output, result.error].filter(Boolean).join('\n') || t('commands.emptyOutput')}
                   </Box>
                 </Box>
               );

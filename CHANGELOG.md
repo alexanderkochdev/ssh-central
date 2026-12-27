@@ -140,6 +140,8 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
   von `registerSchemesAsPrivileged` angemeldet, der zweite ersetzte den ersten. Die Oberfläche lief
   dadurch nicht als sicherer Kontext, `crypto.randomUUID` und `navigator.clipboard` fehlten. Betroffen
   waren Erfolgs- und Fehlermeldungen sowie Kopieraktionen, die `navigator.clipboard` nutzen.
+- **Befehl auf mehreren Hosts und `api.ssh.exec`**: Fehlermeldungen des Kommandos (stderr) fehlten in der
+  Ausgabe, bei einem Timeout fehlte sie ganz. Beides wird jetzt angezeigt bzw. an Plugins geliefert.
 - **Ersetzen eines installierten Plugins** (betraf jede ZIP-Installation über ein vorhandenes Plugin):
   - Gespeicherte Plugin-Daten (`data/`) gingen verloren. Sie bleiben jetzt erhalten.
   - Der alte Code lief bis zum Neustart weiter. Die alte Version wird jetzt beendet und die neue geladen.
