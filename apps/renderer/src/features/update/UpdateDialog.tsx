@@ -49,17 +49,14 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
     ? (state?.message ?? t('update.failed'))
     : isDownloaded
       ? t('update.readyToInstall').replace('{version}', version)
-      : t('update.body').replace('{version}', version);
+      : result?.isStableSwitch
+        ? t('update.switchToStable.body').replace('{current}', result.current).replace('{version}', version)
+        : t('update.body').replace('{version}', version);
+  const title = t(result?.isStableSwitch ? 'update.switchToStable.title' : 'update.title');
 
   return (
-    <Dialog
-      open={open}
-      onClose={canDismiss ? onClose : undefined}
-      fullWidth
-      maxWidth="xs"
-      aria-label={t('update.title')}
-    >
-      <DialogTitle>{t('update.title')}</DialogTitle>
+    <Dialog open={open} onClose={canDismiss ? onClose : undefined} fullWidth maxWidth="xs" aria-label={title}>
+      <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
           <Alert severity={isFailed ? 'error' : isDownloaded ? 'success' : 'info'}>{body}</Alert>
@@ -86,7 +83,8 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
             variant="contained"
             disabled={isDownloading}
             onClick={() => {
-              void window.api.update.download();
+              // Ein schon geladenes Update meldet keinen neuen Zustand, nur die Antwort.
+              void window.api.update.download().then(setState);
             }}
           >
             {isDownloading ? t('update.downloading') : t('update.downloadAndInstall')}

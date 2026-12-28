@@ -221,8 +221,20 @@ export class ReleaseChecker {
       const body = await response.json();
       const selected = selectLatestRelease(normalizeReleases(body), channel);
       const latest = selected?.tag_name?.replace(/^v/, '') ?? null;
-      const available = latest ? isNewerVersion(currentVersion, latest) : false;
-      const result: UpdateCheckResult = { current: currentVersion, latest, available, canAutoUpdate };
+      const isNewer = latest ? isNewerVersion(currentVersion, latest) : false;
+      const current = parseVersion(currentVersion);
+      // Wer mit einem Develop-Build auf 'stable' wechselt, soll die letzte Stable-Version bekommen.
+      const isStableSwitch =
+        channel === 'stable' && latest !== null && !isNewer && current !== null && isDevPrerelease(current);
+      const result: UpdateCheckResult = {
+        current: currentVersion,
+        latest,
+        available: isNewer || isStableSwitch,
+        canAutoUpdate,
+      };
+      if (isStableSwitch) {
+        result.isStableSwitch = true;
+      }
       if (selected?.html_url) {
         result.url = selected.html_url;
       }

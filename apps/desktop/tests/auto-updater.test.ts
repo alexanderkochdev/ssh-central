@@ -156,6 +156,28 @@ describe('AutoUpdateService (unterstuetzt)', () => {
     expect(updater.allowDowngrade).toBe(false);
   });
 
+  it('erlaubt das Downgrade nur einem Develop-Build im stable-Kanal', () => {
+    const updater = new FakeUpdater();
+    const service = new AutoUpdateService(updater, () => undefined, true, 'dev', true);
+    expect(updater.allowDowngrade).toBe(false);
+    service.setChannel('stable');
+    expect(updater.allowDowngrade).toBe(true);
+  });
+
+  it('verwirft beim Kanalwechsel ein geladenes Update des alten Kanals', async () => {
+    const { service, updater } = makeService();
+    service.setChannel('dev');
+    await service.download();
+    updater.fire('update-downloaded', { version: '1.7.1-dev.144' });
+
+    service.setChannel('dev');
+    expect(service.getState().stage).toBe('downloaded');
+    service.setChannel('stable');
+    expect(service.getState().stage).toBe('idle');
+    await service.download();
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(2);
+  });
+
   it('akzeptiert den Kanal schon im Konstruktor', () => {
     const updater = new FakeUpdater();
     new AutoUpdateService(updater, () => undefined, true, 'dev');

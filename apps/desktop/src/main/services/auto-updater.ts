@@ -52,14 +52,14 @@ export interface UpdaterChannelConfig {
  * Leitet die electron-updater-Konfiguration aus dem Update-Kanal ab.
  * - 'dev' -> Kanal `dev` (dev.yml), Pre-Releases erlaubt.
  * - 'stable' -> Kanal `latest` (latest.yml), keine Pre-Releases.
- * Ein automatisches Downgrade ist in beiden Kanalen aus (Wechsel dev -> stable wartet
- * auf die naechste stabile Version).
+ * Ein Downgrade ist nur einem Develop-Build im Kanal 'stable' erlaubt (Wechsel zurueck auf
+ * die letzte Stable-Version). Geladen wird auch das nie ungefragt.
  */
-export function updaterChannelConfig(channel: UpdateChannel): UpdaterChannelConfig {
+export function updaterChannelConfig(channel: UpdateChannel, isDevelopBuild = false): UpdaterChannelConfig {
   if (channel === 'dev') {
     return { channel: 'dev', allowPrerelease: true, allowDowngrade: false };
   }
-  return { channel: 'latest', allowPrerelease: false, allowDowngrade: false };
+  return { channel: 'latest', allowPrerelease: false, allowDowngrade: isDevelopBuild };
 }
 
 /** Neutraler Ausgangszustand. */
@@ -121,6 +121,7 @@ export class AutoUpdateService {
     private readonly emit: (state: AutoUpdateState) => void,
     private readonly supported: boolean,
     channel: UpdateChannel = 'stable',
+    private readonly isDevelopBuild = false,
   ) {
     this.channel = channel;
     if (!this.supported) {
@@ -143,14 +144,19 @@ export class AutoUpdateService {
 
   /** Setzt den Update-Kanal (beim Start und bei einer Kanal-Aenderung). */
   setChannel(channel: UpdateChannel): void {
+    const isChanged = channel !== this.channel;
     this.channel = channel;
     if (this.supported) {
       this.applyChannel();
+      if (isChanged && this.state.stage === 'downloaded') {
+        // Das geladene Paket gehoert zum alten Kanal, der Download muss neu starten koennen.
+        this.setState({ ...AUTO_UPDATE_IDLE });
+      }
     }
   }
 
   private applyChannel(): void {
-    const config = updaterChannelConfig(this.channel);
+    const config = updaterChannelConfig(this.channel, this.isDevelopBuild);
     this.updater.channel = config.channel;
     this.updater.allowPrerelease = config.allowPrerelease;
     this.updater.allowDowngrade = config.allowDowngrade;
