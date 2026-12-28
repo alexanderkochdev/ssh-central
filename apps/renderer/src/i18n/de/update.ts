@@ -11,5 +11,7 @@ export const update: Record<string, string> = {
   'update.failed': 'Das Update konnte nicht geladen werden. Bitte lade es von der Release-Seite herunter.',
   'update.check.button': 'Nach Updates suchen',
   'update.check.upToDate': 'Du bist auf dem neuesten Stand.',
+  'update.check.developBuild':
+    'Du nutzt noch die Develop-Version {current}. Die neueste Stable-Version {latest} ist älter. Sobald eine neuere Stable-Version erscheint, wird sie dir hier angeboten.',
   'update.check.error': 'Updates konnten nicht geprüft werden. Bitte prüfe deine Internetverbindung.',
 };

@@ -52,6 +52,7 @@ export function UpdatesSection({ active, defaultExpanded }: UpdatesSectionProps)
     updateResult,
     clearUpdateResult,
     manualCheckStatus,
+    latestVersion,
     save,
     checkForUpdates,
   } = useUpdateChannelSettings(active);
@@ -78,6 +79,13 @@ export function UpdatesSection({ active, defaultExpanded }: UpdatesSectionProps)
         {isDevelopChannel(draftChannel) && <Alert severity="warning">{t('settings.updateChannel.warning')}</Alert>}
 
         {manualCheckStatus === 'upToDate' && <Alert severity="success">{t('update.check.upToDate')}</Alert>}
+        {manualCheckStatus === 'developBuild' && (
+          <Alert severity="info">
+            {t('update.check.developBuild')
+              .replace('{current}', version ?? '')
+              .replace('{latest}', latestVersion ?? '')}
+          </Alert>
+        )}
         {manualCheckStatus === 'error' && <Alert severity="error">{t('update.check.error')}</Alert>}
 
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1 }}>

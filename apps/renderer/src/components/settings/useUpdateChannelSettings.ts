@@ -4,7 +4,7 @@ import { useSettingsStore } from '../../store/settings-store.js';
 import { parseUpdateChannel, shouldCheckForUpdate } from './app-settings.js';
 
 /** Ergebnis einer manuell ausgeloesten Update-Pruefung (nur relevant, wenn kein Update verfuegbar ist). */
-export type ManualUpdateCheckStatus = 'idle' | 'upToDate' | 'error';
+export type ManualUpdateCheckStatus = 'idle' | 'upToDate' | 'developBuild' | 'error';
 
 interface UpdateChannelSettingsState {
   /** Lokaler Entwurf; wird erst beim Speichern persistiert. */
@@ -15,16 +15,31 @@ interface UpdateChannelSettingsState {
   clearUpdateResult: () => void;
   /** Ergebnis der letzten manuellen Pruefung (Update verfuegbar erscheint stattdessen im UpdateDialog). */
   manualCheckStatus: ManualUpdateCheckStatus;
+  /** Neueste Version im geprueften Kanal (Text zu 'developBuild'). */
+  latestVersion: string | null;
   /**
    * Persistiert den Entwurf und loest bei Kanalwechsel genau einen Update-Check aus.
    * Liefert das Promise des laufenden Checks oder null, wenn keiner gestartet wurde.
    */
   save: () => Promise<void> | null;
   /**
-   * Manuelle Update-Pruefung im aktuell gespeicherten Kanal. Sperrt parallele Pruefungen;
+   * Manuelle Update-Pruefung im gewaehlten Kanal (wird vorher gespeichert). Sperrt parallele Pruefungen;
    * liefert das Promise des laufenden Checks oder null, wenn bereits eine Pruefung laeuft.
    */
   checkForUpdates: () => Promise<void> | null;
+}
+
+/** Bei verfuegbarem Update erscheint der UpdateDialog, dann bleibt der Status 'idle'. */
+function toManualStatus(result: UpdateCheckResult, channel: UpdateChannel): ManualUpdateCheckStatus {
+  if (!result.latest) {
+    // Der Main-Process meldet Netz-/API-Fehler nicht als Fehler, sondern ohne Version.
+    return 'error';
+  }
+  if (result.available) {
+    return 'idle';
+  }
+  // Ein Develop-Build kann hoeher zaehlen als das neueste Stable, ist aber keines.
+  return channel === 'stable' && result.current.includes('-dev.') ? 'developBuild' : 'upToDate';
 }
 
 /**
@@ -43,6 +58,7 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
   const [isChecking, setIsChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
   const [manualCheckStatus, setManualCheckStatus] = useState<ManualUpdateCheckStatus>('idle');
+  const [latestVersion, setLatestVersion] = useState<string | null>(null);
   // Ref verhindert parallele Pruefungen auch dann, wenn der State-Update noch aussteht.
   const checkingRef = useRef(false);
 
@@ -55,6 +71,7 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
 
   function setDraftChannel(value: unknown): void {
     setDraftChannelState(parseUpdateChannel(value));
+    setManualCheckStatus('idle');
   }
 
   function runCheck(): Promise<UpdateCheckResult> | null {
@@ -103,14 +120,17 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
     }
     setUpdateResult(null);
     setManualCheckStatus('idle');
+    if (shouldCheckForUpdate(parseUpdateChannel(storedChannel), draftChannel)) {
+      setUser({ updateChannel: draftChannel });
+    }
     const pending = runCheck();
     if (!pending) {
       return null;
     }
     return pending.then(
       (result) => {
-        // Bei verfuegbarem Update erscheint der UpdateDialog; sonst ist alles aktuell.
-        setManualCheckStatus(result.available && result.latest ? 'idle' : 'upToDate');
+        setLatestVersion(result.latest);
+        setManualCheckStatus(toManualStatus(result, draftChannel));
       },
       () => {
         setManualCheckStatus('error');
@@ -125,6 +145,7 @@ export function useUpdateChannelSettings(active: boolean): UpdateChannelSettings
     updateResult,
     clearUpdateResult: () => setUpdateResult(null),
     manualCheckStatus,
+    latestVersion,
     save,
     checkForUpdates,
   };
