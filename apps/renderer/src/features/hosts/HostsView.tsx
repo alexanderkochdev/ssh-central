@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import Chip from '@mui/material/Chip';
@@ -28,6 +27,8 @@ import { SortControl, type SortOption, type SortState } from '../../components/s
 import { useSortedList } from '../../components/sorting/useSortedList.js';
 import { FilterControl, type FilterState } from '../../components/filtering/FilterControl.js';
 import { useFilteredList } from '../../components/filtering/useFilteredList.js';
+import { ReorderableListItem } from '../../components/reordering/ReorderableListItem.js';
+import { useListReorder } from '../../components/reordering/useListReorder.js';
 import { HostFormDialog } from './HostFormDialog.js';
 
 type HostSortKey = 'name' | 'host' | 'port' | 'username' | 'authMethod' | 'tags' | 'notes' | 'createdAt' | 'updatedAt';
@@ -54,7 +55,8 @@ export function HostsView() {
   const [editing, setEditing] = useState<Host | null>(null);
   const [sort, setSort] = useState<SortState<HostSortKey> | null>(null);
   const [filter, setFilter] = useState<FilterState<HostSortKey> | null>(null);
-  const filteredHosts = useFilteredList(hosts, filter, HOST_SORT_ACCESSORS);
+  const reorder = useListReorder('hosts', hosts, !sort && !filter?.value.trim());
+  const filteredHosts = useFilteredList(reorder.items, filter, HOST_SORT_ACCESSORS);
   const sortedHosts = useSortedList(filteredHosts, sort, HOST_SORT_ACCESSORS);
 
   const sortOptions: SortOption<HostSortKey>[] = [
@@ -144,10 +146,14 @@ export function HostsView() {
         <Box sx={{ flex: 1, minHeight: 0 }}>
           <Virtuoso
             data={sortedHosts}
-            itemContent={(_, host) => (
-              <List dense>
-                <ListItem
-                  disablePadding
+            increaseViewportBy={80}
+            itemContent={(index, host) => (
+              <List dense disablePadding>
+                <ReorderableListItem
+                  id={host.id}
+                  name={host.name}
+                  index={index}
+                  reorder={reorder}
                   secondaryAction={
                     <Box sx={{ display: 'flex', gap: 0.5 }}>
                       <IconButton size="small" title={t('hosts.openTerminal')} onClick={() => connect(host)}>
@@ -200,7 +206,7 @@ export function HostsView() {
                       }
                     />
                   </ListItemButton>
-                </ListItem>
+                </ReorderableListItem>
               </List>
             )}
           />

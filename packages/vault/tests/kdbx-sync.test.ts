@@ -146,9 +146,9 @@ describe('KdbxVault: gleichzeitige Aenderungen zweier Geraete', () => {
 
   it('App-Settings: unabhaengig angelegt bleibt es bei einer Gruppe und einem Eintrag', async () => {
     b = await open();
-    await a.writeSettings({ autoLockMinutes: 5 });
+    await a.writeSettings(() => ({ autoLockMinutes: 5 }));
     advance(5_000);
-    await b.writeSettings({ autoLockMinutes: 60 });
+    await b.writeSettings(() => ({ autoLockMinutes: 60 }));
 
     const fresh = await open();
     expect(await fresh.readSettings()).toEqual({ autoLockMinutes: 60 });

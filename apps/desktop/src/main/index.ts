@@ -10,6 +10,7 @@ import {
   type SettingsScope,
   type UpdateChannel,
   type UserSettingsValues,
+  type VaultSettingsPatch,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import { pendingVaultAccess } from '@ssh-central/vault';
@@ -438,7 +439,7 @@ app.whenReady().then(async () => {
       _event,
       request: {
         scope: SettingsScope;
-        patch: Partial<UserSettingsValues> | Partial<VaultSettingsValues>;
+        patch: Partial<UserSettingsValues> | VaultSettingsPatch;
       },
     ) => {
       if (request.scope === 'user') {
@@ -450,7 +451,7 @@ app.whenReady().then(async () => {
         applyUserSettings(values);
         return values;
       }
-      const values = await vaultSettings!.update(request.patch as Partial<VaultSettingsValues>);
+      const values = await vaultSettings!.update(request.patch as VaultSettingsPatch);
       applyVaultSettings(values);
       emitSettings('vault', values);
       return values;

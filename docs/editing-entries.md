@@ -33,6 +33,10 @@ statt eigene Dialoge, Kopierwege oder Sicherheitsregeln zu erfinden.
   Sekundärinfo, wenn kein Fingerprint vorliegt. Die Aktionen stehen rechts in der Zeile.
 - Aktionen je Zeile sind reine Icon-Buttons mit `title`/Tooltip (`action.edit`,
   `action.delete` bzw. typspezifische Kopier-Aktionen).
+- Eigene Reihenfolge über `components/reordering/` (`useListReorder` + `ReorderableListItem`, reine Logik in
+  `list-order.ts`): Griff links, Drag & Drop oder Pfeiltasten. Gespeichert als IDs je Liste in den
+  VaultSettings (`listOrder`); Einträge ohne Position stehen am Ende. Bei aktiver Sortierung oder Filterung
+  ist der Griff gesperrt, weil das Ziel dann nicht eindeutig wäre.
 - Leerer Zustand über `EmptyState` mit eigenem Titel und Erklärtext.
 
 ### Detail / Bearbeiten-Dialog

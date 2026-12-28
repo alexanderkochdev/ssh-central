@@ -46,6 +46,8 @@ KeePass-kompatiblen Vault. Die Windows-Installation und das AppImage aktualisier
   derselben Datei mit: [Ein Tresor auf zwei Geräten](#ein-tresor-auf-zwei-geräten).
 - **Host-Manager** — Unbegrenzt viele Hosts, Gruppen, Tags; schnelle Suche, Filter &
   Sortierung; Passwort- oder Key-Auth (Secrets referenzieren den Vault, nie Klartext).
+- **Eigene Reihenfolge** — Hosts, Passwörter und SSH-Keys am Griff links per Drag & Drop (oder mit den
+  Pfeiltasten) anordnen. Die Reihenfolge liegt im Tresor und gilt damit auf allen Geräten.
 - **Terminal** — Parallele SSH-Sessions mit xterm.js (WebGL-beschleunigt), Tabs, Reconnect.
   Sessions frei **benennbar + farbcodiert** (Farb-Leiste + Akzent im Fenster).
 - **SFTP File Manager** — Side-by-Side-Ansicht (lokal ↔ remote), Drag & Drop, Transfer-Queue

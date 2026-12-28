@@ -1,7 +1,9 @@
 import {
   VAULT_SETTINGS_DEFAULTS,
   VAULT_SETTINGS_DEFINITIONS,
+  sanitizeListOrder,
   type SettingDefinition,
+  type VaultSettingsPatch,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
 import { SettingsProvider } from './settings-provider.js';
@@ -13,7 +15,8 @@ import { SettingsProvider } from './settings-provider.js';
  */
 export interface VaultSettingsStorage {
   loadSettings(): Promise<Partial<VaultSettingsValues>>;
-  saveSettings(values: VaultSettingsValues): Promise<void>;
+  /** `change` erhaelt den gespeicherten Stand inklusive der Aenderungen anderer Geraete. */
+  saveSettings(change: (stored: Partial<VaultSettingsValues>) => VaultSettingsValues): Promise<void>;
 }
 
 /**
@@ -32,11 +35,17 @@ export class VaultSettings extends SettingsProvider<VaultSettingsValues> {
     return VAULT_SETTINGS_DEFINITIONS;
   }
 
+  /** `listOrder` steht nicht im Schema (kein Feld im Dialog) und wird hier validiert. */
+  protected override sanitize(patch: VaultSettingsPatch, base: VaultSettingsValues): VaultSettingsValues {
+    const { listOrder, ...schemaPatch } = patch;
+    return { ...super.sanitize(schemaPatch, base), listOrder: sanitizeListOrder(base.listOrder, listOrder) };
+  }
+
   override async load(): Promise<void> {
     try {
       const raw = await this.storage.loadSettings();
       // Basis sind die Defaults, nicht der Stand der zuvor geoeffneten Datenbank.
-      this.value = this.sanitize(raw, { ...VAULT_SETTINGS_DEFAULTS });
+      this.value = this.fromStored(raw);
     } catch {
       // Vault-Eintrag fehlt oder ist beschädigt -> Defaults.
       this.value = { ...VAULT_SETTINGS_DEFAULTS };
@@ -44,6 +53,21 @@ export class VaultSettings extends SettingsProvider<VaultSettingsValues> {
   }
 
   override async save(): Promise<void> {
-    await this.storage.saveSettings(this.value);
+    await this.storage.saveSettings(() => this.value);
+  }
+
+  /**
+   * Wendet `patch` auf den Stand aus der Datei an, nicht auf den vom Entsperren: ein anderes Geraet kann ihn
+   * inzwischen geaendert haben. Schlaegt das Speichern fehl, bleibt der bisherige Stand gueltig.
+   */
+  override async update(patch: VaultSettingsPatch): Promise<VaultSettingsValues> {
+    let next = this.value;
+    await this.storage.saveSettings((stored) => (next = this.sanitize(patch, this.fromStored(stored))));
+    this.value = next;
+    return this.get();
+  }
+
+  private fromStored(stored: Partial<VaultSettingsValues>): VaultSettingsValues {
+    return this.sanitize(stored, { ...VAULT_SETTINGS_DEFAULTS });
   }
 }

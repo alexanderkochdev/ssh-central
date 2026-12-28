@@ -218,18 +218,30 @@ export const USER_SETTINGS_DEFINITIONS: SettingDefinition[] = [
 
 // ------------------------------------------------------------------ Vault (pro Vault)
 
+/** Listen, die der User per Drag & Drop anordnen kann. */
+export type ListOrderKind = 'hosts' | 'passwords' | 'keys';
+
+/** Eigene Reihenfolge je Liste als Eintrags-IDs. Eintraege ohne Position stehen am Ende. */
+export type ListOrder = Record<ListOrderKind, string[]>;
+
 export interface VaultSettingsValues {
   autoLockMinutes: number;
   /** Sekunden, nach denen ein kopiertes Vault-Passwort automatisch aus der Zwischenablage entfernt wird (0 = nie). */
   clipboardClearSeconds: number;
   /** Dateiendung (ohne Punkt, klein) -> Opener-ID. Sonderfall: wird nicht ueber das generische Schema gerendert. */
   fileOpeners: Record<string, string>;
+  /** Eigene Reihenfolge der Listen. Sonderfall wie `fileOpeners`: kein Feld im Einstellungs-Dialog. */
+  listOrder: ListOrder;
 }
+
+/** Aenderung an den VaultSettings; `listOrder` darf nur die geaenderten Listen enthalten. */
+export type VaultSettingsPatch = Partial<Omit<VaultSettingsValues, 'listOrder'>> & { listOrder?: Partial<ListOrder> };
 
 export const VAULT_SETTINGS_DEFAULTS: VaultSettingsValues = {
   autoLockMinutes: 15,
   clipboardClearSeconds: 10,
   fileOpeners: {},
+  listOrder: { hosts: [], passwords: [], keys: [] },
 };
 
 export const VAULT_SETTINGS_DEFINITIONS: SettingDefinition[] = [
@@ -304,6 +316,16 @@ export const VAULT_SETTINGS_SECTIONS: SettingSection[] = [
     ),
   },
 ];
+/** Uebernimmt je Liste nur gueltige Reihenfolgen aus `patch`; fehlende oder ungueltige behalten den Stand aus `base`. */
+export function sanitizeListOrder(base: ListOrder, patch: unknown): ListOrder {
+  const candidate = (patch ?? {}) as Partial<Record<ListOrderKind, unknown>>;
+  const pick = (kind: ListOrderKind): string[] => {
+    const ids = candidate[kind];
+    return Array.isArray(ids) && ids.every((id) => typeof id === 'string') ? [...new Set<string>(ids)] : base[kind];
+  };
+  return { hosts: pick('hosts'), passwords: pick('passwords'), keys: pick('keys') };
+}
+
 /**
  * Gemeinsamer Sanitizer: merget `patch` auf `base`, fuer definierte Keys mit
  * Default-/Clamp-/Validierungs-Logik. Nicht definierte Keys (z.B. `fileOpeners`)

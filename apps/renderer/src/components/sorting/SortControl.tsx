@@ -10,6 +10,7 @@ import Typography from '@mui/material/Typography';
 import SortIcon from '@mui/icons-material/Sort';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
 import { useTranslation } from '../../i18n/useTranslation.js';
 
@@ -28,7 +29,7 @@ export interface SortOption<K extends string> {
 interface SortControlProps<K extends string> {
   /** Sortierbare Felder in Anzeige-Reihenfolge. */
   options: SortOption<K>[];
-  /** Aktueller Sortierzustand (null = unsortiert). */
+  /** Aktueller Sortierzustand (null = eigene Reihenfolge). */
   sort: SortState<K> | null;
   onChange: (sort: SortState<K> | null) => void;
 }
@@ -68,6 +69,12 @@ export function SortControl<K extends string>({ options, sort, onChange }: SortC
           <Typography variant="overline">{t('sort.by')}</Typography>
         </MenuItem>
         <Divider />
+        <MenuItem selected={!sort} onClick={() => onChange(null)}>
+          <ListItemIcon sx={{ minWidth: 32 }}>
+            <DragIndicatorIcon fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>{t('sort.custom')}</ListItemText>
+        </MenuItem>
         {options.map((option) => {
           const active = sort?.key === option.key;
           return (

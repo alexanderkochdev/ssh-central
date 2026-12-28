@@ -219,6 +219,56 @@ describe('VaultSettings (pro .kdbx, portabel)', () => {
     expect(vault.listEntries()).toHaveLength(0);
   });
 
+  it('listOrder: uebersteht lock/unlock, ungueltige und fehlende Listen behalten den Stand', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
+    const vault = new KdbxVault(join(dir, 'vault.kdbx'), CHEAP_VAULT);
+    await vault.create('pw-1234567890');
+    const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
+    await settings.load();
+
+    await settings.update({ listOrder: { hosts: ['b', 'a', 'b'], passwords: ['p'], keys: [] } });
+    await settings.update({ listOrder: { hosts: 'kaputt', keys: ['k', 1] } as never });
+    await settings.update({ autoLockMinutes: 60 });
+
+    vault.lock();
+    await vault.unlock('pw-1234567890');
+    const reloaded = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
+    await reloaded.load();
+    expect(reloaded.get().listOrder).toEqual({ hosts: ['b', 'a'], passwords: ['p'], keys: [] });
+  });
+
+  it('zwei Geraete: eine Aenderung ueberschreibt keine fremden Settings', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
+    const file = join(dir, 'vault.kdbx');
+    const vaultA = new KdbxVault(file, CHEAP_VAULT);
+    await vaultA.create('pw-1234567890');
+    const vaultB = new KdbxVault(file, CHEAP_VAULT);
+    await vaultB.unlock('pw-1234567890');
+    const deviceA = new VaultSettings(new KdbxVaultSettingsStorage(() => vaultA));
+    const deviceB = new VaultSettings(new KdbxVaultSettingsStorage(() => vaultB));
+    await deviceA.load();
+    await deviceB.load();
+
+    await deviceB.update({ autoLockMinutes: 60, listOrder: { hosts: ['b', 'a'] } });
+    const merged = await deviceA.update({ listOrder: { passwords: ['p'] } });
+
+    expect(merged).toMatchObject({ autoLockMinutes: 60, listOrder: { hosts: ['b', 'a'], passwords: ['p'], keys: [] } });
+    expect(await vaultA.readSettings()).toEqual(merged);
+  });
+
+  it('gescheitertes Speichern laesst den bisherigen Stand gelten', async () => {
+    const settings = new VaultSettings({
+      loadSettings: async () => ({}),
+      saveSettings: async (change) => {
+        change({});
+        throw new Error('Datei gesperrt');
+      },
+    });
+    await settings.load();
+    await expect(settings.update({ autoLockMinutes: 60 })).rejects.toThrow('Datei gesperrt');
+    expect(settings.get()).toEqual(VAULT_SETTINGS_DEFAULTS);
+  });
+
   it('clammt und validiert Vault-Settings', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
     const vault = new KdbxVault(join(dir, 'vault.kdbx'), CHEAP_VAULT);

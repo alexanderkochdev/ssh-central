@@ -37,7 +37,7 @@ async function createOldVault(): Promise<string> {
   const id = await old.createEntry({ title: 'Server', userName: 'root', password: 'alt' });
   await old.updateEntry(id, { title: 'Server', password: 'neu' });
   await old.saveHosts(() => [{ id: 'host-1', title: 'Web', data: { id: 'host-1', name: 'Web' } }]);
-  await old.writeSettings({ autoLockMinutes: 42 });
+  await old.writeSettings(() => ({ autoLockMinutes: 42 }));
   old.lock();
   return id;
 }
