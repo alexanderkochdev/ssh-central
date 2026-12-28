@@ -178,6 +178,47 @@ describe('UserSettingsDialog - Bereich Updates', () => {
     expect(await screen.findByText(/Updates konnten nicht geprüft werden/)).toBeTruthy();
   });
 
+  it('manuelle Pruefung: nennt einen Develop-Build im Stable-Kanal, statt ihn als aktuell zu melden', async () => {
+    const checkNow = vi
+      .fn()
+      .mockResolvedValue(makeResult({ current: '1.7.1-dev.141', latest: '1.6.0', available: false }));
+    mockApi({ checkNow, version: '1.7.1-dev.141' });
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.7.1-dev.141');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+
+    expect(await screen.findByText(/Develop-Version 1\.7\.1-dev\.141.*Stable-Version 1\.6\.0/)).toBeTruthy();
+    expect(screen.queryByText('Du bist auf dem neuesten Stand.')).toBeNull();
+  });
+
+  it('manuelle Pruefung: meldet einen still fehlgeschlagenen Check (latest = null) als Fehler', async () => {
+    const checkNow = vi.fn().mockResolvedValue(makeResult({ available: false, latest: null }));
+    mockApi({ checkNow });
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.3.0');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+
+    expect(await screen.findByText(/Updates konnten nicht geprüft werden/)).toBeTruthy();
+  });
+
+  it('manuelle Pruefung: uebernimmt den gewaehlten Kanal vor der Suche', async () => {
+    const { api, checkNow } = mockApi();
+    render(<UserSettingsDialog open onClose={vi.fn()} />);
+    openUpdatesSection();
+    await screen.findByText('1.3.0');
+    selectChannel('Develop');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+
+    await waitFor(() => expect(checkNow).toHaveBeenCalledTimes(1));
+    expect(api.settings.setUser).toHaveBeenCalledWith({ updateChannel: 'dev' });
+    expect(api.settings.setUser.mock.invocationCallOrder[0]).toBeLessThan(checkNow.mock.invocationCallOrder[0]!);
+  });
+
   it('manuelle Pruefung: Button ist waehrend der Pruefung gesperrt und parallele Pruefungen sind ausgeschlossen', async () => {
     let resolveCheck: ((result: UpdateCheckResult) => void) | undefined;
     const checkNow = vi.fn(

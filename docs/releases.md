@@ -302,7 +302,8 @@ persistiert (siehe `services/update-channel.ts`).
   `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt (`1.4.0-dev.12` < `1.4.0-dev.13` <
   `1.4.0`; `1.4.0-dev.5` > `1.3.9`).
 - `allowDowngrade` bleibt immer `false`: Beim Wechsel von Develop zurück zu Stable wird **kein**
-  automatisches Downgrade installiert — es kommt erst die nächste stabile Version. Das Fenster
+  automatisches Downgrade installiert — es kommt erst die nächste stabile Version. „Nach Updates
+  suchen“ weist auf den noch laufenden Develop-Build hin. Das Fenster
   weist bei der Auswahl "Develop" darauf hin.
 - Nach dem Speichern mit geändertem Kanal wird einmalig sofort ein Update-Check im neuen Kanal
   ausgelöst (`update:checkNow`); das Ergebnis erscheint wie beim Start-Check im `UpdateDialog`.
