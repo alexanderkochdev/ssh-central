@@ -264,22 +264,16 @@ export class KdbxVault {
 
   /** Liest die App-VaultSettings (JSON) aus dem dedizierten KDBX-Eintrag. null, wenn keiner existiert. */
   async readSettings(): Promise<Record<string, unknown> | null> {
-    const entry = this.findSettingsEntry(this.requireDb());
-    const text = entry && this.fieldText(entry, 'Notes');
-    if (!text) {
-      return null;
-    }
-    try {
-      return JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
+    return this.parseSettings(this.requireDb());
   }
 
-  /** Schreibt die App-VaultSettings (JSON) in den dedizierten KDBX-Eintrag und persistiert atomar. */
-  async writeSettings(values: Record<string, unknown>): Promise<void> {
+  /**
+   * Schreibt die App-VaultSettings (JSON) in den dedizierten KDBX-Eintrag und persistiert atomar. `change`
+   * erhaelt den Stand inklusive der Aenderungen anderer Geraete (null: noch keine Settings) und liefert den neuen.
+   */
+  async writeSettings(change: (current: Record<string, unknown> | null) => Record<string, unknown>): Promise<void> {
     await this.mutate((db) => {
-      const payload = kdbxweb.ProtectedValue.fromString(JSON.stringify(values));
+      const payload = kdbxweb.ProtectedValue.fromString(JSON.stringify(change(this.parseSettings(db))));
       const existing = this.findSettingsEntry(db);
       if (existing) {
         changeEntry(db, existing, () => existing.fields.set('Notes', payload));
@@ -362,6 +356,19 @@ export class KdbxVault {
   /** Nach einem Merge kann es mehrere App-Gruppen geben (von aelteren Versionen angelegt). */
   private findAppGroups(db: kdbxweb.Kdbx): kdbxweb.KdbxGroup[] {
     return db.getDefaultGroup().groups.filter((group) => group.name === APP_SETTINGS_GROUP);
+  }
+
+  private parseSettings(db: kdbxweb.Kdbx): Record<string, unknown> | null {
+    const entry = this.findSettingsEntry(db);
+    const text = entry && this.fieldText(entry, 'Notes');
+    if (!text) {
+      return null;
+    }
+    try {
+      return JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
   }
 
   /** Bei mehreren Settings-Eintraegen gilt der zuletzt geaenderte. */

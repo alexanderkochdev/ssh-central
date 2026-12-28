@@ -130,7 +130,7 @@ describe('KdbxVault', () => {
     await vault.create('pw-1234567890');
 
     expect(await vault.readSettings()).toBeNull();
-    await vault.writeSettings({ autoLockMinutes: 60, sftpConcurrency: 5 });
+    await vault.writeSettings(() => ({ autoLockMinutes: 60, sftpConcurrency: 5 }));
     expect(await vault.readSettings()).toEqual({ autoLockMinutes: 60, sftpConcurrency: 5 });
 
     // App-Settings erscheinen NICHT als Passwort-Eintrag in der Liste.

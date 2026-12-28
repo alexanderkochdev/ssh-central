@@ -20,7 +20,7 @@ export class KdbxVaultSettingsStorage implements VaultSettingsStorage {
     return (raw ?? {}) as Partial<VaultSettingsValues>;
   }
 
-  async saveSettings(values: VaultSettingsValues): Promise<void> {
-    await this.activeVault().writeSettings(values as unknown as Record<string, unknown>);
+  async saveSettings(change: (stored: Partial<VaultSettingsValues>) => VaultSettingsValues): Promise<void> {
+    await this.activeVault().writeSettings((stored) => ({ ...change((stored ?? {}) as Partial<VaultSettingsValues>) }));
   }
 }

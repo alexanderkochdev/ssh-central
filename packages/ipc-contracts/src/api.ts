@@ -59,7 +59,7 @@ import type {
   PluginTokenStatus,
   PluginUpdateStatus,
 } from './plugins.js';
-import type { UserSettingsValues, VaultSettingsValues } from './setting-definitions.js';
+import type { UserSettingsValues, VaultSettingsPatch, VaultSettingsValues } from './setting-definitions.js';
 import type { SystemStats } from './system.js';
 import type { AutoUpdateState, UpdateCheckResult } from './update.js';
 
@@ -171,7 +171,7 @@ export interface SshCentralApi {
     getUser(): Promise<UserSettingsValues>;
     getVault(): Promise<VaultSettingsValues>;
     setUser(patch: Partial<UserSettingsValues>): Promise<UserSettingsValues>;
-    setVault(patch: Partial<VaultSettingsValues>): Promise<VaultSettingsValues>;
+    setVault(patch: VaultSettingsPatch): Promise<VaultSettingsValues>;
     /** Wird nach jeder Aenderung an alle Fenster gepusht (Main -> Renderer). */
     onChanged(handler: (payload: SettingsChangedPayload) => void): () => void;
     // Bestehende Main-wirksame Kanäle (bis der Renderer vollständig migriert ist).

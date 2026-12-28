@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
@@ -6,7 +6,6 @@ import Button from '@mui/material/Button';
 import Toolbar from '@mui/material/Toolbar';
 import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import AddIcon from '@mui/icons-material/Add';
@@ -32,6 +31,8 @@ import { SortControl, type SortOption, type SortState } from '../../components/s
 import { useSortedList } from '../../components/sorting/useSortedList.js';
 import { FilterControl, type FilterState } from '../../components/filtering/FilterControl.js';
 import { useFilteredList } from '../../components/filtering/useFilteredList.js';
+import { ReorderableListItem } from '../../components/reordering/ReorderableListItem.js';
+import { useListReorder } from '../../components/reordering/useListReorder.js';
 import { PasswordEntryDialog } from './PasswordEntryDialog.js';
 import { KeyGenerateDialog } from './KeyGenerateDialog.js';
 import { KeyImportDialog } from './KeyImportDialog.js';
@@ -195,10 +196,12 @@ export function VaultView() {
     }
   }
 
-  const passwords = entries.filter((e) => !e.hasKeyData);
-  const keys = entries.filter((e) => e.hasKeyData);
-  const filteredPasswords = useFilteredList(passwords, passwordFilter, PASSWORD_SORT_ACCESSORS);
-  const filteredKeys = useFilteredList(keys, keyFilter, KEY_SORT_ACCESSORS);
+  const passwords = useMemo(() => entries.filter((e) => !e.hasKeyData), [entries]);
+  const keys = useMemo(() => entries.filter((e) => e.hasKeyData), [entries]);
+  const passwordReorder = useListReorder('passwords', passwords, !passwordSort && !passwordFilter?.value.trim());
+  const keyReorder = useListReorder('keys', keys, !keySort && !keyFilter?.value.trim());
+  const filteredPasswords = useFilteredList(passwordReorder.items, passwordFilter, PASSWORD_SORT_ACCESSORS);
+  const filteredKeys = useFilteredList(keyReorder.items, keyFilter, KEY_SORT_ACCESSORS);
   const sortedPasswords = useSortedList(filteredPasswords, passwordSort, PASSWORD_SORT_ACCESSORS);
   const sortedKeys = useSortedList(filteredKeys, keySort, KEY_SORT_ACCESSORS);
 
@@ -273,10 +276,14 @@ export function VaultView() {
           <Box sx={{ flex: 1, minHeight: 0 }}>
             <Virtuoso
               data={sortedPasswords}
-              itemContent={(_, entry) => (
-                <List dense>
-                  <ListItem
-                    disablePadding
+              increaseViewportBy={80}
+              itemContent={(index, entry) => (
+                <List dense disablePadding>
+                  <ReorderableListItem
+                    id={entry.id}
+                    name={entry.title || t('vault.untitled')}
+                    index={index}
+                    reorder={passwordReorder}
                     secondaryAction={
                       <Box sx={{ display: 'flex', gap: 0.5 }}>
                         <IconButton
@@ -322,7 +329,7 @@ export function VaultView() {
                     >
                       <ListItemText primary={entry.title || t('vault.untitled')} secondary={entry.userName || ''} />
                     </ListItemButton>
-                  </ListItem>
+                  </ReorderableListItem>
                 </List>
               )}
             />
@@ -334,10 +341,14 @@ export function VaultView() {
         <Box sx={{ flex: 1, minHeight: 0 }}>
           <Virtuoso
             data={sortedKeys}
-            itemContent={(_, entry) => (
-              <List dense>
-                <ListItem
-                  disablePadding
+            increaseViewportBy={80}
+            itemContent={(index, entry) => (
+              <List dense disablePadding>
+                <ReorderableListItem
+                  id={entry.id}
+                  name={entry.title || 'SSH Key'}
+                  index={index}
+                  reorder={keyReorder}
                   secondaryAction={
                     <Box sx={{ display: 'flex', gap: 0.5 }}>
                       <IconButton
@@ -384,7 +395,7 @@ export function VaultView() {
                       sx={{ '& .MuiListItemText-secondary': { fontFamily: 'monospace' } }}
                     />
                   </ListItemButton>
-                </ListItem>
+                </ReorderableListItem>
               </List>
             )}
           />
