@@ -6,6 +6,20 @@ Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-28
+
+> Ersetzt v1.7.1. Der Build dort trug noch die Versionsnummer 1.7.0, die App bot das Update deshalb immer wieder an.
+
+### Changed
+
+- **Zurück zu Stable**: Wer vom Develop-Kanal auf Stable wechselt, bekommt die letzte Stable-Version direkt in der
+  App angeboten.
+
+### Fixed
+
+- Ein bereits geladenes Update lässt sich nach „Später“ wieder installieren.
+- Beim Wechsel des Update-Kanals wird ein geladenes Update des alten Kanals verworfen.
+
 ## [1.7.0] - 2026-12-27
 
 > **Vor dem Update:** Hosts liegen jetzt im Tresor. Wer denselben Tresor auf mehreren Geräten nutzt, aktualisiert

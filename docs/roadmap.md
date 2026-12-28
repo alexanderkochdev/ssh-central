@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Aktuelle Position:** **v1.7.0** veröffentlicht. Kern-Säulen (KDBX-Vault, Terminal, SFTP,
+> **Aktuelle Position:** **v1.7.2** veröffentlicht. Kern-Säulen (KDBX-Vault, Terminal, SFTP,
 > Plugin-Plattform) und Settings-System sind umgesetzt. **v1.3.0** brachte die Quick Wins
 > (Multi-Host Command Runner, Clipboard-Guard, Command Palette, Session-Farben) plus den
 > GitHub-Update-Check; **v1.4.0** die **automatischen Updates** (electron-updater, Ablauf in
