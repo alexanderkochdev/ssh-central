@@ -25,7 +25,7 @@ Terminal-Sessions und SFTP-Dateiübertragungen in einer Side-by-Side-Ansicht —
 | **Lizenz**      | [GPL-3.0](LICENSE) (OSI Open Source, Copyleft)                        |
 | **Stack**       | Electron · React · Material UI · TypeScript · pnpm + Turborepo        |
 | **Plattformen** | Windows 10/11 · Linux (AppImage/deb)                                  |
-| **Status**      | **v1.7.0** — Hosts im Tresor & Plugin-Updates (GPL-3.0 Open Source) |
+| **Status**      | **v1.7.2** — Hosts im Tresor & Plugin-Updates (GPL-3.0 Open Source) |
 
 ---
 

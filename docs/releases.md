@@ -127,7 +127,8 @@ Einen Branch `main` gibt es nicht. Der Merge des Release-PRs erzeugt wie jeder P
 Develop-Build mit der nächsten Patch-Version, der Develop-Kanal bleibt damit neuer als das Stable.
 
 > **Tag-Format**: genau `vX.Y.Z` (mit `v`, ohne Suffix). Der Workflow reagiert auf `v*`,
-> `release-checker.ts` strippt das `v` beim Vergleich.
+> `release-checker.ts` strippt das `v` beim Vergleich. Passt der Tag nicht zur Version in beiden
+> `package.json`, bricht die CI vor dem Bauen ab. Deshalb immer erst den Release-PR mergen.
 
 ### Release-Assets (Soll-Zustand)
 

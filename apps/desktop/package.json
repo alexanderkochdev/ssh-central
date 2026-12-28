@@ -1,6 +1,6 @@
 {
   "name": "@ssh-central/desktop",
-  "version": "1.7.0",
+  "version": "1.7.2",
   "private": true,
   "description": "SSH Central - Electron Main Process + Preload",
   "author": "Alexander Koch <https://www.alexanderkoch.dev/>",

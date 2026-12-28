@@ -25,6 +25,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Ein Tag ohne Versions-Bump ergibt eine App mit alter Nummer, die sich endlos selbst aktualisieren will.
+      - name: Verify tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          for file in package.json apps/desktop/package.json; do
+            version="$(jq -r .version "${file}" | tr -d '\r')"
+            if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+              echo "::error file=${file}::Tag ${GITHUB_REF_NAME} passt nicht zu Version ${version}. Erst den Release-PR mergen, dann taggen."
+              exit 1
+            fi
+          done
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
