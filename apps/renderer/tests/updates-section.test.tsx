@@ -178,19 +178,21 @@ describe('UserSettingsDialog - Bereich Updates', () => {
     expect(await screen.findByText(/Updates konnten nicht geprüft werden/)).toBeTruthy();
   });
 
-  it('manuelle Pruefung: nennt einen Develop-Build im Stable-Kanal, statt ihn als aktuell zu melden', async () => {
+  it('bietet nach dem Wechsel auf Stable die letzte Stable-Version an', async () => {
     const checkNow = vi
       .fn()
-      .mockResolvedValue(makeResult({ current: '1.7.1-dev.141', latest: '1.6.0', available: false }));
-    mockApi({ checkNow, version: '1.7.1-dev.141' });
+      .mockResolvedValue(makeResult({ current: '1.7.1-dev.143', latest: '1.7.0', isStableSwitch: true }));
+    mockApi({ checkNow, version: '1.7.1-dev.143' });
+    useSettingsStore.setState({ user: { ...initialUser, language: 'de', updateChannel: 'dev' } }, false);
     render(<UserSettingsDialog open onClose={vi.fn()} />);
     openUpdatesSection();
-    await screen.findByText('1.7.1-dev.141');
+    await screen.findByText('1.7.1-dev.143');
+    selectChannel('Stable');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Nach Updates suchen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
 
-    expect(await screen.findByText(/Develop-Version 1\.7\.1-dev\.141.*Stable-Version 1\.6\.0/)).toBeTruthy();
-    expect(screen.queryByText('Du bist auf dem neuesten Stand.')).toBeNull();
+    expect(await screen.findByText('Zur Stable-Version wechseln')).toBeTruthy();
+    expect(screen.getByText(/Develop-Version 1\.7\.1-dev\.143.*Stable-Version 1\.7\.0/)).toBeTruthy();
   });
 
   it('manuelle Pruefung: meldet einen still fehlgeschlagenen Check (latest = null) als Fehler', async () => {

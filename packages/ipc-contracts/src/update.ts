@@ -12,6 +12,11 @@ export interface UpdateCheckResult {
   latest: string | null;
   /** true, wenn eine neuere (kanalgerechte) Version vorliegt. */
   available: boolean;
+  /**
+   * true, wenn ein Develop-Build im Kanal 'stable' auf die letzte Stable-Version wechseln kann,
+   * obwohl deren Versionsnummer niedriger ist.
+   */
+  isStableSwitch?: boolean;
   /** URL zur Release-Seite (nur wenn ein Release existiert). */
   url?: string;
   /**

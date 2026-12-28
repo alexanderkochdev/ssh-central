@@ -28,7 +28,7 @@ import {
   isAutoUpdateSupported,
   type UpdaterPort,
 } from './services/auto-updater.js';
-import { resolveUpdateChannel } from './services/update-channel.js';
+import { defaultUpdateChannel, isDevelopBuild, resolveUpdateChannel } from './services/update-channel.js';
 import { resolveConnectionConfig } from './services/credential-resolver.js';
 import { collectSystemStats, setPingTarget } from './services/system-stats.js';
 import { registerIpc } from './ipc/router.js';
@@ -75,6 +75,8 @@ const autoUpdates = new AutoUpdateService(
   autoUpdater as unknown as UpdaterPort,
   (state) => emit(IpcChannels.updateState, state),
   isAutoUpdateSupported(detectAutoUpdateEnvironment(app.isPackaged)),
+  defaultUpdateChannel(app.getVersion()),
+  isDevelopBuild(app.getVersion()),
 );
 
 // Schema-getriebene Settings (ipc-contracts).

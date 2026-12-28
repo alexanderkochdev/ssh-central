@@ -80,9 +80,7 @@ describe('formatBytes', () => {
 
 describe('formatUpdateProgress', () => {
   it('zeigt uebertragene Menge, Gesamtgroesse, Prozent und Rate', () => {
-    const text = formatUpdateProgress(
-      makeState({ percent: 25, transferred: 1024, total: 4096, bytesPerSecond: 2048 }),
-    );
+    const text = formatUpdateProgress(makeState({ percent: 25, transferred: 1024, total: 4096, bytesPerSecond: 2048 }));
     expect(text).toBe('1.0 KB / 4.0 KB (25%) - 2.0 KB/s');
   });
 
@@ -108,6 +106,16 @@ describe('UpdateDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Herunterladen' }));
     expect(api.download).toHaveBeenCalledTimes(1);
     expect(api.open).not.toHaveBeenCalled();
+  });
+
+  it('bietet ein bereits geladenes Update nach erneutem Oeffnen zum Installieren an', async () => {
+    const { api } = mockUpdateApi();
+    api.download.mockResolvedValue(makeState({ stage: 'downloaded', version: '1.4.0', percent: 100 }));
+    render(<UpdateDialog result={makeResult()} onClose={vi.fn()} />);
+
+    await userEvent.click(screen.getByRole('button', { name: /Herunterladen|Download/ }));
+
+    expect(await screen.findByRole('button', { name: /Neu starten|Restart/ })).toBeTruthy();
   });
 
   it('verweist ohne Auto-Update-Faehigkeit auf die Release-Seite', async () => {

@@ -301,10 +301,10 @@ persistiert (siehe `services/update-channel.ts`).
 - Develop-Builds werden als GitHub-**Pre-Release** mit Version `X.Y.Z-dev.<n>` veröffentlicht.
   `isNewerVersion` vergleicht SemVer-Pre-Releases korrekt (`1.4.0-dev.12` < `1.4.0-dev.13` <
   `1.4.0`; `1.4.0-dev.5` > `1.3.9`).
-- `allowDowngrade` bleibt immer `false`: Beim Wechsel von Develop zurück zu Stable wird **kein**
-  automatisches Downgrade installiert — es kommt erst die nächste stabile Version. „Nach Updates
-  suchen“ weist auf den noch laufenden Develop-Build hin. Das Fenster
-  weist bei der Auswahl "Develop" darauf hin.
+- **Zurück zu Stable**: Einem Develop-Build im Kanal Stable bietet die App die letzte Stable-Version
+  an, auch wenn deren Nummer niedriger ist (`isStableSwitch`, nur dann `allowDowngrade = true`). Der
+  Dialog rät, vorher den Tresor zu sichern: Ältere Versionen können neuere Daten eventuell nicht lesen.
+  Stable-Installationen machen nie ein Downgrade.
 - Nach dem Speichern mit geändertem Kanal wird einmalig sofort ein Update-Check im neuen Kanal
   ausgelöst (`update:checkNow`); das Ergebnis erscheint wie beim Start-Check im `UpdateDialog`.
   Ohne Kanaländerung passiert kein Check.

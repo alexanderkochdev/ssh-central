@@ -29,7 +29,7 @@ export const settings: Record<string, string> = {
   'settings.updateChannel.dev': 'Develop',
   'settings.updateChannel.invalid': 'Invalid update channel',
   'settings.updateChannel.warning':
-    'Develop builds are pre-releases and may be unstable. Switching back to Stable will only install the next stable version.',
+    'Develop builds are pre-releases and may be unstable. When you switch back to Stable, the latest stable version is offered.',
   'settings.section.appearance': 'Appearance',
   'settings.section.appearance.description': 'Language and look of the interface.',
   'settings.section.debug': 'Debug',

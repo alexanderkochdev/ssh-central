@@ -170,6 +170,22 @@ describe('ReleaseChecker', () => {
     expect(result.available).toBe(true);
   });
 
+  it('stable bietet einem Develop-Build die letzte Stable-Version an, auch wenn sie aelter ist', async () => {
+    const fetchImpl = vi.fn(async () => ({ status: 200, json: async () => ({ tag_name: 'v1.7.0' }) }));
+    const checker = new ReleaseChecker(fetchImpl);
+
+    expect(await checker.check('1.7.1-dev.143', true, 'stable')).toMatchObject({
+      latest: '1.7.0',
+      available: true,
+      isStableSwitch: true,
+    });
+    // Ein neueres Stable ist ein normales Update, eine Stable-Installation wird nie heruntergestuft.
+    const update = await checker.check('1.7.0-dev.5', true, 'stable');
+    expect(update.available).toBe(true);
+    expect(update.isStableSwitch).toBeUndefined();
+    expect((await checker.check('1.7.1', true, 'stable')).available).toBe(false);
+  });
+
   it('setChannel wechselt die Filterung', async () => {
     const fetchImpl = makeFetch({ status: 200, body: { tag_name: 'v1.5.0-dev.1' } });
     const checker = new ReleaseChecker(fetchImpl);
