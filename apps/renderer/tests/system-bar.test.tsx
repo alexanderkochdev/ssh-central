@@ -25,7 +25,7 @@ describe('SystemBar', () => {
     });
     render(<SystemBar />);
 
-    expect(await screen.findByText(/CPU 12%/)).toBeTruthy();
+    expect(await screen.findByText(/CPU 12 %/)).toBeTruthy();
     expect(screen.getByText(/RAM 250 MB/)).toBeTruthy();
     expect(screen.getByText(/GPU Intel UHD/)).toBeTruthy();
     expect(screen.getByText(/Speicher 12 MB/)).toBeTruthy();
@@ -44,7 +44,7 @@ describe('SystemBar', () => {
     });
     render(<SystemBar />);
 
-    await screen.findByText(/CPU 5%/);
+    await screen.findByText(/CPU 5 %/);
     expect(screen.queryByText(/GPU/)).toBeNull();
   });
 });

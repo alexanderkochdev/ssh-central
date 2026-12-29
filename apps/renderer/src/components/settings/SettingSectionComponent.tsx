@@ -8,6 +8,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import type { SettingSection, SettingValue } from '@ssh-central/ipc-contracts';
 import { SettingComponent } from './SettingComponent.js';
+import type { Translate, TranslationKey } from '../../i18n/translations.js';
 
 interface SettingSectionComponentProps {
   section: SettingSection;
@@ -15,7 +16,7 @@ interface SettingSectionComponentProps {
   values: Record<string, SettingValue>;
   onChange: (key: string, value: SettingValue) => void;
   /** i18n-Uebersetzer. */
-  t: (key: string) => string;
+  t: Translate;
   defaultExpanded?: boolean;
   /** Zusaetzlicher Inhalt unter den Settings (z.B. Version/Warnung/Aktionen eines Spezialbereichs). */
   children?: ReactNode;
@@ -68,10 +69,10 @@ export function SettingSectionComponent({
           <ExpandMoreIcon fontSize="small" />
         </IconButton>
         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-          {t(section.title)}
+          {t(section.title as TranslationKey)}
         </Typography>
         {section.description && (
-          <Tooltip title={t(section.description)} arrow>
+          <Tooltip title={t(section.description as TranslationKey)} arrow>
             <IconButton size="small" sx={{ ml: 0.5 }}>
               <InfoOutlinedIcon fontSize="inherit" />
             </IconButton>

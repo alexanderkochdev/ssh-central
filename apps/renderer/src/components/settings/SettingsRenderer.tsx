@@ -1,5 +1,6 @@
 import type { SettingSection, SettingValue } from '@ssh-central/ipc-contracts';
 import { SettingSectionComponent } from './SettingSectionComponent.js';
+import type { Translate } from '../../i18n/translations.js';
 
 interface SettingsRendererProps {
   /** Der zu rendernde Section-Tree (aus ipc-contracts, z.B. USER_SETTINGS_SECTIONS). */
@@ -8,7 +9,7 @@ interface SettingsRendererProps {
   values: Record<string, SettingValue>;
   onChange: (key: string, value: SettingValue) => void;
   /** i18n-Uebersetzer. */
-  t: (key: string) => string;
+  t: Translate;
 }
 
 /**

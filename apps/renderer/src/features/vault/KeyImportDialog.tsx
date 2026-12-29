@@ -6,6 +6,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import Alert from '@mui/material/Alert';
+import { useTranslation } from '../../i18n/useTranslation.js';
 
 interface KeyImportDialogProps {
   open: boolean;
@@ -15,6 +16,7 @@ interface KeyImportDialogProps {
 
 /** Importiert einen vorhandenen Private Key (OpenSSH/PEM) und speichert ihn verschluesselt. */
 export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps) {
+  const { t } = useTranslation();
   const [privateKey, setPrivateKey] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -23,7 +25,7 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
   async function submit() {
     setError(null);
     if (!privateKey.trim()) {
-      setError('Bitte Private Key einfuegen.');
+      setError(t('vault.privateKeyRequired'));
       return;
     }
     setIsSaving(true);
@@ -31,7 +33,7 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
       await window.api.vault.keys.import({
         privateKey,
         passphrase: passphrase || undefined,
-        title: 'Importierter Key',
+        title: t('vault.keyImportedTitle'),
       });
       setPrivateKey('');
       setPassphrase('');
@@ -45,11 +47,11 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>SSH-Key importieren</DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <DialogTitle>{t('vault.keyImportTitle')}</DialogTitle>
+      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
         {error && <Alert severity="error">{error}</Alert>}
         <TextField
-          label="Private Key (OpenSSH/PEM)"
+          label={t('vault.privateKey')}
           value={privateKey}
           onChange={(e) => setPrivateKey(e.target.value)}
           multiline
@@ -57,7 +59,7 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
           fullWidth
         />
         <TextField
-          label="Key-Passphrase (falls verschluesselt)"
+          label={t('vault.keyPassphrase')}
           value={passphrase}
           onChange={(e) => setPassphrase(e.target.value)}
           type="password"
@@ -65,9 +67,9 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
         />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Abbrechen</Button>
+        <Button onClick={onClose}>{t('action.cancel')}</Button>
         <Button variant="contained" onClick={submit} disabled={isSaving}>
-          Importieren
+          {t('vault.import')}
         </Button>
       </DialogActions>
     </Dialog>

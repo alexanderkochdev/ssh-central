@@ -27,7 +27,7 @@ const LEVEL_COLOR: Record<string, string> = {
 
 /** Zeigt Plugin-Logs, filterbar nach Plugin-ID (US-9.2). */
 export function PluginLogsDialog({ open, plugins, onClose }: PluginLogsDialogProps) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [logs, setLogs] = useState<PluginLogEntry[]>([]);
   const [filter, setFilter] = useState<string>('');
 
@@ -67,9 +67,7 @@ export function PluginLogsDialog({ open, plugins, onClose }: PluginLogsDialogPro
             {t('plugins.noLogs')}
           </Typography>
         ) : (
-          <Box
-            sx={{ overflow: 'auto', flex: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}
-          >
+          <Box sx={{ overflow: 'auto', flex: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
             {visible.map((entry, i) => (
               <Typography
                 key={`${entry.plugin}-${entry.ts}-${i}`}
@@ -77,7 +75,7 @@ export function PluginLogsDialog({ open, plugins, onClose }: PluginLogsDialogPro
                 sx={{ display: 'block', whiteSpace: 'pre-wrap', fontFamily: 'monospace' }}
                 color={LEVEL_COLOR[entry.level] ?? 'text.secondary'}
               >
-                {new Date(entry.ts).toLocaleTimeString()} [{entry.plugin}] {entry.message}
+                {new Date(entry.ts).toLocaleTimeString(locale)} [{entry.plugin}] {entry.message}
               </Typography>
             ))}
           </Box>

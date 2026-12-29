@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
+import { useSettingsStore } from '../store/settings-store.js';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -46,6 +47,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!this.state.error) {
       return this.props.children;
     }
+    const { t } = useSettingsStore.getState();
     return (
       <Box
         sx={{
@@ -58,11 +60,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       >
         <Box sx={{ maxWidth: 520 }}>
           <Typography variant="h6" gutterBottom>
-            Etwas ist schiefgelaufen
+            {t('error.boundary.title')}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Beim Rendern der Oberflaeche ist ein Fehler aufgetreten. Deine Daten und dein
-            Tresor sind sicher - du kannst die App gefahrlos neu starten.
+            {t('error.boundary.body')}
           </Typography>
           <Box
             component="pre"
@@ -83,10 +84,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           </Box>
           <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
             <Button variant="contained" onClick={this.resetAndReload}>
-              Einstellungen zuruecksetzen &amp; neu laden
+              {t('error.boundary.reset')}
             </Button>
             <Button variant="outlined" onClick={() => window.location.reload()}>
-              Neu laden
+              {t('error.boundary.reload')}
             </Button>
           </Box>
         </Box>

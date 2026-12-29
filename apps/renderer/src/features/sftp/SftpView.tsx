@@ -72,7 +72,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
   }, []);
 
   async function refreshLocal(path: string) {
-    add(`Lade lokal: ${path || '(Laufwerke)'}`);
+    add(t('debug.sftp.loadLocal', { path: path || t('debug.sftp.drives') }));
     const cached = localCache.current.get(path);
     setLocal((s) => ({
       ...s,
@@ -93,7 +93,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
       }));
     } catch (e) {
       setError((e as Error).message);
-      add(`Fehler (lokal): ${(e as Error).message}`);
+      add(t('debug.sftp.errorLocal', { message: (e as Error).message }));
       setLocal((s) => ({ ...s, loading: false }));
     }
   }
@@ -103,7 +103,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
     if (!h) {
       return;
     }
-    add(`Lade remote: ${path}`);
+    add(t('debug.sftp.loadRemote', { path }));
     const cached = remoteCache.current.get(path);
     setRemote((s) => ({
       ...s,
@@ -124,7 +124,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
       }));
     } catch (e) {
       setError((e as Error).message);
-      add(`Fehler (remote): ${(e as Error).message}`);
+      add(t('debug.sftp.errorRemote', { message: (e as Error).message }));
       setRemote((s) => ({ ...s, loading: false }));
     }
   }
@@ -152,11 +152,11 @@ export function SftpView({ initialHostId }: SftpViewProps) {
   async function openSftp(host: string) {
     setError(null);
     setConnecting(true);
-    add(`Oeffne SFTP fuer Host ${host}`);
+    add(t('debug.sftp.opening', { id: host }));
     try {
       const result = await window.api.sftp.open({ hostId: host });
-      add(`SFTP-Session erstellt: ${result.handle}`);
-      add(`Home: ${result.home}`);
+      add(t('debug.sftp.created', { id: result.handle }));
+      add(t('debug.sftp.home', { path: result.home }));
       // Handle an den Main-Process melden: Er schliesst die SFTP-Session zuverlaessig
       // beim Fensterschliessen (React-Unmount-Cleanup laeuft dort nicht zuverlaessig).
       window.api.windows.attachSftp(result.handle);
@@ -177,14 +177,14 @@ export function SftpView({ initialHostId }: SftpViewProps) {
         const options = buildStartOptions(result.home, result.lastSftpDir, result.bookmarks, t);
         initial = (await requestStartPath(options)) ?? result.home;
       }
-      add(`Remote-Startpfad: ${initial || '/'}`);
+      add(t('debug.sftp.start', { path: initial || '/' }));
       setRemote(emptyPane(initial || '/'));
       // Beide Seiten parallel laden: das Auflisten der Laufwerke (Windows-Volume-Namen)
       // und das Remote-Listing haben nichts miteinander zu tun.
       await Promise.all([refreshLocal(''), refreshRemote(initial || '/')]);
-      add('SFTP verbunden.');
+      add(t('debug.sftp.connected'));
     } catch (e) {
-      add(`Fehler: ${(e as Error).message}`);
+      add(t('debug.error', { message: (e as Error).message }));
       setError((e as Error).message);
     } finally {
       setConnecting(false);
@@ -290,7 +290,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
     if (items.length === 0) {
       return;
     }
-    if (!window.confirm(t('sftp.deleteConfirmMany').replace('{count}', String(items.length)))) {
+    if (!window.confirm(t('sftp.deleteConfirmMany', { count: items.length }))) {
       return;
     }
     void (async () => {

@@ -7,7 +7,7 @@ import {
   type UserSettingsValues,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
-import { translate, type Locale } from '../i18n/translations.js';
+import { translate, type Locale, type Translate } from '../i18n/translations.js';
 
 interface SettingsState {
   /** Geräteweite Settings (theme, language, ...) - in %APPDATA%/@ssh-local. */
@@ -24,7 +24,8 @@ interface SettingsState {
   saveListOrder: (kind: ListOrderKind, ids: string[]) => Promise<void>;
   /** Laedt User+Vault per IPC und abonniert `settings:changed` (z.B. nach Unlock). Gibt Cleanup zurueck. */
   init: () => () => void;
-  t: (key: string) => string;
+  /** Fuer Code ausserhalb von React; Komponenten nutzen `useTranslation()`. */
+  t: Translate;
 }
 
 /** Listen, deren Reihenfolge gerade geschrieben wird: je Liste laeuft hoechstens ein (teurer) Tresor-Schreibvorgang. */
@@ -71,6 +72,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   init: () => {
     void Promise.all([window.api.settings.getUser(), window.api.settings.getVault()]).then(
       ([user, vault]) => set({ user, vault, loaded: true }),
+      // Ohne gespeicherte Werte gelten die Defaults; die App muss trotzdem starten.
+      () => set({ loaded: true }),
     );
     // Main pusht Aenderungen (z.B. VaultSettings nach dem Unlock) -> synchron halten.
     return window.api.settings.onChanged((payload) => {
@@ -81,5 +84,5 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       }
     });
   },
-  t: (key) => translate(get().user.language as Locale, key),
+  t: (key, params) => translate(get().user.language as Locale, key, params),
 }));

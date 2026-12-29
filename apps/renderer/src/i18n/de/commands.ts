@@ -1,5 +1,5 @@
 /** Command Runner + Palette + Session-Farben (Deutsch). */
-export const commands: Record<string, string> = {
+export const commands = {
   // Multi-Host Command Runner
   'commands.runTitle': 'Befehl auf mehreren Hosts ausführen',
   'commands.openRunner': 'Befehl ausführen…',
@@ -58,4 +58,5 @@ export const commands: Record<string, string> = {
     'Der private Key wird als Klartext in die Zwischenablage gelegt und NICHT automatisch wieder gelöscht. Das ist unsicher – kopiere ihn nur, wenn du ihn wirklich brauchst.',
   'clipboard.usernameCopied': 'Benutzername in die Zwischenablage kopiert.',
   'clipboard.publicKeyCopied': 'Öffentlicher Key in die Zwischenablage kopiert.',
+  'palette.open': 'Suchen (Strg+P)',
 };

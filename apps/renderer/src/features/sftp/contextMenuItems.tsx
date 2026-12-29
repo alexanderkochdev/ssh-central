@@ -16,9 +16,10 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 import type { ContextMenuItem } from './ContextMenu.js';
 import type { PaneEntry } from './FilePane.js';
 import type { Side, SftpActions } from './useSftpActions.js';
+import type { Translate } from '../../i18n/translations.js';
 
 interface BuildOptions {
-  t: (key: string) => string;
+  t: Translate;
   side: Side;
   entry: PaneEntry | null;
   hasClipboard: boolean;

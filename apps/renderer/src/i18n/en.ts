@@ -1,3 +1,4 @@
+import type { TranslationKey } from './de.js';
 import { common } from './en/common.js';
 import { hosts } from './en/hosts.js';
 import { vault } from './en/vault.js';
@@ -9,7 +10,7 @@ import { commands } from './en/commands.js';
 import { update } from './en/update.js';
 
 /** Zusammengefuehrtes englisches Woerterbuch. */
-export const en: Record<string, string> = {
+export const en: Record<TranslationKey, string> = {
   ...common,
   ...hosts,
   ...vault,

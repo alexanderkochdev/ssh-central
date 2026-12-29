@@ -58,21 +58,19 @@ export function PluginPanel({ plugin, tabId }: PluginPanelProps) {
         return;
       }
       if (msg.type === 'invoke' || msg.type === 'send') {
-        void window.api.plugins
-          .invoke({ plugin, channel: msg.channel ?? '', payload: msg.payload })
-          .then((res) => {
-            iframeRef.current?.contentWindow?.postMessage(
-              {
-                __ssh: true,
-                type: 'response',
-                id: msg.id,
-                ok: res.ok,
-                value: res.value,
-                error: res.error,
-              },
-              '*',
-            );
-          });
+        void window.api.plugins.invoke({ plugin, channel: msg.channel ?? '', payload: msg.payload }).then((res) => {
+          iframeRef.current?.contentWindow?.postMessage(
+            {
+              __ssh: true,
+              type: 'response',
+              id: msg.id,
+              ok: res.ok,
+              value: res.value,
+              error: res.error,
+            },
+            '*',
+          );
+        });
       }
     },
     [plugin],

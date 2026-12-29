@@ -1,5 +1,5 @@
 /** General UI texts (English). */
-export const common: Record<string, string> = {
+export const common = {
   'app.title': 'SSH Central',
   'tabs.hosts': 'Hosts',
   'tabs.vault': 'Vault',
@@ -37,4 +37,19 @@ export const common: Record<string, string> = {
   'settings.section.network': 'Network',
   'settings.showSystemBar': 'Show hardware info bar',
   'settings.showSystemBar.description': 'Shows the resource usage at the bottom of the main window (CPU, RAM, GPU, disk, network).',
+  'error.boundary.title': 'Something went wrong',
+  'error.boundary.body': 'An error occurred while displaying the interface. Your data and your vault are safe, and you can reload the app without risk.',
+  'error.boundary.reset': 'Reset settings and reload',
+  'error.boundary.reload': 'Reload',
+  'debug.title': 'Debug',
+  'debug.open': 'Open debug log',
+  'debug.close': 'Close debug log',
+  'debug.empty': '(no steps)',
+  'debug.error': 'Error: {message}',
+  'system.cpuValue': 'CPU {percent}%',
+  'system.ramValue': 'RAM {megabytes} MB',
+  'system.diskValue': 'Storage {megabytes} MB',
+  'system.networkValue': '↓ {down} KB/s · ↑ {up} KB/s',
+  'system.latencyValue': 'Latency {milliseconds} ms',
+  'system.latencyUnknown': 'Latency —',
 };

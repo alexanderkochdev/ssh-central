@@ -41,7 +41,7 @@ describe('Eintrags-Dialoge waehrend des Speicherns', () => {
 
   it('Key importieren', async () => {
     render(<KeyImportDialog {...props} />);
-    fireEvent.change(screen.getByLabelText(/Private Key/), { target: { value: 'KEY' } });
+    fireEvent.change(screen.getByLabelText(/Privater Key/), { target: { value: 'KEY' } });
     await clickTwice('Importieren', importKey);
   });
 });

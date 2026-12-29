@@ -1,4 +1,5 @@
 import type { SftpBookmark, SftpStartMode } from '@ssh-central/ipc-contracts';
+import type { Translate } from '../../i18n/translations.js';
 
 /** Eine Option im SFTP-Startverzeichnis-Dialog. */
 export interface StartOption {
@@ -21,7 +22,7 @@ export interface InitialDirInput {
   startMode: SftpStartMode;
   lastSftpDir?: string;
   bookmarks: SftpBookmark[];
-  t: (key: string) => string;
+  t: Translate;
 }
 
 /**
@@ -32,7 +33,7 @@ export function buildStartOptions(
   home: string,
   lastSftpDir: string | undefined,
   bookmarks: SftpBookmark[],
-  t: (key: string) => string,
+  t: Translate,
 ): StartOption[] {
   const options: StartOption[] = [{ key: 'home', label: t('sftp.startHome'), path: home }];
   if (lastSftpDir) {

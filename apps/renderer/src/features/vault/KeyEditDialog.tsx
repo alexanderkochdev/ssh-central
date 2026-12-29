@@ -69,7 +69,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>{t('vault.keyEditTitle')}</DialogTitle>
       <Box component="form" onSubmit={submit}>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField
             label={t('vault.entryTitle')}

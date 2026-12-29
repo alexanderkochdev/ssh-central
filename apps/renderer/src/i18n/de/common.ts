@@ -1,5 +1,5 @@
 /** Allgemeine UI-Texte (Deutsch). */
-export const common: Record<string, string> = {
+export const common = {
   'app.title': 'SSH Central',
   'tabs.hosts': 'Hosts',
   'tabs.vault': 'Tresor',
@@ -37,4 +37,19 @@ export const common: Record<string, string> = {
   'settings.section.network': 'Netzwerk',
   'settings.showSystemBar': 'Hardware-Infoleiste anzeigen',
   'settings.showSystemBar.description': 'Zeigt unten im Hauptfenster die Auslastung (CPU, RAM, GPU, Speicher, Netzwerk).',
+  'error.boundary.title': 'Etwas ist schiefgelaufen',
+  'error.boundary.body': 'Beim Anzeigen der Oberfläche ist ein Fehler aufgetreten. Deine Daten und dein Tresor sind sicher, du kannst die App gefahrlos neu laden.',
+  'error.boundary.reset': 'Einstellungen zurücksetzen und neu laden',
+  'error.boundary.reload': 'Neu laden',
+  'debug.title': 'Debug',
+  'debug.open': 'Debug-Log öffnen',
+  'debug.close': 'Debug-Log schließen',
+  'debug.empty': '(keine Schritte)',
+  'debug.error': 'Fehler: {message}',
+  'system.cpuValue': 'CPU {percent} %',
+  'system.ramValue': 'RAM {megabytes} MB',
+  'system.diskValue': 'Speicher {megabytes} MB',
+  'system.networkValue': '↓ {down} KB/s · ↑ {up} KB/s',
+  'system.latencyValue': 'Latenz {milliseconds} ms',
+  'system.latencyUnknown': 'Latenz —',
 };

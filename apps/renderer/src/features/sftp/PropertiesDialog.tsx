@@ -5,6 +5,7 @@ import DialogActions from '@mui/material/DialogActions';
 import Button from '@mui/material/Button';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import type { Locale } from '../../i18n/translations.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import type { PaneEntry } from './FilePane.js';
 
@@ -22,11 +23,11 @@ function formatSize(bytes?: number): string {
   return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
-function formatDate(ts?: number): string {
+function formatDate(ts: number | undefined, locale: Locale): string {
   if (!ts) {
     return '—';
   }
-  return new Date(ts).toLocaleString();
+  return new Date(ts).toLocaleString(locale);
 }
 
 interface PropertiesDialogProps {
@@ -36,7 +37,7 @@ interface PropertiesDialogProps {
 
 /** Details zu einer Datei/einem Ordner. */
 export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   return (
     <Dialog open={Boolean(entry)} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{t('sftp.properties')}</DialogTitle>
@@ -47,7 +48,7 @@ export function PropertiesDialog({ entry, onClose }: PropertiesDialogProps) {
             <Row label={t('sftp.type')} value={entry.isDirectory ? t('sftp.folder') : t('sftp.file')} />
             <Row label={t('sftp.path')} value={entry.path} mono />
             {!entry.isDirectory && <Row label={t('sftp.size')} value={formatSize(entry.size)} />}
-            <Row label={t('sftp.modified')} value={formatDate(entry.modifiedAt)} />
+            <Row label={t('sftp.modified')} value={formatDate(entry.modifiedAt, locale)} />
           </Box>
         )}
       </DialogContent>

@@ -11,6 +11,7 @@ import { UpdateDialog } from './features/update/UpdateDialog.js';
 import { useVaultStore } from './store/vault-store.js';
 import { useSettingsStore } from './store/settings-store.js';
 import { usePaletteStore } from './store/palette-store.js';
+import { useTranslation } from './i18n/useTranslation.js';
 import type { UpdateCheckResult } from '@ssh-central/ipc-contracts';
 
 type Route = { kind: 'terminal' | 'sftp'; id: string; sessionId?: string } | null;
@@ -35,6 +36,8 @@ function parseHash(): Route {
 export default function App() {
   const status = useVaultStore((state) => state.status);
   const init = useVaultStore((state) => state.init);
+  const { locale } = useTranslation();
+  const isSettingsLoaded = useSettingsStore((state) => state.loaded);
   const initSettings = useSettingsStore((state) => state.init);
   const [route] = useState<Route>(parseHash);
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
@@ -64,6 +67,11 @@ export default function App() {
     return initSettings();
   }, [initSettings]);
 
+  // Screenreader und Silbentrennung richten sich nach der Dokumentsprache.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
   // GitHub-Update-Check (einmalig pro Start, nur im Hauptfenster, nicht-blockierend).
   useEffect(() => {
     if (route) {
@@ -84,6 +92,11 @@ export default function App() {
       cancelled = true;
     };
   }, [route]);
+
+  // Erst mit den Einstellungen rendern, sonst erscheint die App kurz in falscher Sprache und falschem Theme.
+  if (!isSettingsLoaded) {
+    return null;
+  }
 
   if (route?.kind === 'terminal') {
     return <TerminalWindow hostId={route.id} sessionId={route.sessionId} />;

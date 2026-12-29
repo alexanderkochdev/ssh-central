@@ -125,7 +125,7 @@ describe('useVaultStore', () => {
 
     listener({ type: 'autoLocked' });
     expect(useVaultStore.getState().status).toBe('locked');
-    expect(useVaultStore.getState().error).toContain('Inaktivitaet');
+    expect(useVaultStore.getState().error).toContain('Inaktivität');
 
     listener({ type: 'unlocked' });
     expect(useVaultStore.getState().status).toBe('unlocked');
@@ -282,6 +282,20 @@ describe('useSettingsStore', () => {
     expect(useSettingsStore.getState().vault.autoLockMinutes).toBe(30);
     await flush();
     expect(useSettingsStore.getState().vault.autoLockMinutes).toBe(30);
+  });
+
+  it('init meldet auch bei einem Ladefehler fertig (die App startet mit Defaults)', async () => {
+    setApi({
+      settings: {
+        getUser: vi.fn().mockRejectedValue(new Error('kaputt')),
+        getVault: vi.fn().mockResolvedValue(VAULT_SETTINGS_DEFAULTS),
+        onChanged: vi.fn(() => () => {}),
+      },
+    });
+    useSettingsStore.setState({ loaded: false });
+    useSettingsStore.getState().init();
+    await flush();
+    expect(useSettingsStore.getState().loaded).toBe(true);
   });
 
   it('init lädt User+Vault und abonniert onChanged', async () => {

@@ -1,5 +1,5 @@
 /** Update check and in-app update (English). */
-export const update: Record<string, string> = {
+export const update = {
   'update.title': 'Update available',
   'update.body': 'A new version {version} is available.',
   'update.switchToStable.title': 'Switch to the stable version',

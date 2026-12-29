@@ -46,7 +46,7 @@ function useResultToasts(): void {
     if (!success) return;
     clearSuccess();
     const key = success.kind === 'install' ? 'plugins.remote.installed' : 'plugins.remote.updated';
-    const title = t(key).replace('{name}', success.name).replace('{version}', success.version);
+    const title = t(key, { name: success.name, version: success.version });
     void dispatch(pushNotification({ type: 'success', title }));
   }, [success, clearSuccess, dispatch, t]);
 
@@ -56,7 +56,7 @@ function useResultToasts(): void {
     // Der Start-Hinweis zeigt Fehler nur, wenn er genau dieses eine Plugin anbietet.
     const [first, ...others] = availableUpdates(updates);
     if (updateNoticeOpen && others.length === 0 && first?.name === failure.name) return;
-    const title = t('plugins.remote.failed').replace('{name}', failure.name ?? '');
+    const title = t('plugins.remote.failed', { name: failure.name ?? '' });
     const message = t(`plugins.error.${failure.code}`);
     void dispatch(pushNotification({ type: 'error', title, message, autoDismissMs: 10_000 }));
   }, [failure, dispatch, t]);

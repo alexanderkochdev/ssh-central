@@ -11,11 +11,12 @@ import FolderIcon from '@mui/icons-material/Folder';
 import HistoryIcon from '@mui/icons-material/History';
 import BookmarkIcon from '@mui/icons-material/Bookmarks';
 import type { StartOption } from './sftpStartOptions.js';
+import type { Translate } from '../../i18n/translations.js';
 
 interface SftpStartDirectoryDialogProps {
   open: boolean;
   options: StartOption[];
-  t: (key: string) => string;
+  t: Translate;
   onSelect: (path: string) => void;
   onCancel: () => void;
 }

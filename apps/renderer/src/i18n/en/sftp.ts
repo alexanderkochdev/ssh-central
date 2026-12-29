@@ -1,5 +1,5 @@
 /** SFTP File Manager (English). */
-export const sftp: Record<string, string> = {
+export const sftp = {
   'sftp.connected': 'SFTP connected',
   'sftp.selectHost': 'Host for SFTP',
   'sftp.connect': 'Connect SFTP',
@@ -60,4 +60,21 @@ export const sftp: Record<string, string> = {
   'sftp.editNotUploaded': 'Change not uploaded',
   'sftp.editNotUploadedDisconnected': 'Connection closed',
   'sftp.editLocalCopy': 'Local copy:',
+  'sftp.connectionClosed': 'SFTP connection closed',
+  'sftp.progress.upload': 'Upload',
+  'sftp.progress.download': 'Download',
+  'sftp.progress.mixed': 'Transfer',
+  'sftp.progress.titleOne': '{direction} · 1 file · {percent}%',
+  'sftp.progress.titleMany': '{direction} · {count} files · {percent}%',
+  'sftp.progress.body': '{done}/{total} done · {transferred} / {size} · {speed}',
+  'debug.sftp.drives': '(drives)',
+  'debug.sftp.loadLocal': 'Loading local: {path}',
+  'debug.sftp.loadRemote': 'Loading remote: {path}',
+  'debug.sftp.errorLocal': 'Error (local): {message}',
+  'debug.sftp.errorRemote': 'Error (remote): {message}',
+  'debug.sftp.opening': 'Opening SFTP for host {id}',
+  'debug.sftp.created': 'SFTP session created: {id}',
+  'debug.sftp.home': 'Home: {path}',
+  'debug.sftp.start': 'Remote start path: {path}',
+  'debug.sftp.connected': 'SFTP connected.',
 };

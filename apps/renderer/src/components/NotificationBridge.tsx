@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type { SftpEvent, SshEvent } from '@ssh-central/ipc-contracts';
-import { translate, type Locale } from '../i18n/translations.js';
 import { useAppDispatch } from '../store/index.js';
 import {
   handleSftpTransfer,
@@ -29,17 +28,17 @@ export function NotificationBridge({ sftp = false }: NotificationBridgeProps) {
     });
     const offSftp = window.api.onEvent(IpcChannels.sftpEvent, (payload) => {
       const event = payload as SftpEvent;
+      const { t } = useSettingsStore.getState();
       if (event.type === 'connectionClosed') {
         // Verbindung unerwartet beendet: im Hauptfenster informieren (Fenster schliesst der Main).
-        dispatch(pushNotification({ type: 'info', title: 'SFTP-Verbindung beendet', autoDismissMs: 3000 }));
+        dispatch(pushNotification({ type: 'info', title: t('sftp.connectionClosed'), autoDismissMs: 3000 }));
       } else if (event.type === 'remoteEditFailed') {
-        const language = useSettingsStore.getState().user.language as Locale;
-        const reason = event.error ?? translate(language, 'sftp.editNotUploadedDisconnected');
+        const reason = event.error ?? t('sftp.editNotUploadedDisconnected');
         dispatch(
           pushNotification({
             type: 'error',
-            title: translate(language, 'sftp.editNotUploaded'),
-            message: `${event.remotePath}: ${reason} – ${translate(language, 'sftp.editLocalCopy')} ${event.localPath}`,
+            title: t('sftp.editNotUploaded'),
+            message: `${event.remotePath}: ${reason} – ${t('sftp.editLocalCopy')} ${event.localPath}`,
             // Bleibt stehen: der Pfad der lokalen Fassung wird noch gebraucht.
             autoDismissMs: 0,
           }),

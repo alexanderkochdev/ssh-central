@@ -20,6 +20,7 @@ import { useWorkspaceStore } from '../../store/workspace-store.js';
 import { useCommandRunnerStore } from '../../store/command-runner-store.js';
 import { useHostsStore } from '../../store/hosts-store.js';
 import { useSettingsStore } from '../../store/settings-store.js';
+import type { TranslationKey } from '../../i18n/translations.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { useAppDispatch } from '../../store/index.js';
 import { pushNotification } from '../../store/notificationsSlice.js';
@@ -33,7 +34,7 @@ import {
 } from './palette-utils.js';
 import { CopyPasswordConfirmDialog } from '../vault/CopyPasswordConfirmDialog.js';
 
-const SECTION_LABEL: Record<PaletteSection, string> = {
+const SECTION_LABEL: Record<PaletteSection, TranslationKey> = {
   actions: 'palette.sectionActions',
   hosts: 'palette.sectionHosts',
   vault: 'palette.sectionVault',
@@ -143,6 +144,7 @@ export function CommandPalette() {
         entries,
         {
           untitled: t('vault.untitled'),
+          key: t('vault.keyDefaultTitle'),
           copyPassword: t('palette.copyPassword'),
           copyPublicKey: t('palette.copyPublicKey'),
         },
@@ -174,13 +176,13 @@ export function CommandPalette() {
       try {
         const password = await window.api.vault.entries.get({ id });
         if (!password) {
-          dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: 'Kein Passwort.' }));
+          dispatch(pushNotification({ type: 'error', title: t('clipboard.copyFailed'), message: t('vault.noPassword') }));
           return;
         }
         await clipboardGuard.copy(password, clipboardClearSeconds * 1000);
         const title =
           clipboardClearSeconds > 0
-            ? t('clipboard.copied').replace('{seconds}', String(clipboardClearSeconds))
+            ? t('clipboard.copied', { seconds: clipboardClearSeconds })
             : t('clipboard.copiedNever');
         dispatch(pushNotification({ type: 'success', title }));
       } catch (err) {

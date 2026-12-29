@@ -42,6 +42,10 @@ export function PluginListItem({ plugin, onChanged, onDataCleared }: PluginListI
     }
     await onChanged();
   }
+  const tabCount =
+    plugin.tabs.length > 0 &&
+    t(plugin.tabs.length === 1 ? 'plugins.tabCountOne' : 'plugins.tabCountMany', { count: plugin.tabs.length });
+
   async function clearData() {
     await window.api.plugins.storageClear(plugin.name);
     onDataCleared();
@@ -50,10 +54,7 @@ export function PluginListItem({ plugin, onChanged, onDataCleared }: PluginListI
   return (
     <Box component="li" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1 }}>
       <ListItem component="div" disablePadding>
-        <ListItemText
-          primary={plugin.name}
-          secondary={`v${plugin.version}${plugin.tabs.length > 0 ? ` · ${plugin.tabs.length} Tab(s)` : ''}`}
-        />
+        <ListItemText primary={plugin.name} secondary={[`v${plugin.version}`, tabCount].filter(Boolean).join(' · ')} />
         <FormControlLabel
           control={
             <Switch size="small" checked={plugin.enabled} onChange={(e) => void toggleEnabled(e.target.checked)} />

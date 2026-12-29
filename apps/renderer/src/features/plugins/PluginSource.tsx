@@ -47,12 +47,10 @@ export function PluginSource({ plugin }: PluginSourceProps) {
             variant="contained"
             disabled={task !== null || preview !== null}
             startIcon={isUpdating ? <CircularProgress size={14} color="inherit" /> : undefined}
-            aria-label={`${name}: ${t('plugins.update.toVersion').replace('{version}', status.latest)}`}
+            aria-label={`${name}: ${t('plugins.update.toVersion', { version: status.latest })}`}
             onClick={() => void updatePlugin(name)}
           >
-            {isUpdating
-              ? t('plugins.update.running')
-              : t('plugins.update.toVersion').replace('{version}', status.latest)}
+            {isUpdating ? t('plugins.update.running') : t('plugins.update.toVersion', { version: status.latest })}
           </Button>
         )}
       </Box>
@@ -66,7 +64,7 @@ export function PluginSource({ plugin }: PluginSourceProps) {
           >
             {/* Die Suche laedt kein Paket; dieser Code meldet hier einen falsch benannten Plugin-Ordner. */}
             {status.error === 'invalidPackage'
-              ? t('plugins.updates.misplaced').replace('{name}', name)
+              ? t('plugins.updates.misplaced', { name })
               : t(`plugins.error.${status.error}`)}
           </Typography>
         )

@@ -11,13 +11,14 @@ import Button from '@mui/material/Button';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import type { SettingDefinition, SettingValue } from '@ssh-central/ipc-contracts';
+import type { Translate, TranslationKey } from '../../i18n/translations.js';
 
 interface SettingComponentProps {
   definition: SettingDefinition;
   value: SettingValue;
   onChange: (value: SettingValue) => void;
   /** i18n-Uebersetzer (t = uebersetze i18n-Key). */
-  t: (key: string) => string;
+  t: Translate;
 }
 
 /**
@@ -101,7 +102,7 @@ export function SettingComponent({ definition, value, onChange, t }: SettingComp
           <TextField select value={String(value)} onChange={(event) => onChange(event.target.value)} size="small" fullWidth>
             {definition.options?.map((option) => (
               <MenuItem key={option.value} value={option.value}>
-                {t(option.label)}
+                {t(option.label as TranslationKey)}
               </MenuItem>
             ))}
           </TextField>
@@ -186,11 +187,11 @@ export function SettingComponent({ definition, value, onChange, t }: SettingComp
       {/* Label links + Info-Button (Hover -> description) */}
       <Box sx={{ display: 'flex', alignItems: 'center', flex: 1, minWidth: 0 }}>
         <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-          {t(definition.label)}
+          {t(definition.label as TranslationKey)}
         </Typography>
         {definition.description && (
-          <Tooltip title={t(definition.description)} arrow>
-            <IconButton size="small" sx={{ ml: 0.5 }} aria-label={t(definition.label)}>
+          <Tooltip title={t(definition.description as TranslationKey)} arrow>
+            <IconButton size="small" sx={{ ml: 0.5 }} aria-label={t(definition.label as TranslationKey)}>
               <InfoOutlinedIcon fontSize="inherit" />
             </IconButton>
           </Tooltip>

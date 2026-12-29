@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { SshEvent, TransferInfo } from '@ssh-central/ipc-contracts';
 import type { RootState } from './index.js';
+import { useSettingsStore } from './settings-store.js';
 
 export type NotificationType = 'info' | 'success' | 'error' | 'progress';
 
@@ -193,8 +194,11 @@ function buildSftpAggregate(
   const pct = Math.min(100, totalB > 0 ? Math.max(bytePct, 0) : filePct);
   const source = active.length > 0 ? active : all;
   const directions = new Set(source.map((t) => t.direction));
-  const dirLabel =
-    directions.size > 1 ? 'Übertragung' : source[0]?.direction === 'upload' ? 'Upload' : 'Download';
+  const { t } = useSettingsStore.getState();
+  const direction =
+    directions.size > 1
+      ? t('sftp.progress.mixed')
+      : t(source[0]?.direction === 'upload' ? 'sftp.progress.upload' : 'sftp.progress.download');
   // Durchschnittsgeschwindigkeit: uebertragene Bytes seit Batch-Start / verstrichene Zeit.
   const elapsedSec = startedAt ? Math.max((Date.now() - startedAt) / 1000, 0.001) : 0;
   const speedBps = elapsedSec > 0 ? transferredBytes / elapsedSec : 0;
@@ -202,8 +206,18 @@ function buildSftpAggregate(
   return {
     id: sftpAggregateId,
     type: 'progress',
-    title: `${dirLabel} · ${totalFiles} Dateien · ${pct}%`,
-    message: `${doneFiles}/${totalFiles} fertig · ${formatBytes(transferredBytes)} / ${formatBytes(totalB)} · ${formatSpeed(speedBps)}`,
+    title: t(totalFiles === 1 ? 'sftp.progress.titleOne' : 'sftp.progress.titleMany', {
+      direction,
+      count: totalFiles,
+      percent: pct,
+    }),
+    message: t('sftp.progress.body', {
+      done: doneFiles,
+      total: totalFiles,
+      transferred: formatBytes(transferredBytes),
+      size: formatBytes(totalB),
+      speed: formatSpeed(speedBps),
+    }),
     progress: pct,
     cancelable: true,
   };
@@ -243,19 +257,20 @@ export const cancelSftpTransfers = createAsyncThunk<void, void, { state: RootSta
 export const handleSshEvent = createAsyncThunk<void, SshEvent, { state: RootState }>(
   'notifications/sshEvent',
   async (event, { dispatch }) => {
+    const { t } = useSettingsStore.getState();
     switch (event.type) {
       case 'sessionCreated':
-        dispatch(pushNotification({ type: 'info', title: `Verbinde mit ${event.session.title}…`, autoDismissMs: 2500 }));
+        dispatch(pushNotification({ type: 'info', title: t('session.connecting', { title: event.session.title }), autoDismissMs: 2500 }));
         break;
       case 'sessionStatus':
         if (event.status === 'connected') {
-          dispatch(pushNotification({ type: 'success', title: 'Verbindung hergestellt', autoDismissMs: 3000 }));
+          dispatch(pushNotification({ type: 'success', title: t('session.connected'), autoDismissMs: 3000 }));
         } else if (event.status === 'error') {
-          dispatch(pushNotification({ type: 'error', title: 'Verbindung fehlgeschlagen', message: event.error, autoDismissMs: 6000 }));
+          dispatch(pushNotification({ type: 'error', title: t('session.connectFailed'), message: event.error, autoDismissMs: 6000 }));
         }
         break;
       case 'sessionClosed':
-        dispatch(pushNotification({ type: 'info', title: 'Session geschlossen', autoDismissMs: 2500 }));
+        dispatch(pushNotification({ type: 'info', title: t('session.closed'), autoDismissMs: 2500 }));
         break;
       default:
         break;

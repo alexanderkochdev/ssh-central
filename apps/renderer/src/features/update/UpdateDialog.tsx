@@ -48,10 +48,10 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
   const body = isFailed
     ? (state?.message ?? t('update.failed'))
     : isDownloaded
-      ? t('update.readyToInstall').replace('{version}', version)
+      ? t('update.readyToInstall', { version })
       : result?.isStableSwitch
-        ? t('update.switchToStable.body').replace('{current}', result.current).replace('{version}', version)
-        : t('update.body').replace('{version}', version);
+        ? t('update.switchToStable.body', { current: result.current, version })
+        : t('update.body', { version });
   const title = t(result?.isStableSwitch ? 'update.switchToStable.title' : 'update.title');
 
   return (

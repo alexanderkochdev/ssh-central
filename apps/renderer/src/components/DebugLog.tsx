@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import BugReportIcon from '@mui/icons-material/BugReport';
+import { useTranslation } from '../i18n/useTranslation.js';
 
 export interface DebugEntry {
   time: string;
@@ -12,10 +13,14 @@ export interface DebugEntry {
 
 /** Hook fuer ein kleines, anhaengendes Debug-Log (Laufzeit-Schritte fuer den Entwickler). */
 export function useDebugLog() {
+  const { locale } = useTranslation();
   const [entries, setEntries] = useState<DebugEntry[]>([]);
-  const add = useCallback((msg: string) => {
-    setEntries((prev) => [...prev, { time: new Date().toLocaleTimeString('de-DE'), msg }]);
-  }, []);
+  const add = useCallback(
+    (msg: string) => {
+      setEntries((prev) => [...prev, { time: new Date().toLocaleTimeString(locale), msg }]);
+    },
+    [locale],
+  );
   const clear = useCallback(() => setEntries([]), []);
   return { entries, add, clear };
 }
@@ -29,6 +34,7 @@ export function DebugLog({
   /** Optionaler Session-Farb-Akzent (linke Border), z.B. fuer die Verbindungs-Statusleiste. */
   accentColor?: string;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(true);
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -41,7 +47,7 @@ export function DebugLog({
   if (!open) {
     return (
       <Box sx={{ position: 'fixed', top: 8, right: 8, zIndex: 1000 }}>
-        <Tooltip title="Debug-Log öffnen">
+        <Tooltip title={t('debug.open')}>
           <IconButton size="small" onClick={() => setOpen(true)}>
             <BugReportIcon fontSize="small" />
           </IconButton>
@@ -74,8 +80,10 @@ export function DebugLog({
       ref={boxRef}
     >
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, color: '#ddd' }}>
-        <Typography component="span" variant="inherit">Debug</Typography>
-        <IconButton size="small" color="inherit" onClick={() => setOpen(false)} sx={{ p: 0 }}>
+        <Typography component="span" variant="inherit">
+          {t('debug.title')}
+        </Typography>
+        <IconButton size="small" color="inherit" title={t('debug.close')} onClick={() => setOpen(false)} sx={{ p: 0 }}>
           ✕
         </IconButton>
       </Box>
@@ -87,7 +95,7 @@ export function DebugLog({
           {entry.msg}
         </Box>
       ))}
-      {entries.length === 0 && <Box sx={{ color: '#777' }}>(keine Schritte)</Box>}
+      {entries.length === 0 && <Box sx={{ color: '#777' }}>{t('debug.empty')}</Box>}
     </Box>
   );
 }

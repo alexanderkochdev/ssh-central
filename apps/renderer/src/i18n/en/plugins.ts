@@ -47,7 +47,7 @@ const permissions: Record<`plugins.permission.${PluginPermission}`, string> = {
 };
 
 /** Plugins (English). */
-export const plugins: Record<string, string> = {
+export const plugins = {
   'plugins.title': 'Plugins',
   'plugins.install': 'Install ZIP',
   'plugins.empty': 'No plugins installed yet. Paste the GitHub link of a plugin above.',
@@ -130,4 +130,6 @@ export const plugins: Record<string, string> = {
   'plugins.token.invalid': 'This is not a valid token. Copy it completely and without spaces.',
   ...errors,
   ...permissions,
+  'plugins.tabCountOne': '1 tab',
+  'plugins.tabCountMany': '{count} tabs',
 };

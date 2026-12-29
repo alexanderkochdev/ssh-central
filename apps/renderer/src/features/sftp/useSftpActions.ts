@@ -3,6 +3,7 @@ import type { Host, UserSettingsValues, VaultSettingsValues } from '@ssh-central
 import { joinPath, parentLocalPath, parentPath, type PaneEntry } from './FilePane.js';
 import { getExt } from './OpenWithDialog.js';
 import { clearDragPayload, readDragPayload, readDroppedOsPaths, setDragPayload } from './drag-payload.js';
+import type { Translate } from '../../i18n/translations.js';
 
 export type Side = 'local' | 'remote';
 
@@ -20,7 +21,7 @@ export interface ClipboardState {
  * Verbindet Ordner und Dateiname mit dem Trenner des Zielsystems (am Basispfad erkannt).
  * Wirft bei Namen, die dort kein einfacher Dateiname sind.
  */
-export function joinLocalPath(base: string, name: string, t: (key: string) => string = (key) => key): string {
+export function joinLocalPath(base: string, name: string, t: Translate = (key) => key): string {
   if (!base) {
     throw new Error(t('sftp.selectDriveFirst'));
   }
@@ -46,7 +47,7 @@ interface UseSftpActionsOptions {
   localCache: MutableRefObject<Map<string, PaneEntry[]>>;
   remoteCache: MutableRefObject<Map<string, PaneEntry[]>>;
   setError: (msg: string | null) => void;
-  t: (key: string) => string;
+  t: Translate;
 }
 
 /**
