@@ -54,19 +54,27 @@ export function SystemBar() {
         flexShrink: 0,
       }}
     >
-      <Typography component="span" variant="inherit" title={t('system.cpu')}>{t('system.cpu')} {stats.cpu.appPercent}%</Typography>
-      <Typography component="span" variant="inherit" title={t('system.ram')}>{t('system.ram')} {stats.memory.appRssMb} MB</Typography>
+      <Typography component="span" variant="inherit" title={t('system.cpu')}>
+        {t('system.cpuValue', { percent: stats.cpu.appPercent })}
+      </Typography>
+      <Typography component="span" variant="inherit" title={t('system.ram')}>
+        {t('system.ramValue', { megabytes: stats.memory.appRssMb })}
+      </Typography>
       {stats.gpu.name && (
         <Typography component="span" variant="inherit" title={stats.gpu.name}>
           {t('system.gpu')} {stats.gpu.name}
         </Typography>
       )}
-      <Typography component="span" variant="inherit" title={t('system.disk')}>{t('system.disk')} {stats.disk.appDataMb} MB</Typography>
+      <Typography component="span" variant="inherit" title={t('system.disk')}>
+        {t('system.diskValue', { megabytes: stats.disk.appDataMb })}
+      </Typography>
       <Typography component="span" variant="inherit" title={t('system.network')}>
-        ↓ {stats.network.downKbps} KB/s · ↑ {stats.network.upKbps} KB/s
+        {t('system.networkValue', { down: stats.network.downKbps, up: stats.network.upKbps })}
       </Typography>
       <Typography component="span" variant="inherit" title={t('system.latency')}>
-        {t('system.latency')} {stats.network.latencyMs != null ? `${stats.network.latencyMs} ms` : '—'}
+        {stats.network.latencyMs != null
+          ? t('system.latencyValue', { milliseconds: stats.network.latencyMs })
+          : t('system.latencyUnknown')}
       </Typography>
     </Box>
   );

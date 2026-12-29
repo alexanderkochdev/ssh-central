@@ -9,10 +9,11 @@ import DownloadIcon from '@mui/icons-material/Download';
 import SaveAltIcon from '@mui/icons-material/SaveAlt';
 import UploadIcon from '@mui/icons-material/Upload';
 import type { Side } from './useSftpActions.js';
+import type { Translate } from '../../i18n/translations.js';
 
 interface SelectionActionsProps {
   side: Side;
-  t: (key: string) => string;
+  t: Translate;
   /** Lokal: Upload zur Remote-Seite. Remote: Download in den aktuellen lokalen Ordner. */
   onTransfer: () => void;
   /** Nur remote: Ziel per nativem Dialog waehlen ("Herunterladen zu ..."). */

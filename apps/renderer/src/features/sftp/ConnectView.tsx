@@ -8,9 +8,10 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import { EmptyState } from '@ssh-central/ui';
 import type { Host } from '@ssh-central/ipc-contracts';
+import type { Translate } from '../../i18n/translations.js';
 
 interface ConnectViewProps {
-  t: (key: string) => string;
+  t: Translate;
   hosts: Host[];
   hostId: string;
   setHostId: (id: string) => void;

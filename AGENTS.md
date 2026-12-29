@@ -194,10 +194,15 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 
 ## i18n (Pflicht)
 
-- **Voller DE/EN-Support**: Alle UI-Texte ueber `useTranslation().t('key')` ausgeben.
-- Woerterbuecher: `apps/renderer/src/i18n/translations.ts` (flache dotted Keys, `de` + `en`).
-- **Bei jeder UI-Aenderung neue Strings in BEIDEN Sprachen pflegen.** Fehlt ein Key,
-  fallback auf `en`, sonst wird der Key selbst angezeigt (sichtbarer Bug).
+- **Voller DE/EN-Support**: Alle sichtbaren Texte ueber `useTranslation().t('key')` ausgeben, auch Tooltips,
+  `aria-label`, Platzhalter und Benachrichtigungen. Ausserhalb von React: `useSettingsStore.getState().t('key')`.
+  ESLint meldet feste Texte (`hardcodedText` in `eslint.config.mjs`).
+- Woerterbuecher: `apps/renderer/src/i18n/{de,en}/*.ts` (flache dotted Keys, je Bereich eine Datei).
+- **Bei jeder UI-Aenderung neue Strings in BEIDEN Sprachen pflegen.** `t()` nimmt nur vorhandene Schluessel
+  (`TranslationKey`); ein fehlender Schluessel oder eine fehlende Uebersetzung bricht den Typecheck.
+- **Platzhalter** als zweites Argument: `t('update.body', { version })`, nie `.replace()` oder zusammengesetzte
+  Saetze. Einzahl und Mehrzahl sind eigene Schluessel (`...One`/`...Many`). Datum und Uhrzeit mit `locale` formatieren.
+- Schluessel aus dem Settings-Schema sind dort `string`; dass sie existieren, prueft `tests/i18n.test.ts`.
 - Neue UI-Features (Command Runner, Palette, Session-Farben) haben eigene Woerterbuecher
   `i18n/de/commands.ts` + `i18n/en/commands.ts` (in `de.ts`/`en.ts` gemerged).
 

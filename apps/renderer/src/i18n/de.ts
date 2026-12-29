@@ -9,7 +9,7 @@ import { commands } from './de/commands.js';
 import { update } from './de/update.js';
 
 /** Zusammengefuehrtes deutsches Woerterbuch. */
-export const de: Record<string, string> = {
+export const de = {
   ...common,
   ...hosts,
   ...vault,
@@ -20,3 +20,6 @@ export const de: Record<string, string> = {
   ...commands,
   ...update,
 };
+
+/** Jeder gueltige Text-Schluessel; das deutsche Woerterbuch gibt ihn vor. */
+export type TranslationKey = keyof typeof de;

@@ -4,11 +4,12 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { PluginUpdateStatus } from '@ssh-central/ipc-contracts';
 import { availableUpdates, usePluginsStore, type UpdateCheckOutcome } from '../../store/plugins-store.js';
+import type { TranslationKey } from '../../i18n/translations.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 
 interface CheckSummary {
   severity: 'success' | 'info' | 'warning' | 'error';
-  textKey: string;
+  textKey: TranslationKey;
 }
 
 /** Fasst eine Suche zusammen; ein Repo ohne Release ist kein Fehler. */

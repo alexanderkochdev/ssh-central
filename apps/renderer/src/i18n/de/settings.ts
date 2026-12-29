@@ -1,5 +1,5 @@
 /** Einstellungen (Deutsch). */
-export const settings: Record<string, string> = {
+export const settings = {
   'settings.language': 'Sprache',
   'settings.theme': 'Design',
   'settings.dark': 'Dunkel',

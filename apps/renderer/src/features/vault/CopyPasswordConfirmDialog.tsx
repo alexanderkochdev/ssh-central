@@ -42,7 +42,7 @@ export function CopyPasswordConfirmDialog({
     : seconds > 0
       ? 'clipboard.confirmBody'
       : 'clipboard.confirmBodyNever';
-  const body = t(bodyKey).replace('{seconds}', String(seconds));
+  const body = t(bodyKey, { seconds });
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">

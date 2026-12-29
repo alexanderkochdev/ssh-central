@@ -7,6 +7,7 @@ import LinearProgress from '@mui/material/LinearProgress';
 import Tooltip from '@mui/material/Tooltip';
 import CloseIcon from '@mui/icons-material/Close';
 import StopIcon from '@mui/icons-material/Stop';
+import { useTranslation } from '../i18n/useTranslation.js';
 import { useAppDispatch, useAppSelector } from '../store/index.js';
 import { cancelSftpTransfers, removeNotification } from '../store/notificationsSlice.js';
 
@@ -19,6 +20,7 @@ interface NotificationsContainerProps {
 export function NotificationsContainer({ children }: NotificationsContainerProps) {
   const items = useAppSelector((s) => s.notifications.items);
   const dispatch = useAppDispatch();
+  const { t } = useTranslation();
 
   return (
     <Box
@@ -50,7 +52,7 @@ export function NotificationsContainer({ children }: NotificationsContainerProps
               {n.title}
             </Typography>
             {n.cancelable && (
-              <Tooltip title="Abbrechen" arrow>
+              <Tooltip title={t('action.cancel')} arrow>
                 <IconButton size="small" onClick={() => dispatch(cancelSftpTransfers())}>
                   <StopIcon fontSize="small" />
                 </IconButton>

@@ -68,7 +68,7 @@ export function PluginTokenSection() {
       const blocked = inaccessiblePlugins((await refreshUpdates()) ?? []);
       if (blocked.length > 0) {
         const names = blocked.map(({ name }) => name).join(', ');
-        setFeedback({ severity: 'warning', text: t('plugins.token.savedNoAccess').replace('{names}', names) });
+        setFeedback({ severity: 'warning', text: t('plugins.token.savedNoAccess', { names }) });
       }
     } catch {
       setFeedback({ severity: 'error', text: t('plugins.error.unknown') });

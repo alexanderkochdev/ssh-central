@@ -116,7 +116,7 @@ export function VaultView() {
       await clipboardGuard.copy(password, clipboardClearSeconds * 1000);
       const title =
         clipboardClearSeconds > 0
-          ? t('clipboard.copied').replace('{seconds}', String(clipboardClearSeconds))
+          ? t('clipboard.copied', { seconds: clipboardClearSeconds })
           : t('clipboard.copiedNever');
       dispatch(pushNotification({ type: 'success', title }));
     } catch (err) {
@@ -163,7 +163,7 @@ export function VaultView() {
       await window.api.vault.keys.copyPrivate({ id: entry.id });
       const title =
         clipboardClearSeconds > 0
-          ? t('clipboard.copied').replace('{seconds}', String(clipboardClearSeconds))
+          ? t('clipboard.copied', { seconds: clipboardClearSeconds })
           : t('clipboard.copiedNever');
       dispatch(pushNotification({ type: 'success', title }));
     } catch (err) {
@@ -346,7 +346,7 @@ export function VaultView() {
               <List dense disablePadding>
                 <ReorderableListItem
                   id={entry.id}
-                  name={entry.title || 'SSH Key'}
+                  name={entry.title || t('vault.keyDefaultTitle')}
                   index={index}
                   reorder={keyReorder}
                   secondaryAction={
@@ -390,7 +390,7 @@ export function VaultView() {
                     }}
                   >
                     <ListItemText
-                      primary={entry.title || 'SSH Key'}
+                      primary={entry.title || t('vault.keyDefaultTitle')}
                       secondary={formatKeySummary(entry)}
                       sx={{ '& .MuiListItemText-secondary': { fontFamily: 'monospace' } }}
                     />
@@ -461,10 +461,7 @@ export function VaultView() {
         <DialogTitle>{t('vault.keyDeleteTitle')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {t('vault.keyDeleteBody').replace(
-              '{title}',
-              deleteKeyTarget?.title || deleteKeyTarget?.fingerprint || t('vault.untitled'),
-            )}
+            {t('vault.keyDeleteBody', { title: deleteKeyTarget?.title || deleteKeyTarget?.fingerprint || t('vault.untitled') })}
           </DialogContentText>
         </DialogContent>
         <DialogActions>

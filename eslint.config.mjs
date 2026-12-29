@@ -11,6 +11,30 @@ const rawHtml = {
   message: 'Kein rohes HTML: MUI-Komponente verwenden, z.B. <Box component="form"> oder <Typography component="span">.',
 };
 
+/** Sichtbarer Text: mindestens zwei Buchstaben am Stueck; Pfade und Links (Beispielwerte) sind ausgenommen. */
+const visibleText = '/^(?!\\u002F|https?:).*[A-Za-zÄÖÜäöüß]{2}/s';
+/** Attribute, die der Nutzer sieht oder vorgelesen bekommt. */
+const visibleAttributes =
+  '/^(title|label|placeholder|helperText|aria-label|aria-description|alt|primary|secondary|description|message|body)$/';
+const jsxChild = ':matches(JSXElement, JSXFragment) > JSXExpressionContainer';
+const jsxAttribute = `JSXAttribute[name.name=${visibleAttributes}]`;
+const notificationText = `CallExpression[callee.name="pushNotification"] > ObjectExpression > Property[key.name=/^(title|message)$/]`;
+
+/** Jeder sichtbare Text kommt aus den Woerterbuechern. Argumente von t() trifft keiner der Selektoren. */
+const hardcodedText = {
+  selector: [
+    `JSXText[value=${visibleText}]`,
+    `${jsxAttribute} > Literal[value=${visibleText}]`,
+    ...[jsxChild, `${jsxAttribute} > JSXExpressionContainer`, notificationText].flatMap((container) => [
+      `${container} > Literal[value=${visibleText}]`,
+      `${container} > :matches(ConditionalExpression, LogicalExpression) > Literal[value=${visibleText}]`,
+      `${container} > TemplateLiteral > TemplateElement[value.raw=${visibleText}]`,
+    ]),
+    `CallExpression[callee.name="setError"] > Literal[value=${visibleText}]`,
+  ].join(', '),
+  message: 'Kein fester Text: Schluessel in i18n/de und i18n/en anlegen und t() verwenden.',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -51,7 +75,11 @@ export default tseslint.config(
   },
   {
     files: ['apps/renderer/src/**/*.tsx', 'packages/ui/src/**/*.tsx'],
-    rules: { 'no-restricted-syntax': ['error', rawHtml] },
+    rules: { 'no-restricted-syntax': ['error', rawHtml, hardcodedText] },
+  },
+  {
+    files: ['apps/renderer/src/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', hardcodedText] },
   },
   prettier,
 );

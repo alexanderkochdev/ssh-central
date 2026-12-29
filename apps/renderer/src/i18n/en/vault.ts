@@ -1,5 +1,5 @@
 /** Vault (English). */
-export const vault: Record<string, string> = {
+export const vault = {
   'vault.title': 'Vault',
   'vault.passwords': 'Passwords',
   'vault.keys': 'SSH keys',
@@ -51,4 +51,19 @@ export const vault: Record<string, string> = {
   'vault.importKeyFile': 'Choose private key file…',
   'vault.keyFileReadFailed': 'The key file could not be read.',
   'vault.deleteFailed': 'Delete failed',
+  'vault.keyDefaultTitle': 'SSH key',
+  'vault.keyImportedTitle': 'Imported key',
+  'vault.changePasswordTitle': 'Change master password',
+  'vault.currentPassword': 'Current password',
+  'vault.nextPassword': 'New password',
+  'vault.confirmNextPassword': 'Confirm new password',
+  'vault.changePasswordSubmit': 'Change',
+  'vault.keyRecommended': '{type} (recommended)',
+  'vault.keyComment': 'Comment (optional)',
+  'vault.privateKey': 'Private key (OpenSSH/PEM)',
+  'vault.privateKeyRequired': 'Please paste a private key.',
+  'vault.keyPassphrase': 'Key passphrase (if encrypted)',
+  'vault.generate': 'Generate',
+  'vault.import': 'Import',
+  'vault.autoLocked': 'Vault locked after inactivity.',
 };

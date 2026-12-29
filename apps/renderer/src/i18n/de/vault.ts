@@ -1,5 +1,5 @@
 /** Tresor / Vault (Deutsch). */
-export const vault: Record<string, string> = {
+export const vault = {
   'vault.title': 'Tresor',
   'vault.passwords': 'Passwörter',
   'vault.keys': 'SSH-Keys',
@@ -51,4 +51,19 @@ export const vault: Record<string, string> = {
   'vault.importKeyFile': 'Privaten Key aus Datei wählen…',
   'vault.keyFileReadFailed': 'Die Key-Datei konnte nicht gelesen werden.',
   'vault.deleteFailed': 'Löschen fehlgeschlagen',
+  'vault.keyDefaultTitle': 'SSH-Key',
+  'vault.keyImportedTitle': 'Importierter Key',
+  'vault.changePasswordTitle': 'Master-Passwort ändern',
+  'vault.currentPassword': 'Aktuelles Passwort',
+  'vault.nextPassword': 'Neues Passwort',
+  'vault.confirmNextPassword': 'Neues Passwort bestätigen',
+  'vault.changePasswordSubmit': 'Ändern',
+  'vault.keyRecommended': '{type} (empfohlen)',
+  'vault.keyComment': 'Kommentar (optional)',
+  'vault.privateKey': 'Privater Key (OpenSSH/PEM)',
+  'vault.privateKeyRequired': 'Bitte einen privaten Key einfügen.',
+  'vault.keyPassphrase': 'Passphrase des Keys (falls verschlüsselt)',
+  'vault.generate': 'Generieren',
+  'vault.import': 'Importieren',
+  'vault.autoLocked': 'Tresor nach Inaktivität gesperrt.',
 };

@@ -1,5 +1,5 @@
 /** Host-Verwaltung (Deutsch). */
-export const hosts: Record<string, string> = {
+export const hosts = {
   'hosts.title': 'Hosts',
   'hosts.add': 'Hinzufügen',
   'hosts.deleteFailed': 'Host konnte nicht gelöscht werden',
@@ -59,4 +59,5 @@ export const hosts: Record<string, string> = {
   'hosts.notesShort': 'Notizen',
   'hosts.createdAt': 'Erstellt',
   'hosts.updatedAt': 'Aktualisiert',
+  'hosts.keySelected': 'Ausgewählter Key:',
 };

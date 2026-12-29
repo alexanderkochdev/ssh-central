@@ -37,12 +37,12 @@ export function PluginPreviewDialog() {
       <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         {data.replacesUnknownSource && (
           <Alert severity="error" variant="filled">
-            {t('plugins.preview.replacesUnknownSource').replace('{new}', data.repo)}
+            {t('plugins.preview.replacesUnknownSource', { new: data.repo })}
           </Alert>
         )}
         {data.replacesRepo && (
           <Alert severity="error" variant="filled">
-            {t('plugins.preview.replacesRepo').replace('{old}', data.replacesRepo).replace('{new}', data.repo)}
+            {t('plugins.preview.replacesRepo', { old: data.replacesRepo, new: data.repo })}
           </Alert>
         )}
         <Box sx={{ wordBreak: 'break-word' }}>
@@ -66,7 +66,7 @@ export function PluginPreviewDialog() {
           </Typography>
           {data.currentVersion && (
             <Typography variant="body2" sx={{ mt: 1 }}>
-              {t('plugins.preview.installed').replace('{version}', data.currentVersion)}
+              {t('plugins.preview.installed', { version: data.currentVersion })}
             </Typography>
           )}
         </Box>

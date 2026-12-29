@@ -41,9 +41,7 @@ function UpdatesNotice() {
       title={t(single ? 'plugins.notice.single' : 'plugins.notice.multiple')}
       body={
         single
-          ? t('plugins.notice.singleBody')
-              .replace('{name}', single.name)
-              .replace('{version}', single.latest ?? '')
+          ? t('plugins.notice.singleBody', { name: single.name, version: single.latest ?? '' })
           : available.map(({ name, latest }) => `${name} ${latest}`).join(', ')
       }
       error={failureCode && t(`plugins.error.${failureCode}`)}
@@ -87,10 +85,9 @@ function AccessNotice() {
   return (
     <NoticeCard
       title={t('plugins.notice.access')}
-      body={t(isRejected ? 'plugins.notice.tokenRejected' : 'plugins.notice.noAccess').replace(
-        '{names}',
-        plugins.map(({ name }) => name).join(', '),
-      )}
+      body={t(isRejected ? 'plugins.notice.tokenRejected' : 'plugins.notice.noAccess', {
+        names: plugins.map(({ name }) => name).join(', '),
+      })}
       actions={
         <>
           <Button size="small" onClick={dismissAccessNotice}>

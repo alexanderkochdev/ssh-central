@@ -7,6 +7,7 @@ import { useSettingsStore } from '../../store/settings-store.js';
 import { useSessionMetaStore, DEFAULT_SESSION_COLOR } from '../../store/session-meta-store.js';
 import { TerminalSession } from './TerminalSession.js';
 import { SessionBar } from './SessionBar.js';
+import { useTranslation } from '../../i18n/useTranslation.js';
 
 interface TerminalWindowProps {
   hostId: string;
@@ -22,6 +23,7 @@ interface TerminalWindowProps {
  * erscheinen oben links.
  */
 export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWindowProps) {
+  const { t } = useTranslation();
   const [sessionId, setSessionId] = useState<string | null>(presetSession ?? null);
   const [error, setError] = useState<string | null>(null);
   const sessionIdRef = useRef<string | null>(presetSession ?? null);
@@ -46,8 +48,8 @@ export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWin
       sessionIdRef.current = presetSession;
       setSessionId(presetSession);
       setError(null);
-      add(`Terminal-Fenster fuer Host ${hostId}`);
-      add(`An bestehende Session angehaengt: ${presetSession}`);
+      add(t('debug.terminal.window', { id: hostId }));
+      add(t('debug.terminal.attached', { id: presetSession }));
       return;
     }
 
@@ -55,8 +57,8 @@ export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWin
     sessionIdRef.current = null;
     setSessionId(null);
     setError(null);
-    add(`Terminal-Fenster fuer Host ${hostId}`);
-    add('Verbinde mit SSH...');
+    add(t('debug.terminal.window', { id: hostId }));
+    add(t('debug.terminal.connecting'));
 
     window.api.ssh
       .connect({ hostId, cols: 80, rows: 24 })
@@ -67,14 +69,14 @@ export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWin
           // Session an den Main-Process melden: Er trennt sie zuverlaessig beim
           // Fensterschliessen (React-Unmount-Cleanup laeuft dort nicht zuverlaessig).
           window.api.windows.attachSession(id);
-          add(`Session erstellt: ${id}`);
-          add('Verbunden.');
+          add(t('debug.terminal.created', { id }));
+          add(t('debug.terminal.connected'));
         }
       })
       .catch((err: Error) => {
         if (!cancelled) {
           setError(err.message);
-          add(`Fehler: ${err.message}`);
+          add(t('debug.error', { message: err.message }));
         }
       });
 
@@ -82,7 +84,7 @@ export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWin
       cancelled = true;
       const id = sessionIdRef.current;
       if (id) {
-        add(`Session beendet: ${id}`);
+        add(t('debug.terminal.ended', { id }));
         void window.api.ssh.disconnect({ sessionId: id });
       }
     };
@@ -93,7 +95,7 @@ export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWin
     return (
       <>
         {user.showDebugLog && <DebugLog entries={entries} />}
-        <EmptyState title="Verbindung fehlgeschlagen" description={error} />
+        <EmptyState title={t('session.connectFailed')} description={error} />
       </>
     );
   }

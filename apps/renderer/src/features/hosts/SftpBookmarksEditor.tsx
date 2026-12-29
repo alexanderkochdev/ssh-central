@@ -16,11 +16,12 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import BookmarksIcon from '@mui/icons-material/Bookmarks';
 import type { SftpBookmark } from '@ssh-central/ipc-contracts';
 import { uniqueSlug } from '../sftp/sftpStartOptions.js';
+import type { Translate } from '../../i18n/translations.js';
 
 interface SftpBookmarksEditorProps {
   value: SftpBookmark[];
   onChange: (next: SftpBookmark[]) => void;
-  t: (key: string) => string;
+  t: Translate;
 }
 
 interface BookmarkDialogState {
@@ -108,7 +109,7 @@ export function SftpBookmarksEditor({ value, onChange, t }: SftpBookmarksEditorP
 interface SftpBookmarkDialogProps {
   state: BookmarkDialogState | null;
   existingSlugs: string[];
-  t: (key: string) => string;
+  t: Translate;
   onSave: (bookmark: SftpBookmark) => void;
   onClose: () => void;
 }

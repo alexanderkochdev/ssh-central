@@ -44,7 +44,7 @@ export function TextPromptDialog({ open, title, label, initialValue = '', onCanc
         </DialogContent>
         <DialogActions>
           <Button onClick={onCancel}>{t('action.cancel')}</Button>
-          <Button type="submit" variant="contained">OK</Button>
+          <Button type="submit" variant="contained">{t('action.ok')}</Button>
         </DialogActions>
       </Box>
     </Dialog>

@@ -50,6 +50,7 @@ describe('orderedPaletteSections', () => {
 describe('buildVaultPaletteItems', () => {
   const labels = {
     untitled: 'Ohne Titel',
+    key: 'SSH-Key',
     copyPassword: 'Passwort kopieren',
     copyPublicKey: 'Öffentlichen Key kopieren',
   };

@@ -104,7 +104,7 @@ export function Workspace() {
             ))}
           </Tabs>
           <Box sx={{ flexGrow: 1 }} />
-          <IconButton title={`${t('palette.placeholder')} (Ctrl+P)`} onClick={openPalette}>
+          <IconButton title={t('palette.open')} onClick={openPalette}>
             <SearchIcon />
           </IconButton>
           <IconButton title={t('menu.options')} onClick={(e) => setMenuAnchor(e.currentTarget)}>

@@ -35,6 +35,7 @@ export function orderedPaletteSections<T extends PaletteItem>(items: T[]): Palet
 
 export interface VaultPaletteLabels {
   untitled: string;
+  key: string;
   copyPassword: string;
   copyPublicKey: string;
 }
@@ -56,7 +57,7 @@ export function buildVaultPaletteItems(
   return entries.map((entry): PaletteItem => {
     const title = entry.title || labels.untitled;
     if (entry.hasKeyData) {
-      const keyInfo = entry.fingerprint || entry.keyType || 'SSH Key';
+      const keyInfo = entry.fingerprint || entry.keyType || labels.key;
       return {
         id: `vault:publicKey:${entry.id}`,
         section: 'vault',

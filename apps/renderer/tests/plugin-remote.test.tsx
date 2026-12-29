@@ -139,7 +139,7 @@ beforeEach(() => {
   usePluginsStore.setState(initialPlugins, true);
   useVaultStore.setState({ ...initialVault, status: 'locked', init: () => () => undefined }, true);
   useSettingsStore.setState(
-    { ...initialSettings, user: { ...initialSettings.user, language: 'de' }, init: () => () => undefined },
+    { ...initialSettings, user: { ...initialSettings.user, language: 'de' }, loaded: true, init: () => () => undefined },
     true,
   );
   store.dispatch(clearNotifications());

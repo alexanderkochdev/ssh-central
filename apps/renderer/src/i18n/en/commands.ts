@@ -1,5 +1,5 @@
 /** Command runner + palette + session colors (English). */
-export const commands: Record<string, string> = {
+export const commands = {
   // Multi-Host Command Runner
   'commands.runTitle': 'Run command on multiple hosts',
   'commands.openRunner': 'Run command…',
@@ -58,4 +58,5 @@ export const commands: Record<string, string> = {
     'The private key will be placed in the clipboard as plain text and will NOT be cleared automatically. This is unsafe - only copy it if you really need it.',
   'clipboard.usernameCopied': 'Username copied to clipboard.',
   'clipboard.publicKeyCopied': 'Public key copied to clipboard.',
+  'palette.open': 'Search (Ctrl+P)',
 };

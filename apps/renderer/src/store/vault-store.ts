@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type { VaultEvent, VaultInfo, VaultMeta, VaultStatus } from '@ssh-central/ipc-contracts';
 import { useHostsStore } from './hosts-store.js';
+import { useSettingsStore } from './settings-store.js';
 
 interface VaultState {
   info: VaultInfo | null;
@@ -100,7 +101,7 @@ export const useVaultStore = create<VaultState>((set) => ({
       const event = payload as VaultEvent;
       if (event.type === 'locked' || event.type === 'autoLocked') {
         useHostsStore.getState().reset();
-        set({ status: 'locked', error: event.type === 'autoLocked' ? 'Tresor nach Inaktivitaet gesperrt.' : null });
+        set({ status: 'locked', error: event.type === 'autoLocked' ? useSettingsStore.getState().t('vault.autoLocked') : null });
       } else if (event.type === 'unlocked') {
         // Auch Session-Fenster, die das Sperren ueberlebt haben, brauchen wieder eine Liste.
         void useHostsStore.getState().load();

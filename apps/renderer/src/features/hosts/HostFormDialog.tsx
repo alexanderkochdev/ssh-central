@@ -14,6 +14,7 @@ import Divider from '@mui/material/Divider';
 import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
 import { useHostsStore } from '../../store/hosts-store.js';
+import { SSH_KEY_TYPE_NAMES } from '../../lib/ssh-key-types.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { SftpBookmarksEditor } from './SftpBookmarksEditor.js';
 import type {
@@ -133,7 +134,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
       const result: SshKeyResult = await window.api.vault.keys.import({
         privateKey: importKey,
         passphrase: importPassphrase || undefined,
-        title: username || 'SSH Key',
+        title: username || t('vault.keyDefaultTitle'),
       });
       setKeyChoice(result.id);
       setKeyFingerprint(result.fingerprint);
@@ -303,20 +304,20 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
                 </MenuItem>
                 {keyEntries.map((entry) => (
                   <MenuItem key={entry.id} value={entry.id}>
-                    {entry.title || 'SSH Key'} {entry.fingerprint ? ` · ${entry.fingerprint.slice(0, 24)}…` : ''}
+                    {entry.title || t('vault.keyDefaultTitle')} {entry.fingerprint ? ` · ${entry.fingerprint.slice(0, 24)}…` : ''}
                   </MenuItem>
                 ))}
               </TextField>
               {keyFingerprint && (
                 <Typography variant="body2" color="success.main">
-                  Key ausgewählt: <Typography component="code" variant="inherit" sx={{ fontFamily: 'monospace' }}>{keyFingerprint}</Typography>
+                  {t('hosts.keySelected')} <Typography component="code" variant="inherit" sx={{ fontFamily: 'monospace' }}>{keyFingerprint}</Typography>
                 </Typography>
               )}
 
               <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                 <TextField select label={t('hosts.keyType')} value={keyType} onChange={(e) => setKeyType(e.target.value as SshKeyType)} sx={{ width: 160 }}>
-                  <MenuItem value="ed25519">Ed25519</MenuItem>
-                  <MenuItem value="rsa">RSA</MenuItem>
+                  <MenuItem value="ed25519">{SSH_KEY_TYPE_NAMES.ed25519}</MenuItem>
+                  <MenuItem value="rsa">{SSH_KEY_TYPE_NAMES.rsa}</MenuItem>
                 </TextField>
                 <TextField label={t('hosts.comment')} value={keyComment} onChange={(e) => setKeyComment(e.target.value)} fullWidth />
                 <Button variant="outlined" onClick={generateKey} disabled={busy}>
