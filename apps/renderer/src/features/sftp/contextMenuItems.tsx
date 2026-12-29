@@ -1,3 +1,4 @@
+import AppsIcon from '@mui/icons-material/Apps';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -43,6 +44,14 @@ export function buildContextMenuItems({
       icon: <OpenInNewIcon fontSize="small" />,
       onClick: () => actions.openEntry(side, entry),
     });
+    if (!entry.isDirectory) {
+      // Einziger Weg, eine gemerkte Zuordnung wieder zu aendern.
+      items.push({
+        label: t('sftp.openWith'),
+        icon: <AppsIcon fontSize="small" />,
+        onClick: () => actions.setOpenFileTarget({ side, entry }),
+      });
+    }
     items.push({
       label: side === 'local' ? t('sftp.upload') : t('sftp.download'),
       icon: side === 'local' ? <UploadFileIcon fontSize="small" /> : <DownloadIcon fontSize="small" />,

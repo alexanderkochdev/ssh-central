@@ -1,6 +1,7 @@
 import {
   VAULT_SETTINGS_DEFAULTS,
   VAULT_SETTINGS_DEFINITIONS,
+  sanitizeFileOpeners,
   sanitizeListOrder,
   type SettingDefinition,
   type VaultSettingsPatch,
@@ -35,10 +36,14 @@ export class VaultSettings extends SettingsProvider<VaultSettingsValues> {
     return VAULT_SETTINGS_DEFINITIONS;
   }
 
-  /** `listOrder` steht nicht im Schema (kein Feld im Dialog) und wird hier validiert. */
+  /** `fileOpeners` und `listOrder` stehen nicht im Schema (kein Feld im Dialog) und werden hier validiert. */
   protected override sanitize(patch: VaultSettingsPatch, base: VaultSettingsValues): VaultSettingsValues {
-    const { listOrder, ...schemaPatch } = patch;
-    return { ...super.sanitize(schemaPatch, base), listOrder: sanitizeListOrder(base.listOrder, listOrder) };
+    const { fileOpeners, listOrder, ...schemaPatch } = patch;
+    return {
+      ...super.sanitize(schemaPatch, base),
+      fileOpeners: sanitizeFileOpeners(base.fileOpeners, fileOpeners),
+      listOrder: sanitizeListOrder(base.listOrder, listOrder),
+    };
   }
 
   override async load(): Promise<void> {

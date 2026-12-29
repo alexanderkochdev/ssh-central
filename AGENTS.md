@@ -172,8 +172,8 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   Electron 32 fehlt). Transfer-Fehler immer sichtbar machen (`setError`) - ein stiller Rejection
   sieht fuer den Nutzer wie "Drag & Drop tut nichts" aus.
 - **Listen umsortieren** (`components/reordering/`, Hosts/Passwoerter/Keys): Reihenfolge als IDs in
-  `VaultSettings.listOrder`. Sie steht nicht im Settings-Schema, deshalb validiert `VaultSettings.sanitize` sie
-  eigens (`sanitizeListOrder`); Schluessel ohne Definition verwirft der allgemeine Sanitizer sonst still.
+  `VaultSettings.listOrder`. Sie steht wie `fileOpeners` nicht im Settings-Schema, deshalb validiert
+  `VaultSettings.sanitize` beide eigens; Schluessel ohne Definition verwirft der allgemeine Sanitizer still.
   Speichern nur ueber `settings-store.saveListOrder` (sofort sichtbar, ein Schreibvorgang zur Zeit, Ruecknahme bei
   Fehler). `VaultSettings.update` wendet jede Aenderung auf den Stand aus der Datei an, nie auf die Kopie vom Entsperren.
 - **Pane-Aktionen sind reine Icon-Buttons mit Tooltip** (`features/sftp/SelectionActions.tsx`,

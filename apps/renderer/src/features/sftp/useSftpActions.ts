@@ -333,9 +333,28 @@ export function useSftpActions({
     const ext = getExt(entry.name);
     const preferred = vault.fileOpeners[ext];
     if (preferred) {
-      void performOpen(side, entry, preferred);
+      void openWithPreferred(side, entry, preferred);
       return;
     }
+    openWithDefault(side, entry);
+  }
+
+  /** Die Zuordnung reist im Tresor mit: fehlt das Programm auf diesem Geraet, gilt der normale Weg. */
+  async function openWithPreferred(side: Side, entry: PaneEntry, openerId: string): Promise<void> {
+    try {
+      const isAvailable =
+        openerId === 'default' || (await window.api.fs.listOpeners()).some((opener) => opener.id === openerId);
+      if (!isAvailable) {
+        openWithDefault(side, entry);
+        return;
+      }
+      await performOpen(side, entry, openerId);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  function openWithDefault(side: Side, entry: PaneEntry): void {
     const def = user.defaultOpener;
     if (def && def !== '__ask__') {
       void performOpen(side, entry, def);

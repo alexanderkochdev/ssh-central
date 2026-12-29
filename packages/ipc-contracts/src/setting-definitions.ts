@@ -326,10 +326,21 @@ export function sanitizeListOrder(base: ListOrder, patch: unknown): ListOrder {
   return { hosts: pick('hosts'), passwords: pick('passwords'), keys: pick('keys') };
 }
 
+/** Ergaenzt gueltige Zuordnungen aus `patch`; Endungen, die nur in `base` stehen (z.B. von einem anderen Geraet), bleiben. */
+export function sanitizeFileOpeners(base: Record<string, string>, patch: unknown): Record<string, string> {
+  if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
+    return base;
+  }
+  const valid = Object.entries(patch).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '',
+  );
+  return { ...base, ...Object.fromEntries(valid) };
+}
+
 /**
  * Gemeinsamer Sanitizer: merget `patch` auf `base`, fuer definierte Keys mit
- * Default-/Clamp-/Validierungs-Logik. Nicht definierte Keys (z.B. `fileOpeners`)
- * bleiben via `base`-Spread unveraendert erhalten.
+ * Default-/Clamp-/Validierungs-Logik. Nicht definierte Keys aus `patch`
+ * werden verworfen; Sonderfaelle wie `fileOpeners` validiert der jeweilige Provider selbst.
  */
 export function sanitizeSettings(
   definitions: SettingDefinition[],
