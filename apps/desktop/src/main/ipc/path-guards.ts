@@ -1,12 +1,13 @@
 import path from 'node:path';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /** Schutz vor offensichtlich unsicheren Pfaden (Traversal nach oben, relative Pfade). */
 export function assertSafePath(p: string): void {
   if (!path.isAbsolute(p)) {
-    throw new Error('Nur absolute Pfade sind erlaubt.');
+    throw new Error(withErrorCode('Nur absolute Pfade sind erlaubt.', 'path.notAbsolute'));
   }
   if (p.includes('\0')) {
-    throw new Error('Ungueltiger Pfad.');
+    throw new Error(withErrorCode('Ungueltiger Pfad.', 'path.invalid'));
   }
 }
 
@@ -24,13 +25,13 @@ export function assertNotProtected(p: string): void {
   const trimmed = p.replace(/[\\/]+$/, '');
   // Root erkennen: "/", "//", "C:\", "C:/" (trailing Slashes werden vorher entfernt).
   if (trimmed === '' || trimmed === '/' || /^[a-zA-Z]:$/.test(trimmed)) {
-    throw new Error('Dieser Systempfad ist geschuetzt.');
+    throw new Error(withErrorCode('Dieser Systempfad ist geschuetzt.', 'path.protected'));
   }
   const lower = trimmed.toLowerCase();
   for (const sys of PROTECTED_PATHS) {
     const sysLower = sys.toLowerCase();
     if (lower === sysLower || lower.startsWith(sysLower + path.sep)) {
-      throw new Error('Dieser Systempfad ist geschuetzt.');
+      throw new Error(withErrorCode('Dieser Systempfad ist geschuetzt.', 'path.protected'));
     }
   }
 }

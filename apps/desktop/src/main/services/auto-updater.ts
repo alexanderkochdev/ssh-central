@@ -1,4 +1,5 @@
 import type { AutoUpdateState, UpdateChannel } from '@ssh-central/ipc-contracts';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /**
  * In-App-Update (electron-updater).
@@ -110,7 +111,7 @@ export function detectAutoUpdateEnvironment(isPackaged: boolean): AutoUpdateEnvi
   };
 }
 
-const UNSUPPORTED_MESSAGE = 'Dieser Build kann sich nicht selbst aktualisieren.';
+const UNSUPPORTED_MESSAGE = withErrorCode('Dieser Build kann sich nicht selbst aktualisieren.', 'update.unsupported');
 
 export class AutoUpdateService {
   private state: AutoUpdateState;
@@ -245,5 +246,5 @@ function toMessage(error: unknown): string {
   if (typeof error === 'string' && error.length > 0) {
     return error;
   }
-  return 'Unbekannter Update-Fehler.';
+  return withErrorCode('Unbekannter Update-Fehler.', 'update.unknown');
 }

@@ -1,12 +1,9 @@
 import { ipcMain } from 'electron';
-import { IpcChannels } from '@ssh-central/ipc-contracts';
-import type {
-  HostDeleteRequest,
-  HostSecretRefs,
-  HostUpsertRequest,
-} from '@ssh-central/ipc-contracts';
+import { IpcChannels, withErrorCode } from '@ssh-central/ipc-contracts';
+import type { HostDeleteRequest, HostSecretRefs, HostUpsertRequest } from '@ssh-central/ipc-contracts';
 import type { AppServices } from './types.js';
 import type { ResolvedHostInput } from '../services/host-store.js';
+import { withCauseLogging } from '../services/error-causes.js';
 
 /**
  * Registriert die Host-Ipc-Handler. Secrets werden hier im Main-Process aus den
@@ -19,7 +16,7 @@ export function registerHostsIpc(services: AppServices): void {
   ipcMain.handle(IpcChannels.hostsUpsert, async (_event, request: HostUpsertRequest) => {
     const vault = services.vault.underlying;
     if (vault.state !== 'unlocked') {
-      throw new Error('Der Tresor muss entsperrt sein.');
+      throw new Error(withErrorCode('Der Tresor muss entsperrt sein.', 'vault.locked'));
     }
 
     const secrets = request.secrets ?? {};
@@ -37,7 +34,7 @@ export function registerHostsIpc(services: AppServices): void {
     // Neue/geänderte Passwort-Secrets in den Vault schreiben.
     if (request.host.authMethod === 'password' && secrets.password) {
       const fields = {
-        title: `${request.host.name} · Passwort`,
+        title: secrets.passwordTitle || `${request.host.name} · Passwort`,
         userName: secrets.userName,
         password: secrets.password,
       };
@@ -48,9 +45,9 @@ export function registerHostsIpc(services: AppServices): void {
           .list()
           .some((host) => host.id !== request.host.id && host.secrets.passwordRef === refs.passwordRef);
       if (refs.passwordRef && canUpdate) {
-        await vault.updateEntry(refs.passwordRef, fields);
+        await withCauseLogging(vault.updateEntry(refs.passwordRef, fields));
       } else {
-        refs.passwordRef = await vault.createEntry(fields);
+        refs.passwordRef = await withCauseLogging(vault.createEntry(fields));
       }
     }
 
@@ -69,7 +66,7 @@ export function registerHostsIpc(services: AppServices): void {
     }
 
     const resolved: ResolvedHostInput = { ...request.host, secrets: refs };
-    const saved = await services.hosts.upsert(resolved, request.resetHostKey);
+    const saved = await withCauseLogging(services.hosts.upsert(resolved, request.resetHostKey));
 
     // Ziel, Credentials oder Host-Key geaendert -> bestehende SSH-/SFTP-Verbindungen invalidiert, damit die
     // naechste Verbindung die NEUEN Username/Passwort verwendet (der ConnectionManager
@@ -91,6 +88,6 @@ export function registerHostsIpc(services: AppServices): void {
   });
 
   ipcMain.handle(IpcChannels.hostsDelete, (_event, request: HostDeleteRequest) =>
-    services.hosts.remove(request),
+    withCauseLogging(services.hosts.remove(request)),
   );
 }

@@ -13,6 +13,7 @@ import { buildKeyUpdateRequest } from './key-edit.js';
 import { KeyPublicInfo } from './KeyPublicInfo.js';
 import { PassphraseEditor } from './PassphraseEditor.js';
 import { PrivateKeyEditor } from './PrivateKeyEditor.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface KeyEditDialogProps {
   open: boolean;
@@ -59,7 +60,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
       await window.api.vault.keys.update(buildKeyUpdateRequest(entry, input));
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setIsSaving(false);
     }

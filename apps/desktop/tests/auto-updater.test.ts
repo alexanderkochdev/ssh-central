@@ -267,7 +267,7 @@ describe('AutoUpdateService (unterstuetzt)', () => {
     expect(service.getState()).toMatchObject({ stage: 'error', message: 'signatur ungueltig' });
 
     updater.fire('error', undefined);
-    expect(service.getState().message).toBe('Unbekannter Update-Fehler.');
+    expect(service.getState().message).toContain('[#update.unknown]');
   });
 
   it('install() startet die Installation nur nach vollstaendigem Download', async () => {

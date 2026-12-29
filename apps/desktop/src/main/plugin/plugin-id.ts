@@ -1,4 +1,5 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /**
  * Plugin-IDs sind extern gelieferte Daten (Manifest einer ZIP-Datei) UND werden vom Renderer
@@ -56,8 +57,11 @@ export function isValidPluginId(value: unknown): value is string {
 export function assertPluginId(value: unknown): string {
   if (!isValidPluginId(value)) {
     throw new PluginIdError(
-      `Ungueltige Plugin-ID. Erlaubt sind 1-${PLUGIN_ID_MAX_LENGTH} Zeichen aus a-z, 0-9, "-" und "_" ` +
-        '(erstes/letztes Zeichen alphanumerisch, kein Scope-Praefix).',
+      withErrorCode(
+        `Ungueltige Plugin-ID. Erlaubt sind 1-${PLUGIN_ID_MAX_LENGTH} Zeichen aus a-z, 0-9, "-" und "_" ` +
+          '(erstes/letztes Zeichen alphanumerisch, kein Scope-Praefix).',
+        'plugin.invalidId',
+      ),
     );
   }
   return value;

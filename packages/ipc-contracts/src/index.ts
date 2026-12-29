@@ -9,3 +9,4 @@ export * from './setting-definitions.js';
 export * from './system.js';
 export * from './update.js';
 export * from './api.js';
+export * from './app-error.js';

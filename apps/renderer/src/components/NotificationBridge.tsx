@@ -9,6 +9,7 @@ import {
   pushNotification,
 } from '../store/notificationsSlice.js';
 import { useSettingsStore } from '../store/settings-store.js';
+import { errorText } from '../i18n/error-text.js';
 
 interface NotificationBridgeProps {
   /** Main verdrahtet nur SSH-Status; das SFTP-Fenster verdrahtet zusaetzlich die Transfers. */
@@ -33,7 +34,7 @@ export function NotificationBridge({ sftp = false }: NotificationBridgeProps) {
         // Verbindung unerwartet beendet: im Hauptfenster informieren (Fenster schliesst der Main).
         dispatch(pushNotification({ type: 'info', title: t('sftp.connectionClosed'), autoDismissMs: 3000 }));
       } else if (event.type === 'remoteEditFailed') {
-        const reason = event.error ?? t('sftp.editNotUploadedDisconnected');
+        const reason = event.error ? errorText(event.error, t) : t('sftp.editNotUploadedDisconnected');
         dispatch(
           pushNotification({
             type: 'error',

@@ -9,6 +9,7 @@ import TextField from '@mui/material/TextField';
 import Alert from '@mui/material/Alert';
 import type { VaultEntrySummary } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface PasswordEntryDialogProps {
   open: boolean;
@@ -52,7 +53,7 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
       }
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setIsSaving(false);
     }

@@ -8,6 +8,7 @@ import type {
   TransferInfo,
   TransferStatus,
 } from '@ssh-central/ipc-contracts';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 interface TransferTask {
   info: TransferInfo;
@@ -261,7 +262,7 @@ export class TransferManager {
       throw firstError;
     }
     if (hasKnownTotal && !signal.aborted && transferred !== totalBytes) {
-      throw new Error(`Transfer nicht komplett: ${transferred} von ${totalBytes} Bytes`);
+      throw new Error(withErrorCode(`Transfer nicht komplett: ${transferred} von ${totalBytes} Bytes`, 'sftp.transferIncomplete', { transferred, total: totalBytes }));
     }
   }
 

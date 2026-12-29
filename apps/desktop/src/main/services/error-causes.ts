@@ -1,3 +1,5 @@
+import log from 'electron-log';
+
 /** Obergrenze gegen zyklische oder endlose `cause`-Ketten. */
 const MAX_CAUSES = 10;
 
@@ -11,4 +13,20 @@ export function describeCauses(error: unknown): string[] {
     cause = cause instanceof Error ? cause.cause : undefined;
   }
   return causes;
+}
+
+/**
+ * Haelt die technische Ursache fest (z.B. warum das native Argon2-Modul nicht laedt); der Renderer
+ * bekommt nur die verstaendliche Meldung. Ohne Ursache (falsches Passwort) wird nichts protokolliert.
+ */
+export async function withCauseLogging<T>(action: Promise<T>): Promise<T> {
+  try {
+    return await action;
+  } catch (error) {
+    const causes = describeCauses(error);
+    if (causes.length > 0) {
+      log.error(`[vault] ${(error as Error).message}\n${causes.join('\n')}`);
+    }
+    throw error;
+  }
 }

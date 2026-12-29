@@ -35,6 +35,12 @@ const hardcodedText = {
   message: 'Kein fester Text: Schluessel in i18n/de und i18n/en anlegen und t() verwenden.',
 };
 
+/** Fehler immer ueber errorText(): sonst sieht der Nutzer Electron-Vorspann und deutsche Meldungen. */
+const rawErrorText = {
+  selector: 'MemberExpression[property.name="message"] > TSAsExpression[typeAnnotation.typeName.name="Error"]',
+  message: 'Fehler nicht direkt anzeigen: errorText(error, t) aus i18n/error-text verwenden.',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -75,11 +81,11 @@ export default tseslint.config(
   },
   {
     files: ['apps/renderer/src/**/*.tsx', 'packages/ui/src/**/*.tsx'],
-    rules: { 'no-restricted-syntax': ['error', rawHtml, hardcodedText] },
+    rules: { 'no-restricted-syntax': ['error', rawHtml, hardcodedText, rawErrorText] },
   },
   {
     files: ['apps/renderer/src/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', hardcodedText] },
+    rules: { 'no-restricted-syntax': ['error', hardcodedText, rawErrorText] },
   },
   prettier,
 );

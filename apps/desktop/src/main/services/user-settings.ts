@@ -8,6 +8,7 @@ import {
 } from '@ssh-central/ipc-contracts';
 import { SettingsProvider } from './settings-provider.js';
 import { resolveUpdateChannel } from './update-channel.js';
+import { renameWithRetry } from '@ssh-central/vault';
 
 /**
  * Geräteweite UserSettings (Theme, Sprache, Terminal, Debug).
@@ -70,6 +71,6 @@ export class UserSettings extends SettingsProvider<UserSettingsValues> {
       delete payload.updateChannel;
     }
     await fs.writeFile(tmp, JSON.stringify(payload, null, 2), 'utf8');
-    await fs.rename(tmp, this.filePath);
+    await renameWithRetry(tmp, this.filePath);
   }
 }

@@ -25,6 +25,7 @@ import { useTranslation } from '../../i18n/useTranslation.js';
 import { useAppDispatch } from '../../store/index.js';
 import { pushNotification } from '../../store/notificationsSlice.js';
 import { formatAllOutputs } from './format.js';
+import { errorText } from '../../i18n/error-text.js';
 
 /**
  * Multi-Host Command Runner: fuehrt ein Kommando parallel auf mehreren ausgewaehlten
@@ -99,7 +100,7 @@ export function MultiCommandDialog() {
           .exec({ hostId: host.id, command: command.trim() })
           .then((result) => ({ result, host }))
           .catch((err: Error) => ({
-            result: { hostId: host.id, success: false, output: '', error: err.message },
+            result: { hostId: host.id, success: false, output: '', error: errorText(err, t) },
             host,
           })),
       );

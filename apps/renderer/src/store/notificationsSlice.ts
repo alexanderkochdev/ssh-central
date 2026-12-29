@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/tool
 import type { SshEvent, TransferInfo } from '@ssh-central/ipc-contracts';
 import type { RootState } from './index.js';
 import { useSettingsStore } from './settings-store.js';
+import { errorText } from '../i18n/error-text.js';
 
 export type NotificationType = 'info' | 'success' | 'error' | 'progress';
 
@@ -266,7 +267,7 @@ export const handleSshEvent = createAsyncThunk<void, SshEvent, { state: RootStat
         if (event.status === 'connected') {
           dispatch(pushNotification({ type: 'success', title: t('session.connected'), autoDismissMs: 3000 }));
         } else if (event.status === 'error') {
-          dispatch(pushNotification({ type: 'error', title: t('session.connectFailed'), message: event.error, autoDismissMs: 6000 }));
+          dispatch(pushNotification({ type: 'error', title: t('session.connectFailed'), message: event.error && errorText(event.error, t), autoDismissMs: 6000 }));
         }
         break;
       case 'sessionClosed':

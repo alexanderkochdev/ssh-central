@@ -23,6 +23,7 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
+    "@ssh-central/ipc-contracts": "workspace:*",
     "ssh2": "^1.17.0"
   },
   "devDependencies": {

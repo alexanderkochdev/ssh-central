@@ -6,6 +6,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import type { PluginTabData } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface PluginPanelProps {
   plugin: string;
@@ -37,7 +38,7 @@ export function PluginPanel({ plugin, tabId }: PluginPanelProps) {
     try {
       setData(await window.api.plugins.getTab({ plugin, tabId }));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setLoading(false);
     }

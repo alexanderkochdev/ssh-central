@@ -3,6 +3,7 @@ import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type {
   PluginApprovalRequest,
   PluginDialogRequest,
+  PluginInstallDialogLabels,
   PluginPermission,
   PluginPermissionRequest,
   PluginSecretKeyRequest,
@@ -53,11 +54,11 @@ export function createPluginDialogBroker(send: Send) {
 export function registerPluginsIpc(plugins: PluginManager, broker: ReturnType<typeof createPluginDialogBroker>): void {
   ipcMain.handle(IpcChannels.pluginsList, () => plugins.list());
 
-  ipcMain.handle(IpcChannels.pluginsInstall, async () => {
+  ipcMain.handle(IpcChannels.pluginsInstall, async (_event, labels?: PluginInstallDialogLabels) => {
     const result = await dialog.showOpenDialog({
-      title: 'SSH Central Plugin installieren',
+      title: String(labels?.title ?? 'SSH Central Plugin'),
       properties: ['openFile'],
-      filters: [{ name: 'SSH Central Plugin (ZIP)', extensions: ['zip'] }],
+      filters: [{ name: String(labels?.fileType ?? 'ZIP'), extensions: ['zip'] }],
     });
     if (result.canceled || result.filePaths.length === 0) {
       return plugins.list();

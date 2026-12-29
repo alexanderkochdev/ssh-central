@@ -7,6 +7,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import Alert from '@mui/material/Alert';
 import { useTranslation } from '../../i18n/useTranslation.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface KeyImportDialogProps {
   open: boolean;
@@ -39,7 +40,7 @@ export function KeyImportDialog({ open, onClose, onSaved }: KeyImportDialogProps
       setPassphrase('');
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setIsSaving(false);
     }

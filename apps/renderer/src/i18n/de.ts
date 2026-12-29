@@ -7,10 +7,12 @@ import { terminal } from './de/terminal.js';
 import { plugins } from './de/plugins.js';
 import { commands } from './de/commands.js';
 import { update } from './de/update.js';
+import { errors } from './de/errors.js';
 
 /** Zusammengefuehrtes deutsches Woerterbuch. */
 export const de = {
   ...common,
+  ...errors,
   ...hosts,
   ...vault,
   ...settings,

@@ -2,6 +2,7 @@ import * as kdbxweb from 'kdbxweb';
 import { createHash } from 'node:crypto';
 import { adoptHeader } from './kdf.js';
 import { VaultError } from './types.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /**
  * Bausteine, damit `Kdbx.merge()` von kdbxweb zuverlaessig zusammenfuehrt.
@@ -124,8 +125,11 @@ export function isTombstoned(db: kdbxweb.Kdbx, uuid: kdbxweb.KdbxUuid | string):
 export function mergeDatabase(local: kdbxweb.Kdbx, disk: kdbxweb.Kdbx): void {
   if (!local.getDefaultGroup().uuid.equals(disk.getDefaultGroup().uuid)) {
     throw new VaultError(
-      'Die Tresor-Datei wurde durch eine andere Datenbank ersetzt. Es wurde nichts gespeichert und nichts ' +
-        'überschrieben. Bitte den Tresor sperren und erneut entsperren.',
+      withErrorCode(
+        'Die Tresor-Datei wurde durch eine andere Datenbank ersetzt. Es wurde nichts gespeichert und nichts ' +
+          'überschrieben. Bitte den Tresor sperren und erneut entsperren.',
+        'vault.fileReplaced',
+      ),
     );
   }
   const diskEntries = new Map([...disk.getDefaultGroup().allEntries()].map((entry) => [entry.uuid.id, entry]));

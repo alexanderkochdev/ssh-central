@@ -17,6 +17,8 @@ import { changeEntry, mergeDatabase, normalizeNewTimes, removeEntry, stableUuid 
 import { isArgon2, isBelowTarget, KDF_TARGET, raiseToTarget, type KdfStrength } from './kdf.js';
 import type { SecretFields, VaultEntry, VaultState } from './types.js';
 import { VaultError } from './types.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
+import { renameWithRetry } from './rename-with-retry.js';
 
 const VAULT_NAME = 'SSH Central';
 const MIN_MASTER_PASSWORD_LENGTH = 12;
@@ -97,16 +99,22 @@ export class KdbxVault {
   /** Erstellt eine neue, leere Vault-Datei und entsperrt sie direkt. */
   async create(masterPassword: string): Promise<void> {
     if (this.isUnlocked) {
-      throw new VaultError('Der Tresor ist bereits entsperrt.');
+      throw new VaultError(withErrorCode('Der Tresor ist bereits entsperrt.', 'vault.alreadyUnlocked'));
     }
     if (masterPassword.length < MIN_MASTER_PASSWORD_LENGTH) {
-      throw new VaultError(`Das Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`);
+      throw new VaultError(
+        withErrorCode(
+          `Das Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`,
+          'vault.passwordTooShort',
+          { count: MIN_MASTER_PASSWORD_LENGTH },
+        ),
+      );
     }
     await registerArgon2();
 
     await runExclusive(this.filePath, async () => {
       if ((await this.readFile()) !== undefined) {
-        throw new VaultError('Eine Datenbank mit diesem Namen existiert bereits.');
+        throw new VaultError(withErrorCode('Eine Datenbank mit diesem Namen existiert bereits.', 'vault.nameTaken'));
       }
       const db = kdbxweb.Kdbx.create(toCredentials(masterPassword), VAULT_NAME);
       // Argon2id-KDF statt Standard-AES-KDF (wesentlich schwerer zu brute-forcen).
@@ -125,7 +133,7 @@ export class KdbxVault {
   /** Entsperrt eine bestehende Vault-Datei. Wirft VaultError bei falschem Passwort. */
   async unlock(masterPassword: string): Promise<void> {
     if (this.isUnlocked) {
-      throw new VaultError('Der Tresor ist bereits entsperrt.');
+      throw new VaultError(withErrorCode('Der Tresor ist bereits entsperrt.', 'vault.alreadyUnlocked'));
     }
     await registerArgon2();
     await runExclusive(this.filePath, async () => {
@@ -135,7 +143,9 @@ export class KdbxVault {
         db = await kdbxweb.Kdbx.load(synced.slice(0), toCredentials(masterPassword));
       } catch {
         // Kein Detail-Leak: internen Fehler nicht an den Renderer weiterreichen.
-        throw new VaultError('Das Master-Passwort ist falsch oder die Tresor-Datei ist beschädigt.');
+        throw new VaultError(
+          withErrorCode('Das Master-Passwort ist falsch oder die Tresor-Datei ist beschädigt.', 'vault.unlockFailed'),
+        );
       }
       this.adopt({ db, synced });
     });
@@ -183,10 +193,16 @@ export class KdbxVault {
 
   async changeMasterPassword(currentPassword: string, newPassword: string): Promise<void> {
     if (!this.isUnlocked) {
-      throw new VaultError('Der Tresor muss entsperrt sein.');
+      throw new VaultError(withErrorCode('Der Tresor muss entsperrt sein.', 'vault.locked'));
     }
     if (newPassword.length < MIN_MASTER_PASSWORD_LENGTH) {
-      throw new VaultError(`Das neue Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`);
+      throw new VaultError(
+        withErrorCode(
+          `Das neue Master-Passwort muss mindestens ${MIN_MASTER_PASSWORD_LENGTH} Zeichen lang sein.`,
+          'vault.passwordTooShort',
+          { count: MIN_MASTER_PASSWORD_LENGTH },
+        ),
+      );
     }
     await registerArgon2();
     await runExclusive(this.filePath, async () => {
@@ -197,7 +213,7 @@ export class KdbxVault {
       try {
         disk = await kdbxweb.Kdbx.load(bytes.slice(0), toCredentials(currentPassword));
       } catch {
-        throw new VaultError('Das aktuelle Master-Passwort ist falsch.');
+        throw new VaultError(withErrorCode('Das aktuelle Master-Passwort ist falsch.', 'vault.currentPasswordWrong'));
       }
       await this.withRollback(open, async () => {
         if (!isSameContent(bytes, open.synced)) {
@@ -441,10 +457,16 @@ export class KdbxVault {
       const isKeyWrong = error instanceof kdbxweb.KdbxError && error.code === kdbxweb.Consts.ErrorCodes.InvalidKey;
       throw new VaultError(
         isKeyWrong
-          ? 'Das Master-Passwort dieser Datenbank wurde an anderer Stelle geändert. Es wurde nichts gespeichert ' +
-              'und nichts überschrieben. Bitte den Tresor sperren und mit dem neuen Passwort entsperren.'
-          : 'Die Tresor-Datei wurde von außen geändert und ist nicht lesbar (vielleicht läuft noch eine ' +
-              'Synchronisierung). Es wurde nichts gespeichert und nichts überschrieben. Bitte später erneut versuchen.',
+          ? withErrorCode(
+              'Das Master-Passwort dieser Datenbank wurde an anderer Stelle geändert. Es wurde nichts gespeichert ' +
+                'und nichts überschrieben. Bitte den Tresor sperren und mit dem neuen Passwort entsperren.',
+              'vault.passwordChangedElsewhere',
+            )
+          : withErrorCode(
+              'Die Tresor-Datei wurde von außen geändert und ist nicht lesbar (vielleicht läuft noch eine ' +
+                'Synchronisierung). Es wurde nichts gespeichert und nichts überschrieben. Bitte später erneut versuchen.',
+              'vault.fileUnreadableAfterChange',
+            ),
         { cause: error },
       );
     }
@@ -454,8 +476,11 @@ export class KdbxVault {
       throw error instanceof VaultError
         ? error
         : new VaultError(
-            'Die Änderungen eines anderen Geräts konnten nicht zusammengeführt werden. Es wurde nichts ' +
-              'gespeichert und nichts überschrieben.',
+            withErrorCode(
+              'Die Änderungen eines anderen Geräts konnten nicht zusammengeführt werden. Es wurde nichts ' +
+                'gespeichert und nichts überschrieben.',
+              'vault.mergeFailed',
+            ),
             { cause: error },
           );
     }
@@ -484,7 +509,10 @@ export class KdbxVault {
       known = current;
     }
     throw new VaultError(
-      'Die Tresor-Datei wird gerade laufend von außen geändert. Es wurde nichts gespeichert. Bitte erneut versuchen.',
+      withErrorCode(
+        'Die Tresor-Datei wird gerade laufend von außen geändert. Es wurde nichts gespeichert. Bitte erneut versuchen.',
+        'vault.fileBusy',
+      ),
     );
   }
 
@@ -493,7 +521,10 @@ export class KdbxVault {
       await kdbxweb.Kdbx.load(data.slice(0), credentials);
     } catch (error) {
       throw new VaultError(
-        'Der neu verschlüsselte Tresor ließ sich zur Probe nicht wieder öffnen. Die Datei wurde nicht ersetzt.',
+        withErrorCode(
+          'Der neu verschlüsselte Tresor ließ sich zur Probe nicht wieder öffnen. Die Datei wurde nicht ersetzt.',
+          'vault.verifyFailed',
+        ),
         { cause: error },
       );
     }
@@ -509,14 +540,16 @@ export class KdbxVault {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return undefined;
       }
-      throw new VaultError('Die Tresor-Datei konnte nicht gelesen werden.', { cause: error });
+      throw new VaultError(withErrorCode('Die Tresor-Datei konnte nicht gelesen werden.', 'vault.readFailed'), {
+        cause: error,
+      });
     }
   }
 
   private async requireFile(): Promise<ArrayBuffer> {
     const bytes = await this.readFile();
     if (bytes === undefined) {
-      throw new VaultError('Keine Tresor-Datei gefunden.');
+      throw new VaultError(withErrorCode('Keine Tresor-Datei gefunden.', 'vault.fileMissing'));
     }
     return bytes;
   }
@@ -529,10 +562,14 @@ export class KdbxVault {
     try {
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(tmpPath, new Uint8Array(data), { flush: true });
-      await fs.rename(tmpPath, target);
+      await renameWithRetry(tmpPath, target);
     } catch (error) {
       await fs.rm(tmpPath, { force: true }).catch(() => undefined);
-      throw new VaultError('Der Tresor konnte nicht gespeichert werden.', { cause: error });
+      const reason = (error as NodeJS.ErrnoException).code ?? 'unknown';
+      throw new VaultError(
+        withErrorCode(`Der Tresor konnte nicht gespeichert werden (${reason}).`, 'vault.saveFailed', { reason }),
+        { cause: error },
+      );
     }
   }
 
@@ -543,7 +580,7 @@ export class KdbxVault {
 
   private requireOpen(): OpenVault {
     if (!this.open) {
-      throw new VaultError('Der Tresor ist nicht entsperrt.');
+      throw new VaultError(withErrorCode('Der Tresor ist nicht entsperrt.', 'vault.locked'));
     }
     return this.open;
   }
@@ -572,7 +609,7 @@ export class KdbxVault {
   private requireEntry(db: kdbxweb.Kdbx, id: string): kdbxweb.KdbxEntry {
     const entry = this.findEntry(db, id);
     if (!entry) {
-      throw new VaultError('Eintrag nicht gefunden.');
+      throw new VaultError(withErrorCode('Eintrag nicht gefunden.', 'vault.entryMissing'));
     }
     return entry;
   }

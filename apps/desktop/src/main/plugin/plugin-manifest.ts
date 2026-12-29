@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { PLUGIN_PERMISSIONS, type PluginPermission } from '@ssh-central/ipc-contracts';
+import { PLUGIN_PERMISSIONS, type PluginPermission, withErrorCode } from '@ssh-central/ipc-contracts';
 import { assertPluginId, resolvePluginEntry } from './plugin-id.js';
 import { parseRepositoryField } from './plugin-repo.js';
 import type { PluginManifest } from './types.js';
@@ -95,7 +95,7 @@ export async function findPluginDir(root: string): Promise<string> {
       return join(root, entry.name);
     }
   }
-  throw new Error('Kein package.json im Plugin-Archiv gefunden.');
+  throw new Error(withErrorCode('Kein package.json im Plugin-Archiv gefunden.', 'plugin.invalidArchive'));
 }
 
 async function hasManifest(dir: string): Promise<boolean> {

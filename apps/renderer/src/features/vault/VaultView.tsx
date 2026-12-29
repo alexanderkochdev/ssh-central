@@ -39,6 +39,7 @@ import { KeyImportDialog } from './KeyImportDialog.js';
 import { KeyEditDialog } from './KeyEditDialog.js';
 import { CopyPasswordConfirmDialog } from './CopyPasswordConfirmDialog.js';
 import { formatKeySummary } from './key-edit.js';
+import { errorText } from '../../i18n/error-text.js';
 
 type TresorTab = 'passwords' | 'keys';
 
@@ -124,7 +125,7 @@ export function VaultView() {
         pushNotification({
           type: 'error',
           title: t('clipboard.copyFailed'),
-          message: (err as Error).message,
+          message: errorText(err, t),
         }),
       );
     }
@@ -147,7 +148,7 @@ export function VaultView() {
         pushNotification({
           type: 'error',
           title: t('clipboard.copyFailed'),
-          message: (err as Error).message,
+          message: errorText(err, t),
         }),
       );
     }
@@ -171,7 +172,7 @@ export function VaultView() {
         pushNotification({
           type: 'error',
           title: t('clipboard.copyFailed'),
-          message: (err as Error).message,
+          message: errorText(err, t),
         }),
       );
     }
@@ -190,7 +191,7 @@ export function VaultView() {
         pushNotification({
           type: 'error',
           title: t('vault.deleteFailed'),
-          message: (err as Error).message,
+          message: errorText(err, t),
         }),
       );
     }

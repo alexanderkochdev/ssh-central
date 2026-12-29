@@ -22,6 +22,7 @@ import {
   type SftpFileEncoding,
   type UserSettingsValues,
   type VaultSettingsValues,
+  withErrorCode,
 } from '@ssh-central/ipc-contracts';
 import type { HostConnectionConfig } from '@ssh-central/ssh-core';
 import { electronSafeStorage, isInsecureStorageBackend } from '../services/safe-storage.js';
@@ -129,7 +130,14 @@ interface PluginConsent {
 /** Die neue Version liess sich nicht laden und gilt als nicht installiert. */
 export class PluginLoadError extends Error {
   constructor(name: string, cause: unknown) {
-    super(`Plugin "${name}" konnte nicht geladen werden. Es gilt wieder der vorherige Stand.`, { cause });
+    super(
+      withErrorCode(
+        `Plugin "${name}" konnte nicht geladen werden. Es gilt wieder der vorherige Stand.`,
+        'plugin.loadFailed',
+        { name },
+      ),
+      { cause },
+    );
     this.name = 'PluginLoadError';
   }
 }
@@ -340,11 +348,18 @@ export class PluginManager {
       const unpackedDir = await findPluginDir(workDir);
       const manifest = await readValidatedManifest(unpackedDir);
       if (!manifest) {
-        throw new Error('Kein gueltiges Plugin-Manifest (package.json) im Archiv gefunden.');
+        throw new Error(
+          withErrorCode('Kein gueltiges Plugin-Manifest (package.json) im Archiv gefunden.', 'plugin.invalidArchive'),
+        );
       }
       if (manifest.isEsModule) {
         // Node kann ES-Module nicht neu laden: nach einem Update liefe der alte Code weiter.
-        throw new Error('Plugins muessen CommonJS sein (main als .cjs oder ohne "type": "module").');
+        throw new Error(
+          withErrorCode(
+            'Plugins muessen CommonJS sein (main als .cjs oder ohne "type": "module").',
+            'plugin.notCommonJs',
+          ),
+        );
       }
       return await task(unpackedDir, manifest);
     } finally {
@@ -604,7 +619,7 @@ export class PluginManager {
 
   async getTab(plugin: string, tabId: string): Promise<PluginTabData> {
     const entry = this.tabProviders.get(`${plugin}:${tabId}`);
-    if (!entry) throw new Error(`Tab "${plugin}:${tabId}" nicht gefunden.`);
+    if (!entry) throw new Error(withErrorCode(`Tab "${plugin}:${tabId}" nicht gefunden.`, 'plugin.tabMissing'));
     const data = await entry.provider(tabId, { url: entry.url });
     if (data?.url) {
       // Relative Plugin-URL IMMER gegen plugin:// aufloesen. Ein relativer Wert wuerde
@@ -832,6 +847,7 @@ export class PluginManager {
     const granted = await this.services.dialog(
       {
         kind: 'confirm',
+        permission,
         title: 'Plugin-Berechtigung angefragt',
         message: `Das Plugin "${name}" moechte auf "${permission}" zugreifen. Erlauben?`,
         okLabel: 'Erlauben',
@@ -899,7 +915,7 @@ export class PluginManager {
   private async grantApproval(name: string): Promise<void> {
     const plugin = this.loaded.find((p) => p.name === name);
     if (!plugin) {
-      throw new Error(`Plugin "${name}" ist nicht installiert.`);
+      throw new Error(withErrorCode(`Plugin "${name}" ist nicht installiert.`, 'plugin.notInstalled', { name }));
     }
     const all = this.readConsent();
     all[plugin.name] = { requested: [...plugin.requestedPermissions] };

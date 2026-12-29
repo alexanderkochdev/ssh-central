@@ -12,6 +12,7 @@ import {
   type UserSettingsValues,
   type VaultSettingsPatch,
   type VaultSettingsValues,
+  withErrorCode,
 } from '@ssh-central/ipc-contracts';
 import { pendingVaultAccess } from '@ssh-central/vault';
 import { VaultService } from './services/vault-service.js';
@@ -47,6 +48,7 @@ import { GitHubTokenStore } from './plugin/github-token-store.js';
 import { PluginUpdateChecker } from './plugin/plugin-update-checker.js';
 import { RemotePluginInstaller } from './plugin/remote-installer.js';
 import { electronSafeStorage } from './services/safe-storage.js';
+import { withCauseLogging } from './services/error-causes.js';
 
 // MUSS vor app.whenReady() erfolgen (privilegierte Schema-Registrierung).
 registerSchemePrivileges();
@@ -196,11 +198,11 @@ app.whenReady().then(async () => {
   // durchläuft dabei die Plugin-Middleware-Kette (Erweitern/Überschreiben).
   const getConfig = async (hostId: string) => {
     if (!vault.underlying.isUnlocked) {
-      throw new Error('Der Tresor ist gesperrt. Bitte zuerst entsperren.');
+      throw new Error(withErrorCode('Der Tresor ist gesperrt. Bitte zuerst entsperren.', 'vault.locked'));
     }
     const host = hosts.getById(hostId);
     if (!host) {
-      throw new Error('Host nicht gefunden.');
+      throw new Error(withErrorCode('Host nicht gefunden.', 'host.missing'));
     }
     return plugins!.resolveConnectionConfig(host, () =>
       Promise.resolve(resolveConnectionConfig(host, vault.underlying)),
@@ -451,7 +453,7 @@ app.whenReady().then(async () => {
         applyUserSettings(values);
         return values;
       }
-      const values = await vaultSettings!.update(request.patch as VaultSettingsPatch);
+      const values = await withCauseLogging(vaultSettings!.update(request.patch as VaultSettingsPatch));
       applyVaultSettings(values);
       emitSettings('vault', values);
       return values;
