@@ -158,7 +158,7 @@ export function VaultGate() {
         {error && <Alert severity="error">{error}</Alert>}
 
         {needsSetup ? (
-          <form onSubmit={handleSetup} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Box component="form" onSubmit={handleSetup} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField
               label={t('vault.masterPassword')}
               type="password"
@@ -181,14 +181,14 @@ export function VaultGate() {
             <Button type="submit" variant="contained" size="large" disabled={loading}>
               {loading ? <CircularProgress size={22} /> : t('vault.create')}
             </Button>
-          </form>
+          </Box>
         ) : (
-          <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Box component="form" onSubmit={handleUnlock} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField label={t('vault.masterPassword')} type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth autoFocus required />
             <Button type="submit" variant="contained" size="large" disabled={loading}>
               {loading ? <CircularProgress size={22} /> : t('vault.unlock')}
             </Button>
-          </form>
+          </Box>
         )}
       </Box>
 

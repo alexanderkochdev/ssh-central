@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import Box from '@mui/material/Box';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -67,7 +68,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>{t('vault.keyEditTitle')}</DialogTitle>
-      <form onSubmit={submit}>
+      <Box component="form" onSubmit={submit}>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField
@@ -93,7 +94,7 @@ export function KeyEditDialog({ open, entry, onClose, onSaved }: KeyEditDialogPr
             {t('action.save')}
           </Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   );
 }

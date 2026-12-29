@@ -149,7 +149,7 @@ export function SessionBar({ sessionId }: SessionBarProps) {
           }}
         >
           <EditIcon sx={{ width: 13, height: 13 }} />
-          <span>{sessionName || t('session.namePlaceholder')}</span>
+          <Typography component="span" variant="inherit">{sessionName || t('session.namePlaceholder')}</Typography>
         </Box>
       )}
     </Box>

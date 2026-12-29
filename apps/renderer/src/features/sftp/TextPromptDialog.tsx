@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -37,7 +38,7 @@ export function TextPromptDialog({ open, title, label, initialValue = '', onCanc
   return (
     <Dialog open={open} onClose={onCancel} fullWidth maxWidth="xs">
       <DialogTitle>{title}</DialogTitle>
-      <form onSubmit={submit}>
+      <Box component="form" onSubmit={submit}>
         <DialogContent>
           <TextField label={label} value={value} onChange={(e) => setValue(e.target.value)} autoFocus fullWidth />
         </DialogContent>
@@ -45,7 +46,7 @@ export function TextPromptDialog({ open, title, label, initialValue = '', onCanc
           <Button onClick={onCancel}>{t('action.cancel')}</Button>
           <Button type="submit" variant="contained">OK</Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   );
 }

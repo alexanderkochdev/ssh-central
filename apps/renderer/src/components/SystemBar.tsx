@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
 import type { SystemStats } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../i18n/useTranslation.js';
 
@@ -53,20 +54,20 @@ export function SystemBar() {
         flexShrink: 0,
       }}
     >
-      <span title={t('system.cpu')}>{t('system.cpu')} {stats.cpu.appPercent}%</span>
-      <span title={t('system.ram')}>{t('system.ram')} {stats.memory.appRssMb} MB</span>
+      <Typography component="span" variant="inherit" title={t('system.cpu')}>{t('system.cpu')} {stats.cpu.appPercent}%</Typography>
+      <Typography component="span" variant="inherit" title={t('system.ram')}>{t('system.ram')} {stats.memory.appRssMb} MB</Typography>
       {stats.gpu.name && (
-        <span title={stats.gpu.name}>
+        <Typography component="span" variant="inherit" title={stats.gpu.name}>
           {t('system.gpu')} {stats.gpu.name}
-        </span>
+        </Typography>
       )}
-      <span title={t('system.disk')}>{t('system.disk')} {stats.disk.appDataMb} MB</span>
-      <span title={t('system.network')}>
+      <Typography component="span" variant="inherit" title={t('system.disk')}>{t('system.disk')} {stats.disk.appDataMb} MB</Typography>
+      <Typography component="span" variant="inherit" title={t('system.network')}>
         ↓ {stats.network.downKbps} KB/s · ↑ {stats.network.upKbps} KB/s
-      </span>
-      <span title={t('system.latency')}>
+      </Typography>
+      <Typography component="span" variant="inherit" title={t('system.latency')}>
         {t('system.latency')} {stats.network.latencyMs != null ? `${stats.network.latencyMs} ms` : '—'}
-      </span>
+      </Typography>
     </Box>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
@@ -73,17 +74,20 @@ export function DebugLog({
       ref={boxRef}
     >
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, color: '#ddd' }}>
-        <span>Debug</span>
+        <Typography component="span" variant="inherit">Debug</Typography>
         <IconButton size="small" color="inherit" onClick={() => setOpen(false)} sx={{ p: 0 }}>
           ✕
         </IconButton>
       </Box>
       {entries.map((entry, i) => (
-        <div key={i}>
-          <span style={{ color: '#7aa' }}>{entry.time}</span> {entry.msg}
-        </div>
+        <Box key={i}>
+          <Typography component="span" variant="inherit" sx={{ color: '#7aa' }}>
+            {entry.time}
+          </Typography>{' '}
+          {entry.msg}
+        </Box>
       ))}
-      {entries.length === 0 && <div style={{ color: '#777' }}>(keine Schritte)</div>}
+      {entries.length === 0 && <Box sx={{ color: '#777' }}>(keine Schritte)</Box>}
     </Box>
   );
 }

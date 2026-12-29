@@ -47,12 +47,13 @@ export function PrivateKeyEditor({ value, isDisabled, onChange, onError }: Priva
         <Button variant="outlined" size="small" disabled={isDisabled} onClick={() => fileInputRef.current?.click()}>
           {t('vault.importKeyFile')}
         </Button>
-        <input
+        <Box
+          component="input"
           ref={fileInputRef}
           type="file"
           hidden
           accept=".pem,.key,.txt"
-          onChange={(e) => void handleFileChange(e)}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => void handleFileChange(e)}
         />
       </Box>
     </>

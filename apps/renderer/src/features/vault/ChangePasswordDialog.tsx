@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -39,7 +40,7 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>Master-Passwort aendern</DialogTitle>
-      <form onSubmit={submit}>
+      <Box component="form" onSubmit={submit}>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Aktuelles Passwort" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} fullWidth required autoFocus />
@@ -61,7 +62,7 @@ export function ChangePasswordDialog({ open, onClose }: ChangePasswordDialogProp
             Aendern
           </Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   );
 }
