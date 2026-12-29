@@ -8,6 +8,8 @@ import {
   type UserSettingsValues,
   type VaultSettingsValues,
 } from '@ssh-central/ipc-contracts';
+import { buildContextMenuItems } from '../src/features/sftp/contextMenuItems.js';
+import type { PaneEntry } from '../src/features/sftp/FilePane.js';
 import { joinLocalPath, useSftpActions, type SftpActions } from '../src/features/sftp/useSftpActions.js';
 import { clearDragPayload, type DragPayload } from '../src/features/sftp/drag-payload.js';
 
@@ -82,6 +84,7 @@ function setup(
       createFileLocal: vi.fn().mockResolvedValue(undefined),
       renameLocal: vi.fn().mockResolvedValue(undefined),
       deleteLocal: vi.fn().mockResolvedValue(undefined),
+      listOpeners: vi.fn().mockResolvedValue([{ id: 'vscode', name: 'VS Code', command: 'code' }]),
       openWith: vi.fn().mockResolvedValue(undefined),
       openInVscode: vi.fn().mockResolvedValue(undefined),
       pathForFile: vi.fn((file: { name: string }) => `C:\\os\\${file.name}`),
@@ -235,6 +238,37 @@ describe('useSftpActions', () => {
     act(() => get().handleOpenChosen('code', true));
     expect(api.sftp.openRemote).toHaveBeenCalledWith(expect.objectContaining({ openerId: 'code' }));
     expect(setVault).toHaveBeenCalledWith({ fileOpeners: { txt: 'code' } });
+  });
+
+  it('openFile nutzt das gemerkte Programm vor dem Standard', async () => {
+    const { get, api } = setup({ defaultOpener: '__ask__', fileOpeners: { txt: 'vscode' } });
+    await act(async () => get().openFile('remote', remoteFile));
+    expect(api.sftp.openRemote).toHaveBeenCalledWith(expect.objectContaining({ openerId: 'vscode' }));
+    expect(get().openFileTarget).toBeNull();
+  });
+
+  it('openFile fragt nach, wenn das gemerkte Programm auf diesem Geraet fehlt', async () => {
+    const { get, api } = setup({ defaultOpener: '__ask__', fileOpeners: { txt: 'kate' } });
+    await act(async () => get().openFile('remote', remoteFile));
+    expect(api.sftp.openRemote).not.toHaveBeenCalled();
+    expect(get().openFileTarget).toEqual({ side: 'remote', entry: remoteFile });
+  });
+
+  it('Kontextmenue: "Oeffnen mit" fragt trotz gemerktem Programm, nur bei Dateien', () => {
+    const { get } = setup({ fileOpeners: { txt: 'vscode' } });
+    const menuFor = (entry: PaneEntry) =>
+      buildContextMenuItems({
+        t: (key) => key,
+        side: 'remote',
+        entry,
+        hasClipboard: false,
+        actions: get(),
+        refresh: vi.fn(),
+        onProperties: vi.fn(),
+      });
+    act(() => menuFor(remoteFile).find((item) => item.label === 'sftp.openWith')!.onClick());
+    expect(get().openFileTarget).toEqual({ side: 'remote', entry: remoteFile });
+    expect(menuFor({ ...remoteFile, isDirectory: true }).some((item) => item.label === 'sftp.openWith')).toBe(false);
   });
 
   it('openInVscode remote nutzt Remote-SSH', () => {

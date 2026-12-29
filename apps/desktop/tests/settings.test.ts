@@ -237,6 +237,24 @@ describe('VaultSettings (pro .kdbx, portabel)', () => {
     expect(reloaded.get().listOrder).toEqual({ hosts: ['b', 'a'], passwords: ['p'], keys: [] });
   });
 
+  it('fileOpeners: uebersteht lock/unlock, ergaenzt je Endung und verwirft ungueltige Werte', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
+    const vault = new KdbxVault(join(dir, 'vault.kdbx'), CHEAP_VAULT);
+    await vault.create('pw-1234567890');
+    const settings = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
+    await settings.load();
+
+    await settings.update({ fileOpeners: { txt: 'notepad', md: 'vscode' } });
+    await settings.update({ fileOpeners: { txt: 'vscode', log: 1, conf: '' } as never });
+    await settings.update({ fileOpeners: 'kaputt' as never });
+
+    vault.lock();
+    await vault.unlock('pw-1234567890');
+    const reloaded = new VaultSettings(new KdbxVaultSettingsStorage(() => vault));
+    await reloaded.load();
+    expect(reloaded.get().fileOpeners).toEqual({ txt: 'vscode', md: 'vscode' });
+  });
+
   it('zwei Geraete: eine Aenderung ueberschreibt keine fremden Settings', async () => {
     dir = await mkdtemp(join(tmpdir(), 'ssh-central-vaults-'));
     const file = join(dir, 'vault.kdbx');
