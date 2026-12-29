@@ -21,7 +21,8 @@ export class SessionWindowManager {
 
   constructor(private readonly services: AppServices) {}
 
-  open(kind: SessionWindowKind, id: string, sessionId?: string): string {
+  /** `shouldFocus: false` zeigt das Fenster, ohne dem Nutzer den Fokus zu nehmen. */
+  open(kind: SessionWindowKind, id: string, sessionId?: string, shouldFocus = true): string {
     // Hostname fuer einen sprechenden Fenstertitel in der Taskleiste.
     const host = this.services.hosts.getById(id);
     const hostName = host?.name ?? id;
@@ -42,6 +43,7 @@ export class SessionWindowManager {
       autoHideMenuBar: true,
       backgroundColor: '#0f1720',
       title,
+      show: shouldFocus,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         contextIsolation: true,
@@ -50,6 +52,10 @@ export class SessionWindowManager {
       },
     });
 
+    if (!shouldFocus) {
+      win.once('ready-to-show', () => win.showInactive());
+    }
+
     // Seitentitel ("SSH Central") darf den sprechenden Fenstertitel nicht ueberschreiben.
     win.on('page-title-updated', (event) => event.preventDefault());
 
@@ -57,9 +63,7 @@ export class SessionWindowManager {
     // Ein optionaler `session`-Query haengt ein Fenster an eine bestehende (geteilte) Session.
     const query = sessionId ? `?session=${sessionId}` : '';
     const devUrl = process.env.VITE_DEV_SERVER_URL;
-    const url = devUrl
-      ? `${devUrl}/#/${kind}/${id}${query}`
-      : `${rendererUrl()}#/${kind}/${id}${query}`;
+    const url = devUrl ? `${devUrl}/#/${kind}/${id}${query}` : `${rendererUrl()}#/${kind}/${id}${query}`;
     void win.loadURL(url);
 
     this.windows.set(key, win);
@@ -80,13 +84,26 @@ export class SessionWindowManager {
 
   /** Öffnet ein Terminal-Fenster für eine bereits erzeugte Session. Beim Schließen
    *  des Fensters wird die Session sauber beendet (feuert ssh:event/sessionClosed). */
-  openTerminalWindow(hostId: string, sessionId: string): string {
-    const key = this.open('terminal', hostId, sessionId);
+  openTerminalWindow(hostId: string, sessionId: string, shouldFocus = true): string {
+    const key = this.open('terminal', hostId, sessionId, shouldFocus);
     const win = this.windows.get(key);
     win?.on('closed', () => {
       this.services.ssh.disconnect(sessionId);
     });
     return key;
+  }
+
+  /** Zeigt eine laufende Session in einem Fenster; gibt es schon eines, wird es wiederverwendet. */
+  attachTerminalWindow(hostId: string, sessionId: string, shouldFocus: boolean): string {
+    const existingKey = this.sessionToKey.get(sessionId);
+    const existing = existingKey === undefined ? undefined : this.windows.get(existingKey);
+    if (existingKey === undefined || !existing || existing.isDestroyed()) {
+      return this.openTerminalWindow(hostId, sessionId, shouldFocus);
+    }
+    if (shouldFocus) {
+      existing.show();
+    }
+    return existingKey;
   }
 
   /** Öffnet ein SFTP-Fenster (Dateimanager) für den Host. */

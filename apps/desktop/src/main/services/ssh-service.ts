@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder';
 import {
   CommandRunner,
   ConnectionManager,
@@ -24,6 +25,8 @@ export class SshService {
   private readonly terminals = new Map<string, TerminalSession>();
   /** Ausgabe je Session bis zur ersten Uebernahme durch ein Terminal-Fenster (siehe attach). */
   private readonly replays = new Map<string, { chunks: string[]; size: number }>();
+  /** Nur Sessions mit gesteuerter Eingabe (Plugin-Shells); alle anderen nehmen Eingaben immer an. */
+  private readonly inputGates = new Map<string, { isOpen: boolean; hasInput: boolean }>();
 
   constructor(
     private readonly getConfig: (hostId: string) => Promise<HostConnectionConfig>,
@@ -48,8 +51,9 @@ export class SshService {
 
     // Der Stream fliesst bereits: bis hierher und bis sessionCreated darf kein await stehen,
     // sonst gehen die ersten Ausgaben verloren.
+    const decoder = new StringDecoder('utf8');
     terminal.onData((chunk) => {
-      const data = chunk.toString('utf8');
+      const data = decoder.write(chunk);
       this.record(terminal.id, data);
       this.emit({ type: 'sessionData', sessionId: terminal.id, data });
     });
@@ -73,6 +77,7 @@ export class SshService {
       this.infos.delete(terminal.id);
       this.terminals.delete(terminal.id);
       this.replays.delete(terminal.id);
+      this.inputGates.delete(terminal.id);
     });
 
     this.emit({ type: 'sessionCreated', session: info });
@@ -116,6 +121,53 @@ export class SshService {
     this.terminals.get(sessionId)?.write(data);
   }
 
+  /** Eingabe aus einem Terminal-Fenster; bei gesperrter Eingabe wird sie verworfen. */
+  writeInput(sessionId: string, data: string): void {
+    const gate = this.inputGates.get(sessionId);
+    if (gate && !gate.isOpen) {
+      return;
+    }
+    if (gate) {
+      gate.hasInput = true;
+    }
+    this.write(sessionId, data);
+  }
+
+  /** Steuert, ob Eingaben aus dem Terminal-Fenster die Session erreichen. */
+  setInputAllowed(sessionId: string, isAllowed: boolean): void {
+    if (this.terminals.has(sessionId)) {
+      this.inputGates.set(sessionId, {
+        isOpen: isAllowed,
+        hasInput: this.inputGates.get(sessionId)?.hasInput ?? false,
+      });
+    }
+  }
+
+  /** Meldet einmalig, ob seit dem letzten Aufruf im Fenster getippt wurde. */
+  takeInputFlag(sessionId: string): boolean {
+    const gate = this.inputGates.get(sessionId);
+    const hasInput = gate?.hasInput ?? false;
+    if (gate) {
+      gate.hasInput = false;
+    }
+    return hasInput;
+  }
+
+  /** Zeigt Text im Terminal-Fenster an, ohne ihn an den Host zu senden. */
+  show(sessionId: string, data: string): void {
+    if (this.terminals.has(sessionId)) {
+      this.record(sessionId, data);
+      this.emit({ type: 'sessionData', sessionId, data });
+    }
+  }
+
+  /** Leert den Wiedergabepuffer, solange noch kein Fenster die Session uebernommen hat. */
+  clearReplay(sessionId: string): void {
+    if (this.replays.has(sessionId)) {
+      this.replays.set(sessionId, { chunks: [], size: 0 });
+    }
+  }
+
   disconnect(sessionId: string): void {
     if (!this.terminals.has(sessionId)) {
       return;
@@ -126,6 +178,7 @@ export class SshService {
     // sessionClosed/Status emittiert.
     this.terminals.delete(sessionId);
     this.replays.delete(sessionId);
+    this.inputGates.delete(sessionId);
     if (current) {
       this.infos.delete(sessionId);
     }
@@ -148,6 +201,12 @@ export class SshService {
   onData(sessionId: string, listener: (chunk: Buffer) => void): () => void {
     const terminal = this.terminals.get(sessionId);
     return terminal ? terminal.onData(listener) : () => {};
+  }
+
+  /** Wie onData, aber als Text: Zeichen, die auf zwei Pakete verteilt ankommen, bleiben ganz. */
+  onText(sessionId: string, listener: (text: string) => void): () => void {
+    const decoder = new StringDecoder('utf8');
+    return this.onData(sessionId, (chunk) => listener(decoder.write(chunk)));
   }
 
   /** Registriert einen Listener fuer das Ende einer Session (gibt Unsubscribe zurueck). */

@@ -197,7 +197,7 @@ api.ssh.listSessions(): Promise<SessionInfo[]>
 // Aliasse bleiben ueber mehrere `run()`-Aufrufe erhalten. Aufrufe laufen nacheinander;
 // Timeout sendet Ctrl+C.
 api.ssh.openSession(hostId): Promise<{ sessionId }>
-api.ssh.run(sessionId, command, { timeoutMs? }): Promise<{
+api.ssh.run(sessionId, command, { timeoutMs?, label? }): Promise<{
   success: boolean;
   exitCode?: number;
   output: string;
@@ -252,6 +252,7 @@ api.sftp.writeFile(hostId, path, data, { encoding? }): Promise<void> // max. 10 
 api.windows.openPanel(url, opts?): Promise<{ id }>          // generisches Panel (plugin://-UI)
 api.windows.closePanel(id): Promise<void>                    // Panel schliessen
 api.windows.openTerminal(hostId, { command? }): Promise<{ id, sessionId }>
+api.windows.attachSession(sessionId, { focus? }): Promise<{ id }>  // Session aus ssh.openSession zeigen
 api.windows.openSftp(hostId): Promise<{ id }>
 api.windows.closeWindow(id): Promise<void>                   // beliebiges Fenster schliessen
 ```
@@ -259,8 +260,10 @@ api.windows.closeWindow(id): Promise<void>                   // beliebiges Fenst
 - `openTerminal` erzeugt ein echtes Terminal-Fenster mit **geteilter Session**
   (keine Duplikat-Verbindung); `sessionId` ist via `api.terminal.*` steuerbar. Beim
   Schliessen des Fensters endet die Session (`ssh:event/sessionClosed`).
+- `attachSession` zeigt eine Session aus `api.ssh.openSession` in einem Fenster. Eingaben erreichen nur laufende
+  Kommandos (z. B. ein sudo-Passwort); `focus: false` oeffnet es im Hintergrund.
 - `openSftp` oeffnet den SFTP-Dateimanager des Hosts in einem eigenen Fenster.
-- Benoetigte Berechtigungen: `openTerminal` → `terminal` + `windows`;
+- Benoetigte Berechtigungen: `openTerminal`/`attachSession` → `terminal` + `windows`;
   `openSftp` → `sftp` + `windows`; `closeWindow`/`openPanel` → `windows`.
 
 ---

@@ -299,6 +299,8 @@ export interface PluginApi {
       command: string,
       opts?: {
         timeoutMs?: number;
+        /** Zeile, die ein Fenster an der Session vor der Ausgabe anzeigt (z. B. das lesbare Kommando). */
+        label?: string;
       },
     ): Promise<ShellCommandResult>;
     /** Schliesst eine persistente Shell-Session (Permission 'terminal'). */
@@ -337,6 +339,12 @@ export interface PluginApi {
      *  Session (keine Duplikat-Verbindung); `sessionId` kann via `api.terminal.*`
      *  zur Steuerung derselben Session verwendet werden. */
     openTerminal(hostId: string, opts?: { command?: string }): Promise<{ id: string; sessionId: string }>;
+    /**
+     * Zeigt eine Session aus `api.ssh.openSession` in einem Terminal-Fenster (Permissions 'terminal' + 'windows').
+     * Ein bereits offenes Fenster wird wiederverwendet. Eingaben erreichen nur laufende Kommandos (z. B. ein
+     * sudo-Passwort). Schliesst der Nutzer das Fenster, endet die Session. `focus` (Default true) holt es nach vorn.
+     */
+    attachSession(sessionId: string, opts?: { focus?: boolean }): Promise<{ id: string }>;
     /** Oeffnet ein eigenes SFTP-Fenster (Dateimanager) fuer den Host. */
     openSftp(hostId: string): Promise<{ id: string }>;
     /** Schliesst ein zuvor geoeffnetes Fenster (Panel, Terminal oder SFTP). */
