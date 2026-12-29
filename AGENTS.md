@@ -183,6 +183,15 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Windows-Volume-Namen** (`fs.ipc.ts`) kosten einen PowerShell-Start: gecacht (60 s TTL),
   dedupliziert, beim App-Start vorgewaermt; Laufwerksbuchstaben werden parallel geprueft.
 
+## UI nur mit MUI (Pflicht)
+
+- **Kein rohes HTML in JSX** (`apps/renderer`, `packages/ui`): nur MUI- und eigene Komponenten. Wird ein bestimmtes
+  Element gebraucht, ueber MUI rendern: `<Box component="form">`, `<Typography component="code">`. Das gilt auch fuer
+  Container fremder Bibliotheken (`<Box ref>`).
+- ESLint erzwingt das (`no-restricted-syntax` in `eslint.config.mjs`). Der Altbestand steht dort in
+  `rawHtmlLegacyFiles` und warnt nur; die Liste darf nur kuerzer werden (Issue #63).
+- Gestaltung ueber `sx` und das Theme, nicht ueber `style` oder eigene CSS-Dateien.
+
 ## i18n (Pflicht)
 
 - **Voller DE/EN-Support**: Alle UI-Texte ueber `useTranslation().t('key')` ausgeben.
