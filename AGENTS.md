@@ -188,8 +188,8 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
 - **Kein rohes HTML in JSX** (`apps/renderer`, `packages/ui`): nur MUI- und eigene Komponenten. Wird ein bestimmtes
   Element gebraucht, ueber MUI rendern: `<Box component="form">`, `<Typography component="code">`. Das gilt auch fuer
   Container fremder Bibliotheken (`<Box ref>`).
-- ESLint erzwingt das (`no-restricted-syntax` in `eslint.config.mjs`). Der Altbestand steht dort in
-  `rawHtmlLegacyFiles` und warnt nur; die Liste darf nur kuerzer werden (Issue #63).
+- ESLint erzwingt das (`no-restricted-syntax` in `eslint.config.mjs`), ohne Ausnahmen.
+- `Typography` in Fliesstext braucht `variant="inherit"`, sonst setzt es Schriftgroesse und Zeilenhoehe neu.
 - Gestaltung ueber `sx` und das Theme, nicht ueber `style` oder eigene CSS-Dateien.
 
 ## i18n (Pflicht)

@@ -113,12 +113,13 @@ export function PluginPanel({ plugin, tabId }: PluginPanelProps) {
           </IconButton>
         </Box>
         <Box sx={{ flex: 1, minHeight: 0 }}>
-          <iframe
+          <Box
+            component="iframe"
             ref={iframeRef}
             src={data.url}
             title={data.title}
             sandbox="allow-scripts allow-same-origin"
-            style={{ width: '100%', height: '100%', border: 'none', background: 'transparent' }}
+            sx={{ width: '100%', height: '100%', border: 'none', background: 'transparent' }}
           />
         </Box>
       </Box>

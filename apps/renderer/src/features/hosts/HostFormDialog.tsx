@@ -213,7 +213,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>{isEditing ? t('hosts.editTitle') : t('hosts.addTitle')}</DialogTitle>
-      <form onSubmit={submit}>
+      <Box component="form" onSubmit={submit}>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
           {error && <Alert severity="error">{error}</Alert>}
 
@@ -225,7 +225,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
           {isEditing && hostKeyFingerprint && (
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
               <Typography variant="body2" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-all' }}>
-                {t('hosts.hostKey')}: <code>{hostKeyFingerprint}</code>
+                {t('hosts.hostKey')}: <Typography component="code" variant="inherit" sx={{ fontFamily: 'monospace' }}>{hostKeyFingerprint}</Typography>
               </Typography>
               {resetHostKey ? (
                 <Typography variant="body2" color="warning.main">
@@ -299,7 +299,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
                 fullWidth
               >
                 <MenuItem value="">
-                  <em>-- {t('hosts.selectKey')} --</em>
+                  <Typography component="em" variant="inherit">-- {t('hosts.selectKey')} --</Typography>
                 </MenuItem>
                 {keyEntries.map((entry) => (
                   <MenuItem key={entry.id} value={entry.id}>
@@ -309,7 +309,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
               </TextField>
               {keyFingerprint && (
                 <Typography variant="body2" color="success.main">
-                  Key ausgewählt: <code>{keyFingerprint}</code>
+                  Key ausgewählt: <Typography component="code" variant="inherit" sx={{ fontFamily: 'monospace' }}>{keyFingerprint}</Typography>
                 </Typography>
               )}
 
@@ -385,7 +385,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
             {busy ? <CircularProgress size={18} /> : t('action.save')}
           </Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   );
 }

@@ -83,10 +83,7 @@ export function SftpBookmarksEditor({ value, onChange, t }: SftpBookmarksEditorP
             primary={bookmark.label || bookmark.path}
             slotProps={{ secondary: { component: 'div' } }}
             secondary={
-              <span>
-                <span>{bookmark.path}</span>
-                {bookmark.description && <span> · {bookmark.description}</span>}
-              </span>
+              <Typography component="span" variant="inherit">{bookmark.description ? `${bookmark.path} · ${bookmark.description}` : bookmark.path}</Typography>
             }
           />
         </ListItem>

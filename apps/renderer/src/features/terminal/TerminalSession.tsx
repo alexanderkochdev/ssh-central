@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import Box from '@mui/material/Box';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -133,5 +134,5 @@ export function TerminalSession({ sessionId, fontSize }: TerminalSessionProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  return <div ref={containerRef} style={{ height: '100%', width: '100%' }} />;
+  return <Box ref={containerRef} sx={{ height: '100%', width: '100%' }} />;
 }

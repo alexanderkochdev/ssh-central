@@ -1,3 +1,5 @@
+import Typography from '@mui/material/Typography';
+import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -45,7 +47,7 @@ export function SftpStartDirectoryDialog({
       <DialogContent sx={{ pt: '8px !important' }}>
         <List dense disablePadding>
           {options.map((option, index) => (
-            <span key={option.key}>
+            <Box key={option.key}>
               {index > 0 && <Divider />}
               <ListItemButton onClick={() => onSelect(option.path)}>
                 {optionIcon(option)}
@@ -53,14 +55,11 @@ export function SftpStartDirectoryDialog({
                   primary={option.label}
                   slotProps={{ secondary: { component: 'div' } }}
                   secondary={
-                    <span>
-                      <span>{option.path}</span>
-                      {option.description && <span> · {option.description}</span>}
-                    </span>
+                    <Typography component="span" variant="inherit">{option.description ? `${option.path} · ${option.description}` : option.path}</Typography>
                   }
                 />
               </ListItemButton>
-            </span>
+            </Box>
           ))}
         </List>
       </DialogContent>

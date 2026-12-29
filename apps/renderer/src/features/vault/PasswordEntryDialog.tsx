@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -58,7 +59,7 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{entry ? 'Eintrag bearbeiten' : 'Passwort-Eintrag anlegen'}</DialogTitle>
-      <form onSubmit={submit}>
+      <Box component="form" onSubmit={submit}>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Titel" value={title} onChange={(e) => setTitle(e.target.value)} fullWidth required autoFocus />
@@ -77,7 +78,7 @@ export function PasswordEntryDialog({ open, entry, onClose, onSaved }: PasswordE
             Speichern
           </Button>
         </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   );
 }
