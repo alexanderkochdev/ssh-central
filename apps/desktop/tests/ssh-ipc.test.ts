@@ -28,3 +28,12 @@ describe('ssh:attach', () => {
     expect(sender.send).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ssh:write', () => {
+  it('reicht Fenster-Eingaben ueber den gesteuerten Weg weiter', () => {
+    const writeInput = vi.fn();
+    registerSshIpc({ ssh: { writeInput } } as never);
+    handlers.get(IpcChannels.sshWrite)!({}, { sessionId: 's1', data: 'x' });
+    expect(writeInput).toHaveBeenCalledWith('s1', 'x');
+  });
+});

@@ -124,6 +124,10 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   `'sftp'`), `windows.*`, `settings.getAll` (`'settings'`), `log`.
   Plugins sind **CommonJS**-Module und laufen mit Node-Rechten im Main (eigene Netzwerk-Server
   moeglich). Referenz: `docs/plugin-development.md`.
+- **Plugin-Shell-Sessions** (`plugin/shell-session.ts`): Kommando und Marker gehen als EINE Gruppe an die Shell
+  (`{ ...; }; printf`), der Marker ist eine unsichtbare OSC-Sequenz. Nie in eine eigene Zeile trennen: sudo und
+  lesende Kommandos verschlucken ihn sonst. `windows.attachSession` haengt ein Fenster an; Fenster-Eingaben laufen ueber
+  `SshService.writeInput` und sind ausserhalb laufender Kommandos gesperrt.
 - Renderer: gesamter Zustand in `store/plugins-store.ts` (Liste, Vorgang, Vorschau, Updates, Hinweise).
   `features/plugins/PluginHost.tsx` haengt in `App.tsx` und damit auch bei gesperrtem Tresor: Start-Check,
   `PluginsDialog`, `PluginPreviewDialog`, `PluginDialogHost`. `PluginUpdateNotice` liegt als Kind im

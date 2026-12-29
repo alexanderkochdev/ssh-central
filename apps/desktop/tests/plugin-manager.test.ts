@@ -48,6 +48,10 @@ function makeManager(dir: string, override?: Partial<PluginServices>): PluginMan
     closeTerminal: async () => {},
     onTerminalData: () => () => {},
     onTerminalClose: () => () => {},
+    setTerminalInput: () => {},
+    takeTerminalInputFlag: () => false,
+    showInTerminal: () => {},
+    clearTerminalReplay: () => {},
     listSessions: () => [],
     exec: async (hostId) => ({ hostId, success: true, exitCode: 0, output: '' }),
     sftpTransfer: async () => ({ id: 't' }),
@@ -61,6 +65,7 @@ function makeManager(dir: string, override?: Partial<PluginServices>): PluginMan
     sftpWriteFile: async () => {},
     openWindow: async () => ({ id: 'w' }),
     closeWindow: async () => {},
+    attachTerminalWindow: async () => ({ id: 'attached' }),
     openTerminalWindow: async () => ({ id: 'tw', sessionId: 's' }),
     openSftpWindow: async () => ({ id: 'sw' }),
     dialog: async () => null,
@@ -761,11 +766,14 @@ describe('PluginManager', () => {
       openTerminal: async () => ({ sessionId: 'shell-1' }),
       writeTerminal: async (_sessionId, data) => {
         writes.push(data);
-        const match = /__SSH_CENTRAL_'\s+'([0-9a-f]+)'/.exec(data);
+        if (data.startsWith('exec ')) {
+          queueMicrotask(() => listeners.get('shell-1')?.('\x1b]7717;ssh-central;ready\x07'));
+        }
+        const match = /ssh-central;%s;%s\\007' '([0-9a-f]+)'/.exec(data);
         if (match?.[1]) {
           const token = match[1];
           const listener = listeners.get('shell-1');
-          queueMicrotask(() => listener?.(`ok\r\n__SSH_CENTRAL_${token}__0\r\n`));
+          queueMicrotask(() => listener?.(`ok\x1b]7717;ssh-central;${token};0\x07`));
         }
       },
       onTerminalData: (sessionId, listener) => {
@@ -806,6 +814,63 @@ describe('PluginManager', () => {
     });
     expect(closedRes.ok).toBe(true);
     expect(closed).toEqual(['shell-1']);
+  });
+
+  it('api.windows.attachSession zeigt nur eigene Sessions und nimmt Eingaben nur waehrend eines Kommandos an', async () => {
+    const steps: string[] = [];
+    let onData: (chunk: string) => void = () => {};
+    const closeListeners: Array<() => void> = [];
+    await installPlugin(
+      'win1',
+      `api.ipc.handle('start', async () => api.ssh.openSession('h1'));
+       api.ipc.handle('attach', async (req) => api.windows.attachSession(req.sessionId, req.opts));
+       api.ipc.handle('run', async (req) => api.ssh.run(req.sessionId, 'ls', { label: 'ls -la' }));`,
+    );
+    const mgr = makeManager(pluginsDir, {
+      openTerminal: async () => ({ sessionId: 'shell-1' }),
+      writeTerminal: async (_sessionId, data) => {
+        if (data.startsWith('exec ')) queueMicrotask(() => onData('\x1b]7717;ssh-central;ready\x07'));
+        const token = /ssh-central;%s;%s\\007' '([0-9a-f]+)'/.exec(data)?.[1];
+        if (token) {
+          steps.push('command');
+          queueMicrotask(() => onData(`\x1b]7717;ssh-central;${token};0\x07`));
+        }
+      },
+      onTerminalData: (_sessionId, listener) => {
+        onData = listener;
+        return () => {};
+      },
+      onTerminalClose: (_sessionId, listener) => {
+        closeListeners.push(() => listener());
+        return () => {};
+      },
+      setTerminalInput: (_sessionId, isAllowed) => void steps.push(isAllowed ? 'unlock' : 'lock'),
+      showInTerminal: (_sessionId, text) => void steps.push(text.includes('$ ls -la') ? 'label' : 'notice'),
+      clearTerminalReplay: () => void steps.push('clear'),
+      attachTerminalWindow: async (hostId, sessionId, shouldFocus) => {
+        steps.push(`attach ${hostId} ${sessionId} ${shouldFocus}`);
+        return { id: 'w1' };
+      },
+    });
+    await mgr.loadAll();
+    await mgr.grantPermission('win1', 'terminal');
+    await mgr.grantPermission('win1', 'windows');
+    const invoke = (channel: string, payload: object) => mgr.invokeIpc({ plugin: 'win1', channel, payload });
+
+    await invoke('start', {});
+    expect(steps.splice(0)).toEqual(['lock', 'command', 'clear']);
+
+    const opts = { focus: false };
+    expect(await invoke('attach', { sessionId: 'shell-1', opts })).toMatchObject({ ok: true, value: { id: 'w1' } });
+    await invoke('attach', { sessionId: 'shell-1' });
+    expect(steps.splice(0)).toEqual(['notice', 'attach h1 shell-1 false', 'attach h1 shell-1 true']);
+
+    await invoke('run', { sessionId: 'shell-1' });
+    expect(steps.splice(0)).toEqual(['label', 'unlock', 'command', 'lock']);
+
+    expect((await invoke('attach', { sessionId: 'foreign' })).ok).toBe(false);
+    closeListeners.forEach((listener) => listener());
+    expect((await invoke('run', { sessionId: 'shell-1' })).error).toContain('Shell-Session');
   });
 
   it('api.ssh.openSession verlangt die "terminal"-Permission', async () => {

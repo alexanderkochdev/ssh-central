@@ -1,8 +1,12 @@
+import { spawnSync } from 'node:child_process';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MAX_COMMAND_OUTPUT_BYTES } from '@ssh-central/ssh-core';
 import {
   buildShellCommand,
+  discardTypedInput,
   extractShellResult,
+  formatCommandLine,
+  formatSessionNotice,
   primeShellSession,
   runShellCommand,
   type ShellSessionChannel,
@@ -59,7 +63,7 @@ async function flushUntil(predicate: () => boolean): Promise<void> {
 }
 
 function tokenOf(written: string): string {
-  const match = /__SSH_CENTRAL_'\s+'([0-9a-f]+)'/.exec(written);
+  const match = /ssh-central;%s;%s\\007' '([0-9a-f]+)'/.exec(written);
   if (!match?.[1]) {
     throw new Error(`Kein Marker-Token in: ${written}`);
   }
@@ -74,20 +78,22 @@ describe('shell-session', () => {
   it('buildShellCommand haengt den Marker an das Kommando und vermeidet ihn im Echo', () => {
     const line = buildShellCommand('echo hi\n', 'abc123');
     expect(line).toBe(
-      "echo hi\nprintf '\\n%s%s__%s\\n' '__SSH_CENTRAL_' 'abc123' \"$?\"\n",
+      "__sshc=''\n__sshc=$__sshc'echo hi'\n" +
+        '{ command eval "$__sshc"\n' +
+        "}; printf '\\033]7717;ssh-central;%s;%s\\007' 'abc123' \"$?\"\n",
     );
     // Der zusammengesetzte Marker taucht im geschriebenen Text nicht vollstaendig auf.
-    expect(line).not.toContain('__SSH_CENTRAL_abc123__');
+    expect(line).not.toContain('ssh-central;abc123;');
   });
 
   it('extractShellResult parst Exit-Code und Ausgabe aus dem Puffer', () => {
-    expect(extractShellResult('hallo\r\n__SSH_CENTRAL_tok__0\r\n', 'tok')).toEqual({
+    expect(extractShellResult('hallo\r\n\x1b]7717;ssh-central;tok;0\x07', 'tok')).toEqual({
       exitCode: 0,
-      output: 'hallo',
+      output: 'hallo\r\n',
     });
-    expect(extractShellResult('__SSH_CENTRAL_tok__7\n', 'tok')).toEqual({ exitCode: 7, output: '' });
+    expect(extractShellResult('\x1b]7717;ssh-central;tok;7\x07', 'tok')).toEqual({ exitCode: 7, output: '' });
     expect(extractShellResult('ohne marker', 'tok')).toBeNull();
-    expect(extractShellResult('__SSH_CENTRAL_tok__', 'tok')).toBeNull();
+    expect(extractShellResult('\x1b]7717;ssh-central;tok;1', 'tok')).toBeNull();
   });
 
   it('fuehrt ein Kommando aus und liefert Ausgabe + Exit-Code', async () => {
@@ -97,8 +103,8 @@ describe('shell-session', () => {
     const token = tokenOf(t.writes[0]!.data);
 
     // Marker absichtlich ueber zwei Chunks verteilt.
-    t.emitData('s1', 'hallo\r\n__SSH_CENTRAL_' + token.slice(0, 6));
-    t.emitData('s1', token.slice(6) + '__3\r\n');
+    t.emitData('s1', 'hallo\x1b]7717;ssh-central;' + token.slice(0, 6));
+    t.emitData('s1', token.slice(6) + ';3\x07');
 
     const result = await promise;
     expect(result).toEqual({ success: false, exitCode: 3, output: 'hallo' });
@@ -112,7 +118,7 @@ describe('shell-session', () => {
 
     const big = 'a'.repeat(MAX_COMMAND_OUTPUT_BYTES + 5000);
     t.emitData('s1', big);
-    t.emitData('s1', '\r\n__SSH_CENTRAL_' + token + '__0\r\n');
+    t.emitData('s1', '\x1b]7717;ssh-central;' + token + ';0\x07');
 
     const result = await promise;
     expect(result.success).toBe(true);
@@ -148,9 +154,66 @@ describe('shell-session', () => {
     const t = makeChannel();
     const promise = primeShellSession(t.channel, 's1');
     await flushUntil(() => t.writes.length > 0);
-    const token = tokenOf(t.writes[0]!.data);
-    expect(t.writes[0]!.data).toContain('stty -echo');
-    t.emitData('s1', `\r\n__SSH_CENTRAL_${token}__0\r\n`);
+    expect(t.writes).toHaveLength(1);
+    t.emitData('s1', 'motd\x1b]7717;ssh-cent');
+    t.emitData('s1', 'ral;ready\x07');
+    await flushUntil(() => t.writes.length > 1);
+    // Zuerst eine Shell ohne Aliasse und Prompt-Hooks, dann Echo und Verlauf aus.
+    expect(t.writes[0]!.data).toMatch(/^exec env .*bash --noprofile --norc --noediting.*\n$/);
+    const token = tokenOf(t.writes[1]!.data);
+    expect(t.writes[1]!.data).toContain('stty -echo');
+    t.emitData('s1', `\x1b]7717;ssh-central;${token};0\x07`);
     await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('discardTypedInput bricht Getipptes ab und wiederholt bei verlorenem Marker', async () => {
+    vi.useFakeTimers();
+    const t = makeChannel();
+    const promise = discardTypedInput(t.channel, 's1');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(t.writes[0]!.data).toBe('\x03');
+    await vi.advanceTimersByTimeAsync(2_200);
+    const retry = t.writes.at(-1)!.data;
+    t.emitData('s1', `bash: geheim: command not found\x1b]7717;ssh-central;${tokenOf(retry)};0\x07`);
+    await expect(promise).resolves.toBeUndefined();
+  });
+
+  it('discardTypedInput gibt auf, wenn die Shell nicht mehr antwortet', async () => {
+    vi.useFakeTimers();
+    const promise = discardTypedInput(makeChannel().channel, 's1');
+    const rejected = expect(promise).rejects.toThrow('antwortet nicht mehr');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await rejected;
+  });
+
+  it('bleibt auch bei langen Kommandos unter der Zeilengrenze des Terminals', () => {
+    const lines = buildShellCommand("€'".repeat(5000), 'aa').split('\n');
+    expect(Math.max(...lines.map((line) => Buffer.byteLength(line)))).toBeLessThan(4096);
+  });
+
+  it.skipIf(process.platform === 'win32')('Syntaxfehler und reine Kommentare liefern sofort ein Ergebnis', () => {
+    const codeOf = (command: string) => {
+      const { stdout } = spawnSync('sh', ['-s'], { input: buildShellCommand(command, 'aa'), encoding: 'utf8' });
+      return extractShellResult(stdout, 'aa')?.exitCode;
+    };
+    expect(codeOf('echo a)')).toBeGreaterThan(0);
+    expect(codeOf('echo "offen')).toBeGreaterThan(0);
+    expect(codeOf('# nur ein Kommentar')).toBe(0);
+  });
+
+  it('formatCommandLine entfernt Steuerzeichen aus der Anzeige', () => {
+    const line = formatCommandLine('echo a\x1b]0;boese\x07\nls\t-l\n');
+    expect(line).toBe('\r\n\x1b[1;36m$ echo a ]0;boese \r\n  ls -l\x1b[0m\r\n');
+  });
+
+  it('formatSessionNotice nennt das Plugin in beiden Sprachen', () => {
+    expect(formatSessionNotice('mcp', true)).toContain('Session von mcp.');
+    expect(formatSessionNotice('mcp', false)).toContain('Session of mcp.');
+  });
+
+  it.skipIf(process.platform === 'win32')('Ausgabe und Exit-Code stimmen in einer echten Shell', () => {
+    const script = [buildShellCommand('cat </dev/null', 'aa'), buildShellCommand('printf x; (exit 5)', 'bb')].join('');
+    const { stdout } = spawnSync('sh', ['-c', 'exec sh -s'], { input: script, encoding: 'utf8' });
+    expect(extractShellResult(stdout.slice(stdout.lastIndexOf('x')), 'bb')).toEqual({ exitCode: 5, output: 'x' });
   });
 });

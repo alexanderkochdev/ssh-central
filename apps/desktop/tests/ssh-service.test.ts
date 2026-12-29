@@ -142,6 +142,57 @@ describe('SshService', () => {
     expect(sm.close).toHaveBeenCalledWith(info.id);
   });
 
+  it('nimmt Fenster-Eingaben nur bei offener Eingabe an und merkt sie einmalig', async () => {
+    const terminal = makeTerminal();
+    const { service, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    const { id } = await service.connect('h1');
+
+    service.writeInput(id, 'frei');
+    expect(terminal.write).toHaveBeenLastCalledWith('frei');
+    expect(service.takeInputFlag(id)).toBe(false);
+
+    service.setInputAllowed(id, false);
+    service.writeInput(id, 'gesperrt');
+    expect(terminal.write).toHaveBeenCalledTimes(1);
+
+    service.setInputAllowed(id, true);
+    service.writeInput(id, 'passwort');
+    service.setInputAllowed(id, false);
+    expect(terminal.write).toHaveBeenLastCalledWith('passwort');
+    expect(service.takeInputFlag(id)).toBe(true);
+    expect(service.takeInputFlag(id)).toBe(false);
+  });
+
+  it('haelt Zeichen zusammen, die auf zwei Pakete verteilt ankommen', async () => {
+    const terminal = makeTerminal();
+    const { service, emit, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    const { id } = await service.connect('h1');
+    const texts: string[] = [];
+    service.onText(id, (text) => texts.push(text));
+
+    const bytes = Buffer.from('ü');
+    terminal.emitData(bytes.subarray(0, 1));
+    terminal.emitData(bytes.subarray(1));
+    expect(texts.join('')).toBe('ü');
+    expect(emit).toHaveBeenLastCalledWith({ type: 'sessionData', sessionId: id, data: 'ü' });
+  });
+
+  it('show erreicht nur die Anzeige, clearReplay leert sie vor dem ersten Fenster', async () => {
+    const terminal = makeTerminal();
+    const { service, emit, sm } = makeService();
+    sm.open.mockResolvedValue(terminal);
+    const { id } = await service.connect('h1');
+
+    terminal.emitData(Buffer.from('Einrichtung'));
+    service.clearReplay(id);
+    service.show(id, '$ ls');
+    expect(emit).toHaveBeenCalledWith({ type: 'sessionData', sessionId: id, data: '$ ls' });
+    expect(terminal.write).not.toHaveBeenCalled();
+    expect(service.attach(id)).toBe('$ ls');
+  });
+
   it('onData streamt Daten an den Renderer', async () => {
     const terminal = makeTerminal();
     const { service, emit, sm } = makeService();

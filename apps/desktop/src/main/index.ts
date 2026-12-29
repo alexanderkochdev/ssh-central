@@ -289,9 +289,12 @@ app.whenReady().then(async () => {
     writeTerminal: async (sessionId, data) => services.ssh.write(sessionId, data),
     resizeTerminal: async (sessionId, cols, rows) => services.ssh.resize(sessionId, cols, rows),
     closeTerminal: async (sessionId) => services.ssh.disconnect(sessionId),
-    onTerminalData: (sessionId, listener) =>
-      services.ssh.onData(sessionId, (chunk) => listener(chunk.toString('utf8'))),
+    onTerminalData: (sessionId, listener) => services.ssh.onText(sessionId, listener),
     onTerminalClose: (sessionId, listener) => services.ssh.onClose(sessionId, listener),
+    setTerminalInput: (sessionId, isAllowed) => services.ssh.setInputAllowed(sessionId, isAllowed),
+    takeTerminalInputFlag: (sessionId) => services.ssh.takeInputFlag(sessionId),
+    showInTerminal: (sessionId, text) => services.ssh.show(sessionId, text),
+    clearTerminalReplay: (sessionId) => services.ssh.clearReplay(sessionId),
     listSessions: () => services.ssh.listSessions(),
     exec: (hostId, command, timeoutMs, stdin) => services.ssh.exec(hostId, command, timeoutMs, stdin),
     sftpTransfer: async (direction, hostId, localPath, remotePath) => {
@@ -334,6 +337,9 @@ app.whenReady().then(async () => {
       const id = sessionWindows!.openTerminalWindow(hostId, session.id);
       return { id, sessionId: session.id };
     },
+    attachTerminalWindow: async (hostId, sessionId, shouldFocus) => ({
+      id: sessionWindows!.attachTerminalWindow(hostId, sessionId, shouldFocus),
+    }),
     openSftpWindow: async (hostId) => ({
       id: sessionWindows!.openSftpWindow(hostId),
     }),

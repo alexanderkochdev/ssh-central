@@ -29,7 +29,14 @@ import { electronSafeStorage, isInsecureStorageBackend } from '../services/safe-
 import { removePath, writeFileAtomic } from './fs-retry.js';
 import { extractZip } from './unzip.js';
 import { assertPluginId, isValidPluginId, resolvePluginDir, resolvePluginEntry } from './plugin-id.js';
-import { primeShellSession, runShellCommand, type ShellSessionChannel } from './shell-session.js';
+import {
+  discardTypedInput,
+  formatCommandLine,
+  formatSessionNotice,
+  primeShellSession,
+  runShellCommand,
+  type ShellSessionChannel,
+} from './shell-session.js';
 import {
   findPluginDir,
   readValidatedManifest,
@@ -81,6 +88,14 @@ export interface PluginServices {
   onTerminalData(sessionId: string, listener: (chunk: string) => void): () => void;
   /** Abonniert das Ende einer Terminal-Session (Unsubscribe-Funktion). */
   onTerminalClose(sessionId: string, listener: (err?: Error) => void): () => void;
+  /** Laesst Tastatureingaben aus dem Terminal-Fenster zur Session durch oder sperrt sie. */
+  setTerminalInput(sessionId: string, isAllowed: boolean): void;
+  /** true, wenn seit dem letzten Aufruf im Terminal-Fenster getippt wurde. */
+  takeTerminalInputFlag(sessionId: string): boolean;
+  /** Schreibt Text nur in die Anzeige der Session, nicht an den Host. */
+  showInTerminal(sessionId: string, text: string): void;
+  /** Verwirft die bisherige Ausgabe, die ein spaeter geoeffnetes Fenster sonst wiederholt. */
+  clearTerminalReplay(sessionId: string): void;
   /** Aktuell offene SSH-Sessions. */
   listSessions(): SessionInfo[];
   /** Fuehrt ein nicht-interaktives Kommando auf einem Host aus (Output + Exit-Code). */
@@ -103,10 +118,21 @@ export interface PluginServices {
   closeWindow(id: string): Promise<void>;
   /** Oeffnet ein Terminal-Fenster fuer eine geteilte Session (gleiche Session wie api.terminal). */
   openTerminalWindow(hostId: string, command?: string): Promise<{ id: string; sessionId: string }>;
+  /** Zeigt eine bestehende Session in einem Fenster; ein schon offenes Fenster wird wiederverwendet. */
+  attachTerminalWindow(hostId: string, sessionId: string, shouldFocus: boolean): Promise<{ id: string }>;
   /** Oeffnet ein SFTP-Fenster (Dateimanager) fuer den Host. */
   openSftpWindow(hostId: string): Promise<{ id: string }>;
   dialog(request: Omit<PluginDialogRequest, 'plugin'>, plugin: string): Promise<string | boolean | null>;
   emitToUi(push: { plugin: string; channel: string; payload: unknown }): void;
+}
+
+/** Persistente Shell-Session eines Plugins (`api.ssh.openSession`). */
+interface ShellSessionEntry {
+  plugin: string;
+  hostId: string;
+  queue: Promise<unknown>;
+  /** Der Hinweis zur Session steht schon in der Anzeige. */
+  isIntroduced?: boolean;
 }
 
 const IPC_PREFIX = 'plugin:';
@@ -210,7 +236,7 @@ export class PluginManager {
   /** Laufende Zustimmungs-Dialoge je `name:permission` (verhindert parallele Doppel-Dialoge). */
   private pendingPermissionPrompts = new Map<string, Promise<boolean>>();
   /** Persistente Shell-Sessions der Plugins (`api.ssh.openSession`) inkl. Serialisierungs-Queue. */
-  private shellSessions = new Map<string, { plugin: string; queue: Promise<unknown> }>();
+  private shellSessions = new Map<string, ShellSessionEntry>();
 
   private readonly sources: PluginSourceStore;
   /** Laden, Installieren, Entfernen und Umschalten laufen nie gleichzeitig. */
@@ -1013,7 +1039,7 @@ export class PluginManager {
   }
 
   /** Liefert die Shell-Session nur zurueck, wenn sie diesem Plugin gehoert (kein Cross-Plugin-Zugriff). */
-  private requireShellSession(name: string, sessionId: string): { plugin: string; queue: Promise<unknown> } {
+  private requireShellSession(name: string, sessionId: string): ShellSessionEntry {
     const entry = this.shellSessions.get(sessionId);
     if (!entry || entry.plugin !== name) {
       throw new Error('Shell-Session nicht gefunden oder gehoert nicht zu diesem Plugin.');
@@ -1244,9 +1270,13 @@ export class PluginManager {
           await this.requirePermission(plugin, 'terminal');
           const target = requireNonEmptyString(hostId, 'hostId');
           const { sessionId } = await this.services.openTerminal(target);
-          this.shellSessions.set(sessionId, { plugin: name, queue: Promise.resolve() });
+          this.shellSessions.set(sessionId, { plugin: name, hostId: target, queue: Promise.resolve() });
+          this.services.onTerminalClose(sessionId, () => this.shellSessions.delete(sessionId));
+          // Zwischen den Kommandos wuerde Getipptes mit dem naechsten Kommando verschmelzen.
+          this.services.setTerminalInput(sessionId, false);
           // Shell fuer Tool-Ausgaben einrichten (Echo/Prompt aus); Ergebnis wird verworfen.
           await primeShellSession(shellChannel, sessionId);
+          this.services.clearTerminalReplay(sessionId);
           return { sessionId };
         },
         run: async (sessionId, command, opts) => {
@@ -1255,8 +1285,20 @@ export class PluginManager {
           const entry = this.requireShellSession(name, sid);
           const cmd = requireNonEmptyString(command, 'command');
           const timeoutMs = resolveExecTimeout(opts?.timeoutMs);
+          const label = opts?.label === undefined ? undefined : requireString(opts.label, 'label');
           // Aufrufe auf derselben Session serialisieren (sonst wuerden sich Marker vermischen).
-          const run = entry.queue.then(() => runShellCommand(shellChannel, sid, cmd, timeoutMs));
+          const run = entry.queue.then(async () => {
+            // Waehrend des Wartens beendet: ohne diese Pruefung liefe das Kommando in den Timeout.
+            this.requireShellSession(name, sid);
+            if (this.services.takeTerminalInputFlag(sid)) await discardTypedInput(shellChannel, sid);
+            if (label !== undefined) this.services.showInTerminal(sid, formatCommandLine(label));
+            this.services.setTerminalInput(sid, true);
+            try {
+              return await runShellCommand(shellChannel, sid, cmd, timeoutMs);
+            } finally {
+              this.services.setTerminalInput(sid, false);
+            }
+          });
           entry.queue = run.then(
             () => undefined,
             () => undefined,
@@ -1368,6 +1410,18 @@ export class PluginManager {
           await this.requirePermission(plugin, 'terminal');
           await this.requirePermission(plugin, 'windows');
           return this.services.openTerminalWindow(hostId, o?.command);
+        },
+        attachSession: async (sessionId, o) => {
+          await this.requirePermission(plugin, 'terminal');
+          await this.requirePermission(plugin, 'windows');
+          const sid = requireNonEmptyString(sessionId, 'sessionId');
+          const entry = this.requireShellSession(name, sid);
+          if (!entry.isIntroduced) {
+            entry.isIntroduced = true;
+            const isGerman = this.services.getUserSettings().language === 'de';
+            this.services.showInTerminal(sid, formatSessionNotice(name, isGerman));
+          }
+          return this.services.attachTerminalWindow(entry.hostId, sid, o?.focus !== false);
         },
         openSftp: async (hostId) => {
           await this.requirePermission(plugin, 'sftp');

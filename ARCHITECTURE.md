@@ -227,7 +227,7 @@ packages/
     `stdin`, Output-Limit 256 KiB), `api.ssh.listSessions` + `api.ssh.openSession/run/closeSession`
     (persistente Shell-Sessions) + `api.terminal.*` (`terminal`), `api.sftp.*` (Transfers +
     Verzeichnis-/Datei-Operationen inkl. rekursivem `remove`, max. 10 MiB je Datei, `sftp`),
-    `api.windows.*` (`windows`). Plugins können eigene Netzwerk-Server (z. B. MCP) im
+    `api.windows.*` (`windows`, inkl. `attachSession` für Fenster an Shell-Sessions). Plugins können eigene Netzwerk-Server (z. B. MCP) im
     Main-Process starten.
   - **Pfad-Härtung** (`plugin-id.ts`): Plugin-IDs sind auf `[a-z0-9][a-z0-9_-]{0,63}` begrenzt und
     Pfade werden mit `path.relative`-Containment geprüft (gilt für `plugins/<id>`, Secrets, Storage,

@@ -20,6 +20,11 @@ const { BrowserWindowMock, instances } = vi.hoisted(() => {
       this.webContents = { send: vi.fn() };
       instances.push(this);
     }
+    show = vi.fn();
+    showInactive = vi.fn();
+    once(name: string, fn: (...a: unknown[]) => void) {
+      return this.on(name, fn);
+    }
     on(name: string, fn: (...a: unknown[]) => void) {
       const list = this.handlers.get(name) ?? [];
       list.push(fn);
@@ -89,6 +94,22 @@ describe('SessionWindowManager', () => {
 
     win.emit('closed');
     expect(services.ssh.disconnect).toHaveBeenCalledWith('session-1');
+  });
+
+  it('attachTerminalWindow nutzt ein offenes Fenster wieder und stiehlt ohne Wunsch keinen Fokus', () => {
+    const manager = new SessionWindowManager(makeServices() as never);
+
+    const key = manager.attachTerminalWindow('h1', 'session-1', false);
+    const win = instances[0];
+    expect(win.opts.show).toBe(false);
+    win.emit('ready-to-show');
+    expect(win.showInactive).toHaveBeenCalledTimes(1);
+
+    expect(manager.attachTerminalWindow('h1', 'session-1', false)).toBe(key);
+    expect(win.show).not.toHaveBeenCalled();
+    expect(manager.attachTerminalWindow('h1', 'session-1', true)).toBe(key);
+    expect(win.show).toHaveBeenCalledTimes(1);
+    expect(instances).toHaveLength(1);
   });
 
   it('openSftpWindow oeffnet ein SFTP-Fenster', () => {

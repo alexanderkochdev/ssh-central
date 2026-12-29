@@ -425,11 +425,12 @@ api.ssh: {              // (Permission 'exec' / 'terminal')
   // Permission 'terminal' – persistente Shell-Session: `cd`/exportierte Variablen/Aliasse
   // bleiben ueber mehrere `run()`-Aufrufe erhalten. Aufrufe auf derselben Session laufen
   // nacheinander; Timeout sendet Ctrl+C. Output max. ~256 KiB (`truncated`).
+  // `label` ist die Zeile, die ein Fenster an der Session vor der Ausgabe zeigt.
   openSession(hostId: string): Promise<{ sessionId: string }>;
   run(
     sessionId: string,
     command: string,
-    opts?: { timeoutMs?: number },
+    opts?: { timeoutMs?: number; label?: string },
   ): Promise<{ success: boolean; exitCode?: number; output: string; error?: string; truncated?: boolean }>;
   closeSession(sessionId: string): Promise<void>;
 }
@@ -467,6 +468,9 @@ api.windows: {    // 🟢 (Permission 'windows' + spezifische Permission für Se
   //    `sessionId` ist via `api.terminal.*` steuerbar. Beim Schließen des Fensters endet die Session.
   //    (Permissions: 'terminal' + 'windows')
   openTerminal(hostId: string, opts?: { command?: string }): Promise<{ id: string; sessionId: string }>;
+  // 🟢 Zeigt eine Session aus `api.ssh.openSession` in einem Terminal-Fenster (ein offenes wird
+  //    wiederverwendet). `focus: false` öffnet es im Hintergrund. (Permissions: 'terminal' + 'windows')
+  attachSession(sessionId: string, opts?: { focus?: boolean }): Promise<{ id: string }>;
   // 🟢 Öffnet ein SFTP-Fenster (Dateimanager); Transfer-Fortschritt via `sftp:event` sichtbar.
   //    (Permissions: 'sftp' + 'windows')
   openSftp(hostId: string): Promise<{ id: string }>;
@@ -480,6 +484,13 @@ api.windows: {    // 🟢 (Permission 'windows' + spezifische Permission für Se
 - `api.ssh.exec` und `api.ssh.run`: Ausgabe max. ~256 KiB (`truncated: true`), Default-Timeout
   30 s, Maximum 10 min. `exec` ist zustandslos pro Aufruf (teilt nur die SSH-Verbindung);
   für Zustand über mehrere Kommandos `openSession`/`run` nutzen.
+- `openSession` startet auf dem Host eine saubere Shell (bash, sonst sh) ohne Aliasse, Prompt-Hooks und
+  Verlaufsdatei. Umgebungsvariablen aus dem Login bleiben erhalten. Solange die Session offen ist, nutzen auch
+  `exec` und `api.sftp.*` ihre Verbindung, ohne sich neu anzumelden.
+- Die Ausgabe von `run` stammt aus einem Terminal: Zeilen enden auf `\r\n`, Farbcodes sind möglich.
+- Fenster an einer Session (`attachSession`): Eingaben des Nutzers erreichen nur ein laufendes Kommando, z. B. eine
+  Passwortabfrage von sudo; dazwischen werden sie verworfen. Schließt der Nutzer das Fenster, endet die Session
+  (`ssh:event/sessionClosed`).
 - `api.sftp.readFile`/`writeFile`: max. 10 MiB (`MAX_SFTP_FILE_BYTES`), sonst klarer Fehler –
   große Dateien über `upload`/`download` streamen.
 - `api.sftp.remove`: `{ recursive: true }` löscht Verzeichnisse rekursiv (Dateien zuerst,
@@ -831,6 +842,7 @@ interface PluginApi {
     openPanel(url, o?): Promise<{ id }>;
     closePanel(id);
     openTerminal(hostId, o?): Promise<{ id; sessionId }>;
+    attachSession(sessionId, o?): Promise<{ id }>;
     openSftp(hostId): Promise<{ id }>;
     closeWindow(id);
   };
