@@ -36,7 +36,8 @@ export const hosts = {
   'hosts.editTitle': 'Host bearbeiten',
   'hosts.addTitle': 'Host hinzufügen',
   'hosts.sftpStartMode': 'SFTP-Startverzeichnis',
-  'hosts.sftpStartModeHint': 'Wähle, wo eine SFTP-Session startet. Bei "Nachfragen" erscheint beim Verbinden eine Auswahl.',
+  'hosts.sftpStartModeHint':
+    'Wähle, wo eine SFTP-Session startet. Bei "Nachfragen" erscheint beim Verbinden eine Auswahl.',
   'hosts.sftpStartAsk': 'Nachfragen (empfohlen)',
   'hosts.sftpStartHome': 'Home-Ordner',
   'hosts.sftpStartLast': 'Letzter Standort',
@@ -60,4 +61,5 @@ export const hosts = {
   'hosts.createdAt': 'Erstellt',
   'hosts.updatedAt': 'Aktualisiert',
   'hosts.keySelected': 'Ausgewählter Key:',
+  'hosts.passwordTitle': '{name} · Passwort',
 };

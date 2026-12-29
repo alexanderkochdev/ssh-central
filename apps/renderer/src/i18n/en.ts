@@ -8,10 +8,12 @@ import { terminal } from './en/terminal.js';
 import { plugins } from './en/plugins.js';
 import { commands } from './en/commands.js';
 import { update } from './en/update.js';
+import { errors } from './en/errors.js';
 
 /** Zusammengefuehrtes englisches Woerterbuch. */
 export const en: Record<TranslationKey, string> = {
   ...common,
+  ...errors,
   ...hosts,
   ...vault,
   ...settings,

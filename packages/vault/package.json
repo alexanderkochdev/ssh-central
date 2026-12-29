@@ -23,6 +23,7 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
+    "@ssh-central/ipc-contracts": "workspace:*",
     "argon2": "^0.45.3",
     "kdbxweb": "^2.1.1",
     "ssh2": "^1.17.0"

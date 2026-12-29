@@ -42,6 +42,7 @@ import type { ListLocalRequest, ListLocalResponse, LocalFileEntry, MkdirLocalReq
 import type {
   PluginApprovalRequest,
   PluginDialogRequest,
+  PluginInstallDialogLabels,
   PluginIpcInvokeRequest,
   PluginIpcInvokeResponse,
   PluginIpcPush,
@@ -256,7 +257,7 @@ export interface SshCentralApi {
    */
   plugins: {
     list(): Promise<PluginInfo[]>;
-    install(): Promise<PluginInfo[]>;
+    install(labels: PluginInstallDialogLabels): Promise<PluginInfo[]>;
     uninstall(name: string): Promise<PluginInfo[]>;
     setEnabled(request: PluginSetEnabledRequest): Promise<PluginInfo[]>;
     getTab(request: PluginTabRequest): Promise<PluginTabData>;

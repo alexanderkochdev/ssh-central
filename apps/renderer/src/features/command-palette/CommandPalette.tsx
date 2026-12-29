@@ -33,6 +33,7 @@ import {
   type PaletteSection,
 } from './palette-utils.js';
 import { CopyPasswordConfirmDialog } from '../vault/CopyPasswordConfirmDialog.js';
+import { errorText } from '../../i18n/error-text.js';
 
 const SECTION_LABEL: Record<PaletteSection, TranslationKey> = {
   actions: 'palette.sectionActions',
@@ -93,7 +94,7 @@ export function CommandPalette() {
           pushNotification({
             type: 'error',
             title: t('clipboard.copyFailed'),
-            message: (err as Error).message,
+            message: errorText(err, t),
           }),
         );
       }
@@ -190,7 +191,7 @@ export function CommandPalette() {
           pushNotification({
             type: 'error',
             title: t('clipboard.copyFailed'),
-            message: (err as Error).message,
+            message: errorText(err, t),
           }),
         );
       }

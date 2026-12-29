@@ -5,6 +5,7 @@ import { useAppDispatch } from '../../store/index.js';
 import { pushNotification } from '../../store/notificationsSlice.js';
 import { useSettingsStore } from '../../store/settings-store.js';
 import { applyOrder, moveToSlot } from './list-order.js';
+import { errorText } from '../../i18n/error-text.js';
 
 export interface ListReorder<T> {
   /** Alle Eintraege in eigener Reihenfolge. */
@@ -69,7 +70,7 @@ export function useListReorder<T extends { id: string }>(
       return;
     }
     saveListOrder(kind, ids).catch((error: Error) =>
-      dispatch(pushNotification({ type: 'error', title: t('reorder.saveFailed'), message: error.message })),
+      dispatch(pushNotification({ type: 'error', title: t('reorder.saveFailed'), message: errorText(error, t) })),
     );
   }
 

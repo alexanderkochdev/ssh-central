@@ -1,5 +1,5 @@
 import { clipboard, ipcMain } from 'electron';
-import { IpcChannels, VAULT_SETTINGS_DEFAULTS } from '@ssh-central/ipc-contracts';
+import { IpcChannels, VAULT_SETTINGS_DEFAULTS, withErrorCode } from '@ssh-central/ipc-contracts';
 import { VaultError } from '@ssh-central/vault';
 import log from 'electron-log';
 import type {
@@ -16,7 +16,7 @@ import type {
   VaultUnlockRequest,
 } from '@ssh-central/ipc-contracts';
 import { ClipboardGuard } from '../services/clipboard-guard.js';
-import { describeCauses } from '../services/error-causes.js';
+import { describeCauses, withCauseLogging } from '../services/error-causes.js';
 import type { AppServices } from './types.js';
 
 export interface VaultIpcOptions {
@@ -30,22 +30,6 @@ const MAX_FAILED_ATTEMPTS = 5;
 const BASE_BACKOFF_MS = 2_000;
 let failedAttempts = 0;
 let lockUntil = 0;
-
-/**
- * Haelt die technische Ursache fest (z.B. warum das native Argon2-Modul nicht laedt); der Renderer
- * bekommt nur die verstaendliche Meldung. Ohne Ursache (falsches Passwort) wird nichts protokolliert.
- */
-async function withCauseLogging<T>(action: Promise<T>): Promise<T> {
-  try {
-    return await action;
-  } catch (error) {
-    const causes = describeCauses(error);
-    if (causes.length > 0) {
-      log.error(`[vault] ${(error as Error).message}\n${causes.join('\n')}`);
-    }
-    throw error;
-  }
-}
 
 /**
  * Verstaerkt einen Tresor mit alten, schwachen Argon2-Werten. Wirft nie: Scheitert es (Datei
@@ -105,7 +89,11 @@ export function registerVaultIpc(
     const now = Date.now();
     if (now < lockUntil) {
       const waitSec = Math.ceil((lockUntil - now) / 1000);
-      throw new Error(`Zu viele Fehlversuche. Bitte in ${waitSec}s erneut versuchen.`);
+      throw new Error(
+        withErrorCode(`Zu viele Fehlversuche. Bitte in ${waitSec}s erneut versuchen.`, 'vault.tooManyAttempts', {
+          seconds: waitSec,
+        }),
+      );
     }
     try {
       await withCauseLogging(services.vault.unlock(request.masterPassword));
@@ -143,15 +131,15 @@ export function registerVaultIpc(
   ipcMain.handle(IpcChannels.vaultEntriesList, () => services.vault.listEntries());
 
   ipcMain.handle(IpcChannels.vaultEntryCreate, (_event, request: VaultEntryCreateRequest) =>
-    services.vault.createEntry(request.fields),
+    withCauseLogging(services.vault.createEntry(request.fields)),
   );
 
   ipcMain.handle(IpcChannels.vaultEntryUpdate, (_event, request: VaultEntryUpdateRequest) =>
-    services.vault.updateEntry(request.id, request.fields),
+    withCauseLogging(services.vault.updateEntry(request.id, request.fields)),
   );
 
   ipcMain.handle(IpcChannels.vaultEntryDelete, (_event, request: VaultEntryDeleteRequest) =>
-    services.vault.deleteEntry(request.id),
+    withCauseLogging(services.vault.deleteEntry(request.id)),
   );
 
   // Passwort fuer einen expliziten Copy-Vorgang (Clipboard-Guard) abrufen.
@@ -162,15 +150,15 @@ export function registerVaultIpc(
   // ----------------------------------------------------------------- Keychain
 
   ipcMain.handle(IpcChannels.vaultKeyGenerate, (_event, request: GenerateSshKeyRequest) =>
-    services.vault.generateKey(request),
+    withCauseLogging(services.vault.generateKey(request)),
   );
 
   ipcMain.handle(IpcChannels.vaultKeyImport, (_event, request: ImportSshKeyRequest) =>
-    services.vault.importKey(request),
+    withCauseLogging(services.vault.importKey(request)),
   );
 
   ipcMain.handle(IpcChannels.vaultKeyUpdate, (_event, request: SshKeyUpdateRequest) =>
-    services.vault.updateKey(request),
+    withCauseLogging(services.vault.updateKey(request)),
   );
 
   // Privaten Key nach Bestaetigung im Main-Process in die Zwischenablage kopieren.
@@ -178,12 +166,12 @@ export function registerVaultIpc(
   // Zwischenablage nach der konfigurierten Frist (Vault-Setting clipboardClearSeconds).
   ipcMain.handle(IpcChannels.vaultKeyCopyPrivate, (_event, request: SshKeyCopyPrivateRequest) => {
     if (!services.vault.underlying.isUnlocked) {
-      throw new VaultError('Der Tresor muss entsperrt sein.');
+      throw new VaultError(withErrorCode('Der Tresor muss entsperrt sein.', 'vault.locked'));
     }
     // Die ID-Validierung liegt allein im VaultService (assertEntryId).
     const privateKey = services.vault.getEntryPrivateKey(request?.id);
     if (!privateKey) {
-      throw new VaultError('Kein privater Schluessel vorhanden.');
+      throw new VaultError(withErrorCode('Kein privater Schluessel vorhanden.', 'key.missing'));
     }
     const seconds = options.getClipboardClearSeconds?.() ?? VAULT_SETTINGS_DEFAULTS.clipboardClearSeconds;
     privateKeyClipboardGuard.copy(privateKey, seconds * 1000);

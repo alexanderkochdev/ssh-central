@@ -1,9 +1,10 @@
 import { constants, promises as fs } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { Host, HostDeleteRequest } from '@ssh-central/ipc-contracts';
-import { VaultError, type KdbxVault } from '@ssh-central/vault';
+import { VaultError, type KdbxVault, renameWithRetry } from '@ssh-central/vault';
 import { SerialQueue } from '../plugin/serial-queue.js';
 import { parseHost, toHostRecord } from './host-record.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /** Vom IPC-Handler aufgelöster Host (mit Vault-Referenzen). */
 export type ResolvedHostInput = Omit<Host, 'id' | 'createdAt' | 'updatedAt'> & { id?: string };
@@ -76,7 +77,7 @@ export class HostStore {
       const vault = this.requireVault();
       const existing = input.id ? this.getById(input.id) : undefined;
       if (input.id && !existing) {
-        throw new Error('Host nicht gefunden.');
+        throw new Error(withErrorCode('Host nicht gefunden.', 'host.missing'));
       }
       const id = existing?.id ?? randomUUID();
       const now = Date.now();
@@ -95,7 +96,12 @@ export class HostStore {
         // Auf dem Stand inklusive der Aenderungen anderer Geraete aufsetzen.
         const stored = await vault.saveHosts(() => [toHostRecord(apply(this.getById(id) ?? existing))]);
         if (!stored.includes(id)) {
-          throw new VaultError('Der Host-Eintrag im Tresor ist nicht lesbar und wurde nicht überschrieben.');
+          throw new VaultError(
+            withErrorCode(
+              'Der Host-Eintrag im Tresor ist nicht lesbar und wurde nicht überschrieben.',
+              'host.unreadable',
+            ),
+          );
         }
         await this.dropLegacyQuietly(new Set([id]));
       }
@@ -235,7 +241,7 @@ export class HostStore {
   private requireVault(): KdbxVault {
     const vault = this.options.activeVault();
     if (!vault.isUnlocked) {
-      throw new VaultError('Der Tresor muss entsperrt sein.');
+      throw new VaultError(withErrorCode('Der Tresor muss entsperrt sein.', 'vault.locked'));
     }
     return vault;
   }
@@ -356,7 +362,7 @@ export class HostStore {
 async function writeJson(filePath: string, value: unknown): Promise<void> {
   const tmp = `${filePath}.tmp`;
   await fs.writeFile(tmp, JSON.stringify(value, null, 2), { encoding: 'utf8', flush: true });
-  await fs.rename(tmp, filePath);
+  await renameWithRetry(tmp, filePath);
 }
 
 /** Fehlertext fuers Protokoll: nur Meldung und Code, nie Host-Daten. */

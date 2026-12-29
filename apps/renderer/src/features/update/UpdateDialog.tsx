@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography';
 import type { AutoUpdateState, UpdateCheckResult } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { formatUpdateProgress } from './progress.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface UpdateDialogProps {
   /** Ergebnis des Update-Checks (nur anzeigen, wenn available + latest). */
@@ -46,7 +47,7 @@ export function UpdateDialog({ result, onClose }: UpdateDialogProps) {
   const canDismiss = !isDownloading;
 
   const body = isFailed
-    ? (state?.message ?? t('update.failed'))
+    ? state?.message ? errorText(state.message, t) : t('update.failed')
     : isDownloaded
       ? t('update.readyToInstall', { version })
       : result?.isStableSwitch

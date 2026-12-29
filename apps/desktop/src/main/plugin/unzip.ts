@@ -4,6 +4,7 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 export interface ZipLimits {
   maxBytes: number;
@@ -36,7 +37,9 @@ export async function extractZip(
   const root = resolve(targetDir);
   const written: string[] = [];
   if (zip.files.length > limits.maxFiles) {
-    throw new ZipLimitError(`Archiv enthaelt mehr als ${limits.maxFiles} Eintraege.`);
+    throw new ZipLimitError(
+      withErrorCode(`Archiv enthaelt mehr als ${limits.maxFiles} Eintraege.`, 'plugin.archiveTooLarge'),
+    );
   }
 
   let extractedBytes = 0;
@@ -45,7 +48,11 @@ export async function extractZip(
       transform(chunk: Buffer, _encoding, done) {
         extractedBytes += chunk.length;
         if (extractedBytes > limits.maxBytes) {
-          done(new ZipLimitError(`Archiv ist entpackt groesser als ${limits.maxBytes} Bytes.`));
+          done(
+            new ZipLimitError(
+              withErrorCode(`Archiv ist entpackt groesser als ${limits.maxBytes} Bytes.`, 'plugin.archiveTooLarge'),
+            ),
+          );
         } else {
           done(null, chunk);
         }
@@ -73,7 +80,9 @@ export async function extractZip(
 async function readArchive(source: string | Buffer, limits: ZipLimits): Promise<Buffer> {
   if (typeof source !== 'string') return source;
   if ((await stat(source)).size > limits.maxBytes) {
-    throw new ZipLimitError(`Archiv ist groesser als ${limits.maxBytes} Bytes.`);
+    throw new ZipLimitError(
+      withErrorCode(`Archiv ist groesser als ${limits.maxBytes} Bytes.`, 'plugin.archiveTooLarge'),
+    );
   }
   return readFile(source);
 }

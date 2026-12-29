@@ -8,6 +8,7 @@ import { useSessionMetaStore, DEFAULT_SESSION_COLOR } from '../../store/session-
 import { TerminalSession } from './TerminalSession.js';
 import { SessionBar } from './SessionBar.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface TerminalWindowProps {
   hostId: string;
@@ -75,8 +76,8 @@ export function TerminalWindow({ hostId, sessionId: presetSession }: TerminalWin
       })
       .catch((err: Error) => {
         if (!cancelled) {
-          setError(err.message);
-          add(t('debug.error', { message: err.message }));
+          setError(errorText(err, t));
+          add(t('debug.error', { message: errorText(err, t) }));
         }
       });
 

@@ -296,6 +296,9 @@ importers:
 
   packages/ssh-core:
     dependencies:
+      '@ssh-central/ipc-contracts':
+        specifier: workspace:*
+        version: link:../ipc-contracts
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0
@@ -358,6 +361,9 @@ importers:
 
   packages/vault:
     dependencies:
+      '@ssh-central/ipc-contracts':
+        specifier: workspace:*
+        version: link:../ipc-contracts
       argon2:
         specifier: ^0.45.3
         version: 0.45.3(patch_hash=0f7f2b4ef13c484967ad4480538adb8cb5933679267617af3d9ca23622738b1e)

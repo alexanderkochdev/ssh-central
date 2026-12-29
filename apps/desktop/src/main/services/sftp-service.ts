@@ -16,6 +16,7 @@ import type {
   TransferInfo,
 } from '@ssh-central/ipc-contracts';
 import { openWith } from './openers.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 export type SftpEventSink = (event: SftpEvent) => void;
 
@@ -436,7 +437,7 @@ export class SftpService {
   private require(handle: string): ManagedSftp {
     const managed = this.handles.get(handle);
     if (!managed) {
-      throw new Error('SFTP-Session nicht gefunden oder abgelaufen.');
+      throw new Error(withErrorCode('SFTP-Session nicht gefunden oder abgelaufen.', 'sftp.sessionMissing'));
     }
     return managed;
   }

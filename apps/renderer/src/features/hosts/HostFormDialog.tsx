@@ -28,6 +28,7 @@ import type {
   SshKeyType,
   VaultEntrySummary,
 } from '@ssh-central/ipc-contracts';
+import { errorText } from '../../i18n/error-text.js';
 
 interface HostFormDialogProps {
   open: boolean;
@@ -117,7 +118,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
       setKeyChoice(result.id);
       setKeyFingerprint(result.fingerprint);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -141,7 +142,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
       setImportKey('');
       setImportPassphrase('');
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setBusy(false);
     }
@@ -163,6 +164,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
         if (password) {
           secrets.userName = username;
           secrets.password = password;
+          secrets.passwordTitle = t('hosts.passwordTitle', { name });
         }
       } else if (passwordChoice) {
         secrets.passwordRef = passwordChoice;
@@ -197,7 +199,7 @@ export function HostFormDialog({ open, host, onClose, onSaved }: HostFormDialogP
       const saved = await save(request);
       onSaved(saved.id);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setBusy(false);
     }

@@ -41,7 +41,19 @@ export function PluginDialogHost() {
   if (!pending) {
     return null;
   }
-  const { request } = pending;
+  const { plugin, request: original } = pending;
+  const request: PluginDialogRequest = original.permission
+    ? {
+        ...original,
+        title: t('plugins.permissionRequest.title'),
+        message: t('plugins.permissionRequest.body', {
+          name: plugin,
+          permission: t(`plugins.permission.${original.permission}`),
+        }),
+        okLabel: t('plugins.permissionRequest.allow'),
+        cancelLabel: t('plugins.permissionRequest.deny'),
+      }
+    : original;
   const isConfirm = request.kind === 'confirm';
   const isSecret = request.kind === 'secret';
   const isMultiline = request.kind === 'multiline';
@@ -74,7 +86,7 @@ export function PluginDialogHost() {
         <Button onClick={() => respond(null)}>{request.cancelLabel ?? t('action.cancel')}</Button>
         {!isSelect && (
           <Button variant="contained" onClick={() => respond(isConfirm ? true : value)}>
-            {request.okLabel ?? (isConfirm ? t('action.ok') : t('action.ok'))}
+            {request.okLabel ?? t('action.ok')}
           </Button>
         )}
       </DialogActions>

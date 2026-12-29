@@ -14,6 +14,7 @@ import type {
   VaultInfo,
   VaultMeta,
 } from '@ssh-central/ipc-contracts';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /**
  * Verwaltet mehrere KeePass/KDBX-Vault-Datenbanken (benannte .kdbx-Dateien in userData/vaults).
@@ -189,7 +190,7 @@ export class VaultService {
     const entry = this.vault.listEntries().find((candidate) => candidate.id === request.id);
     const existingKey = entry?.fields.keyData;
     if (!entry || !existingKey) {
-      throw new VaultError('Key-Eintrag nicht gefunden.');
+      throw new VaultError(withErrorCode('Key-Eintrag nicht gefunden.', 'vault.entryMissing'));
     }
 
     const keyData = request.privateKey !== undefined ? request.privateKey : existingKey;
@@ -284,7 +285,7 @@ const MAX_PASSPHRASE_LENGTH = 4096;
 /** Prueft die Eintrags-ID aus einer IPC-Anfrage (String, nicht leer, begrenzte Laenge). */
 function assertEntryId(id: unknown): asserts id is string {
   if (typeof id !== 'string' || id.trim().length === 0 || id.length > MAX_ENTRY_ID_LENGTH) {
-    throw new VaultError('Ungueltige Eintrags-ID.');
+    throw new VaultError(withErrorCode('Ungueltige Eintrags-ID.', 'vault.invalidInput'));
   }
 }
 
@@ -294,7 +295,7 @@ function assertOptionalString(value: unknown, field: string, maxLength: number):
     return;
   }
   if (typeof value !== 'string' || value.length > maxLength) {
-    throw new VaultError(`Ungueltiges Feld: ${field}.`);
+    throw new VaultError(withErrorCode(`Ungueltiges Feld: ${field}.`, 'vault.invalidInput'));
   }
 }
 
@@ -304,14 +305,14 @@ function assertOptionalPassphrase(value: unknown): void {
     return;
   }
   if (typeof value !== 'string' || value.length > MAX_PASSPHRASE_LENGTH) {
-    throw new VaultError('Ungueltige Passphrase.');
+    throw new VaultError(withErrorCode('Ungueltige Passphrase.', 'vault.invalidInput'));
   }
 }
 
 /** Validiert die komplette Update-Anfrage, bevor Secrets beruehrt werden. */
 function assertKeyUpdateRequest(request: unknown): asserts request is SshKeyUpdateRequest {
   if (request === null || typeof request !== 'object') {
-    throw new VaultError('Ungueltige Anfrage.');
+    throw new VaultError(withErrorCode('Ungueltige Anfrage.', 'vault.invalidInput'));
   }
   const candidate = request as Record<string, unknown>;
   assertEntryId(candidate.id);

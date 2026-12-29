@@ -7,6 +7,8 @@ import type {
   PluginRemoteResult,
   PluginUpdateStatus,
 } from '@ssh-central/ipc-contracts';
+import { errorText } from '../i18n/error-text.js';
+import { useSettingsStore } from './settings-store.js';
 
 type RemoteKind = PluginPrepareRequest['kind'];
 
@@ -135,7 +137,7 @@ export const usePluginsStore = create<PluginsState>((set, get) => {
       applyPlugins(await change());
       set({ loading: false });
     } catch (error) {
-      set({ loading: false, error: (error as Error).message });
+      set({ loading: false, error: errorText(error, useSettingsStore.getState().t) });
     }
   }
 
@@ -209,7 +211,11 @@ export const usePluginsStore = create<PluginsState>((set, get) => {
     accessNoticeOpen: false,
 
     load: () => runListChange(() => window.api.plugins.list()),
-    install: () => runListChange(() => window.api.plugins.install()),
+    install: () => {
+      const { t } = useSettingsStore.getState();
+      const labels = { title: t('plugins.installDialog.title'), fileType: t('plugins.installDialog.fileType') };
+      return runListChange(() => window.api.plugins.install(labels));
+    },
     uninstall: (name) => runListChange(() => window.api.plugins.uninstall(name)),
     approve: (name) => runListChange(() => window.api.plugins.approve({ name })),
     deny: (name) => runListChange(() => window.api.plugins.deny({ name })),

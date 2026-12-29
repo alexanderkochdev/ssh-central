@@ -1,6 +1,7 @@
 import { utils } from 'ssh2';
 import { createHash } from 'node:crypto';
 import { VaultError } from './types.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 export type SshKeyType = 'ed25519' | 'rsa';
 
@@ -21,9 +22,18 @@ export interface SshKeyInfo {
 /** Ergebnis der Validierung eines privaten SSH-Key-Texts. */
 export type SshKeyValidationResult = { isValid: true; info: SshKeyInfo } | { isValid: false; error: string };
 
-const INVALID_KEY_MESSAGE = 'Ungueltiger SSH-Private-Key. Erwartet wird ein OpenSSH- oder PEM-Format.';
-const PASSPHRASE_MISSING_MESSAGE = 'Der private Key ist mit einer Passphrase geschuetzt. Bitte die Passphrase angeben.';
-const PASSPHRASE_WRONG_MESSAGE = 'Der private Key konnte nicht entschluesselt werden. Passphrase und Format pruefen.';
+const INVALID_KEY_MESSAGE = withErrorCode(
+  'Ungueltiger SSH-Private-Key. Erwartet wird ein OpenSSH- oder PEM-Format.',
+  'key.invalid',
+);
+const PASSPHRASE_MISSING_MESSAGE = withErrorCode(
+  'Der private Key ist mit einer Passphrase geschuetzt. Bitte die Passphrase angeben.',
+  'key.passphraseMissing',
+);
+const PASSPHRASE_WRONG_MESSAGE = withErrorCode(
+  'Der private Key konnte nicht entschluesselt werden. Passphrase und Format pruefen.',
+  'key.passphraseWrong',
+);
 
 /**
  * SSH-Keychain: erzeugt, importiert und analysiert SSH-Schluesselpaare.
@@ -46,7 +56,7 @@ export function generateSshKey(type: SshKeyType, comment = 'ssh-central'): SshKe
     }
     // ssh2-Fehlerfall: naechster Versuch (bei 8 Versuchen < 1e-19 Ausfallwahrscheinlichkeit).
   }
-  throw new VaultError('SSH-Schluessel konnte nicht erzeugt werden.');
+  throw new VaultError(withErrorCode('SSH-Schluessel konnte nicht erzeugt werden.', 'key.generateFailed'));
 }
 
 /** Importiert einen vorhandenen Private Key (OpenSSH/PEM) und validiert ihn. */
@@ -65,7 +75,7 @@ export function importSshKey(privateKey: string, passphrase?: string, comment?: 
  */
 export function validateSshKey(privateKey: string, passphrase?: string, comment?: string): SshKeyValidationResult {
   if (privateKey.trim().length === 0) {
-    return { isValid: false, error: 'Es wurde kein privater SSH-Key angegeben.' };
+    return { isValid: false, error: withErrorCode('Es wurde kein privater SSH-Key angegeben.', 'key.missing') };
   }
   const effectivePassphrase = passphrase && passphrase.length > 0 ? passphrase : undefined;
 

@@ -4,6 +4,7 @@ import { joinPath, parentLocalPath, parentPath, type PaneEntry } from './FilePan
 import { getExt } from './OpenWithDialog.js';
 import { clearDragPayload, readDragPayload, readDroppedOsPaths, setDragPayload } from './drag-payload.js';
 import type { Translate } from '../../i18n/translations.js';
+import { errorText } from '../../i18n/error-text.js';
 
 export type Side = 'local' | 'remote';
 
@@ -187,7 +188,7 @@ export function useSftpActions({
       remoteCache.current.delete(remote.path);
       await refreshRemote(remote.path);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -219,7 +220,7 @@ export function useSftpActions({
       localCache.current.delete(local.path);
       await refreshLocal(local.path);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -242,7 +243,7 @@ export function useSftpActions({
       }
       setRenameTarget(null);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -267,7 +268,7 @@ export function useSftpActions({
         await refreshRemote(remote.path);
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -308,7 +309,7 @@ export function useSftpActions({
       }
       setCreateTarget(null);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -316,7 +317,7 @@ export function useSftpActions({
   function openInVscode(side: Side, folder?: string): void {
     const folderPath = folder ?? (side === 'local' ? local.path : remote.path);
     if (side === 'local') {
-      void window.api.fs.openInVscode({ folder: folderPath }).catch((e) => setError((e as Error).message));
+      void window.api.fs.openInVscode({ folder: folderPath }).catch((e) => setError(errorText(e, t)));
     } else {
       const host = hosts.find((h) => h.id === hostId);
       if (!host) {
@@ -326,7 +327,7 @@ export function useSftpActions({
         .openInVscode({
           remote: { user: host.username, host: host.host, path: folderPath },
         })
-        .catch((e) => setError((e as Error).message));
+        .catch((e) => setError(errorText(e, t)));
     }
   }
 
@@ -351,7 +352,7 @@ export function useSftpActions({
       }
       await performOpen(side, entry, openerId);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -376,7 +377,7 @@ export function useSftpActions({
         });
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -454,7 +455,7 @@ export function useSftpActions({
       }
       setClipboard(null);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -522,7 +523,7 @@ export function useSftpActions({
         await refreshLocal(local.path);
       }
     } catch (err) {
-      setError((err as Error).message);
+      setError(errorText(err, t));
     }
   }
 
@@ -535,7 +536,7 @@ export function useSftpActions({
       const entries = await Promise.all(paths.map(toLocalEntry));
       await transfer('local', entries, 'remote');
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -590,7 +591,7 @@ export function useSftpActions({
       }
       await refreshAfterDownloadTo(directory);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 

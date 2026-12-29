@@ -60,4 +60,5 @@ export const hosts = {
   'hosts.createdAt': 'Created',
   'hosts.updatedAt': 'Updated',
   'hosts.keySelected': 'Selected key:',
+  'hosts.passwordTitle': '{name} · Password',
 };

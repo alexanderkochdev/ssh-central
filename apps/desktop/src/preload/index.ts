@@ -147,7 +147,7 @@ const api: SshCentralApi = {
   },
   plugins: {
     list: () => ipcRenderer.invoke(IpcChannels.pluginsList),
-    install: () => ipcRenderer.invoke(IpcChannels.pluginsInstall),
+    install: (labels) => ipcRenderer.invoke(IpcChannels.pluginsInstall, labels),
     uninstall: (name) => ipcRenderer.invoke(IpcChannels.pluginsUninstall, name),
     setEnabled: (request) => ipcRenderer.invoke(IpcChannels.pluginsSetEnabled, request),
     getTab: (request) => ipcRenderer.invoke(IpcChannels.pluginsGetTab, request),

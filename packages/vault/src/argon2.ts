@@ -1,5 +1,6 @@
 import * as kdbxweb from 'kdbxweb';
 import { VaultError } from './types.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 let registered = false;
 
@@ -14,8 +15,11 @@ async function loadArgon2(): Promise<typeof import('argon2')> {
     return await import('argon2');
   } catch (error) {
     throw new VaultError(
-      'Die Verschlüsselungskomponente (Argon2) konnte nicht geladen werden. Der Tresor ist unverändert. ' +
-        'Bitte SSH Central neu installieren; Details stehen im Protokoll der App.',
+      withErrorCode(
+        'Die Verschlüsselungskomponente (Argon2) konnte nicht geladen werden. Der Tresor ist unverändert. ' +
+          'Bitte SSH Central neu installieren; Details stehen im Protokoll der App.',
+        'vault.encryptionUnavailable',
+      ),
       { cause: error },
     );
   }

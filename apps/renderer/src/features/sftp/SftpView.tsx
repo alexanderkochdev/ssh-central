@@ -19,6 +19,7 @@ import { emptyPane, type MenuState, type PaneState } from './types.js';
 import { useHostsStore } from '../../store/hosts-store.js';
 import { useSettingsStore } from '../../store/settings-store.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface SftpViewProps {
   initialHostId?: string | null;
@@ -92,8 +93,8 @@ export function SftpView({ initialHostId }: SftpViewProps) {
         selected: new Set(),
       }));
     } catch (e) {
-      setError((e as Error).message);
-      add(t('debug.sftp.errorLocal', { message: (e as Error).message }));
+      setError(errorText(e, t));
+      add(t('debug.sftp.errorLocal', { message: errorText(e, t) }));
       setLocal((s) => ({ ...s, loading: false }));
     }
   }
@@ -123,8 +124,8 @@ export function SftpView({ initialHostId }: SftpViewProps) {
         selected: new Set(),
       }));
     } catch (e) {
-      setError((e as Error).message);
-      add(t('debug.sftp.errorRemote', { message: (e as Error).message }));
+      setError(errorText(e, t));
+      add(t('debug.sftp.errorRemote', { message: errorText(e, t) }));
       setRemote((s) => ({ ...s, loading: false }));
     }
   }
@@ -184,8 +185,8 @@ export function SftpView({ initialHostId }: SftpViewProps) {
       await Promise.all([refreshLocal(''), refreshRemote(initial || '/')]);
       add(t('debug.sftp.connected'));
     } catch (e) {
-      add(t('debug.error', { message: (e as Error).message }));
-      setError((e as Error).message);
+      add(t('debug.error', { message: errorText(e, t) }));
+      setError(errorText(e, t));
     } finally {
       setConnecting(false);
     }
@@ -265,7 +266,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
       remoteCache.current.delete(remote.path);
       await refreshRemote(remote.path);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -281,7 +282,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
       localCache.current.delete(local.path);
       await refreshLocal(local.path);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     }
   }
 
@@ -300,7 +301,7 @@ export function SftpView({ initialHostId }: SftpViewProps) {
         }
         clearSelection(side);
       } catch (e) {
-        setError((e as Error).message);
+        setError(errorText(e, t));
       }
     })();
   }

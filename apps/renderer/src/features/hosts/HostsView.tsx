@@ -30,6 +30,7 @@ import { useFilteredList } from '../../components/filtering/useFilteredList.js';
 import { ReorderableListItem } from '../../components/reordering/ReorderableListItem.js';
 import { useListReorder } from '../../components/reordering/useListReorder.js';
 import { HostFormDialog } from './HostFormDialog.js';
+import { errorText } from '../../i18n/error-text.js';
 
 type HostSortKey = 'name' | 'host' | 'port' | 'username' | 'authMethod' | 'tags' | 'notes' | 'createdAt' | 'updatedAt';
 
@@ -101,7 +102,7 @@ export function HostsView() {
 
   function handleDelete(host: Host) {
     remove(host.id).catch((error: Error) =>
-      dispatch(pushNotification({ type: 'error', title: t('hosts.deleteFailed'), message: error.message })),
+      dispatch(pushNotification({ type: 'error', title: t('hosts.deleteFailed'), message: errorText(error, t) })),
     );
   }
 

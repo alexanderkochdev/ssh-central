@@ -138,4 +138,10 @@ export const plugins = {
   ...permissions,
   'plugins.tabCountOne': '1 Tab',
   'plugins.tabCountMany': '{count} Tabs',
+  'plugins.installDialog.title': 'SSH-Central-Plugin installieren',
+  'plugins.installDialog.fileType': 'SSH-Central-Plugin (ZIP)',
+  'plugins.permissionRequest.title': 'Plugin-Berechtigung angefragt',
+  'plugins.permissionRequest.body': 'Das Plugin „{name}“ möchte: {permission}. Erlauben?',
+  'plugins.permissionRequest.allow': 'Erlauben',
+  'plugins.permissionRequest.deny': 'Verweigern',
 };

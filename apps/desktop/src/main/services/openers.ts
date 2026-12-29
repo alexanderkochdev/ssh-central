@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { OpenerInfo } from '@ssh-central/ipc-contracts';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 interface Opener {
   id: string;
@@ -18,9 +19,7 @@ const WIN_OPENERS: Array<() => Opener | null> = [
     return p && existsSync(p) ? { id: 'vscode', name: 'Visual Studio Code', command: p } : null;
   },
   () => {
-    const p = process.env.LOCALAPPDATA
-      ? path.join(process.env.LOCALAPPDATA, 'Programs\\Cursor\\Cursor.exe')
-      : '';
+    const p = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs\\Cursor\\Cursor.exe') : '';
     return p && existsSync(p) ? { id: 'cursor', name: 'Cursor', command: p } : null;
   },
   () => {
@@ -62,7 +61,7 @@ export async function openWith(filePath: string, openerId: string): Promise<void
   }
   const opener = findOpener(openerId);
   if (!opener) {
-    throw new Error('Programm nicht gefunden.');
+    throw new Error(withErrorCode('Programm nicht gefunden.', 'opener.missing'));
   }
   spawn(opener.command, [filePath], {
     detached: true,
@@ -79,10 +78,9 @@ export async function openInVscode(
   localFolder?: string,
   remote?: { user?: string; host: string; path: string },
 ): Promise<void> {
-  const vscode =
-    detectOpeners().find((o) => o.id === 'vscode') ?? detectOpeners().find((o) => o.id === 'code');
+  const vscode = detectOpeners().find((o) => o.id === 'vscode') ?? detectOpeners().find((o) => o.id === 'code');
   if (!vscode?.command) {
-    throw new Error('Visual Studio Code ist nicht installiert.');
+    throw new Error(withErrorCode('Visual Studio Code ist nicht installiert.', 'opener.vscodeMissing'));
   }
   const args = remote
     ? [

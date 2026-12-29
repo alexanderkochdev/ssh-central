@@ -1,6 +1,7 @@
 import { Client } from 'ssh2';
 import { createHash } from 'node:crypto';
 import type { HostConnectionConfig } from './types.js';
+import { withErrorCode } from '@ssh-central/ipc-contracts';
 
 /**
  * TOFU-Host-Key-Pruefung: Wirft, wenn ein erwarteter Fingerprint vorliegt und der empfangene
@@ -10,7 +11,11 @@ import type { HostConnectionConfig } from './types.js';
 export function verifyHostKey(expectedFingerprint: string | undefined, receivedFingerprint: string | undefined): void {
   if (expectedFingerprint && receivedFingerprint && receivedFingerprint !== expectedFingerprint) {
     throw new Error(
-      `Host-Key geändert! Erwartet ${expectedFingerprint}, erhalten ${receivedFingerprint}. Möglicher Man-in-the-Middle-Angriff.`,
+      withErrorCode(
+        `Host-Key geändert! Erwartet ${expectedFingerprint}, erhalten ${receivedFingerprint}. Möglicher Man-in-the-Middle-Angriff.`,
+        'ssh.hostKeyChanged',
+        { expected: expectedFingerprint, received: receivedFingerprint },
+      ),
     );
   }
 }
@@ -37,7 +42,10 @@ interface ManagedConnection {
 }
 
 /** Meldung, wenn eine Verbindung waehrend des Aufbaus geschlossen wird (Sperren, Host geaendert). */
-export const ABORTED_MESSAGE = 'Verbindungsaufbau abgebrochen: Die Verbindung wurde geschlossen.';
+export const ABORTED_MESSAGE = withErrorCode(
+  'Verbindungsaufbau abgebrochen: Die Verbindung wurde geschlossen.',
+  'ssh.aborted',
+);
 
 /**
  * Verwaltet ssh2-Client-Verbindungen pro Host. Eine physikalische Verbindung kann von

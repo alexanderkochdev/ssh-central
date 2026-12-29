@@ -71,6 +71,8 @@ export interface HostSecretInput {
   /** Benutzername/Passwort (bei password-Auth). */
   userName?: string;
   password?: string;
+  /** Titel eines neuen Passwort-Eintrags in der App-Sprache. */
+  passwordTitle?: string;
   /** Private-Key-Inhalt (bei key-Auth). */
   privateKey?: string;
   keyPassphrase?: string;

@@ -10,6 +10,7 @@ import Alert from '@mui/material/Alert';
 import type { SshKeyType } from '@ssh-central/ipc-contracts';
 import { useTranslation } from '../../i18n/useTranslation.js';
 import { SSH_KEY_TYPE_NAMES } from '../../lib/ssh-key-types.js';
+import { errorText } from '../../i18n/error-text.js';
 
 interface KeyGenerateDialogProps {
   open: boolean;
@@ -36,7 +37,7 @@ export function KeyGenerateDialog({ open, onClose, onSaved }: KeyGenerateDialogP
       });
       onSaved();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, t));
     } finally {
       setIsSaving(false);
     }

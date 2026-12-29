@@ -69,6 +69,9 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   laeuft in `vault:unlock`/`vault:create` NACH `importLegacyHosts()` (deren Schreibvorgang ist dann noch billig) und
   darf den Unlock nie scheitern lassen. Beim Merge gilt je Wert der staerkere (`adoptHeader`). Die Standardwerte
   von kdbxweb (1 MiB) nie direkt verwenden. Begruendung: `docs/security.md`.
+- **Dateien ersetzen** (tmp + rename) nur mit `renameWithRetry` aus `@ssh-central/vault`: Virenscanner und
+  Sync-Programme halten Dateien unter Windows kurz fest (EPERM/EBUSY). Schreibende IPC-Handler laufen durch
+  `withCauseLogging`, sonst fehlt die technische Ursache im Protokoll.
 - **Jeder Tresor-Schreibvorgang kostet rund 0,5 s** (keine abgeleiteten Schluessel cachen): nichts Haeufiges im Tresor
   speichern, Speichern-Buttons waehrenddessen sperren. `before-quit` wartet auf laufende Schreibvorgaenge
   (`pendingVaultAccess`).
@@ -202,6 +205,10 @@ Workspace-Pakete (`pnpm-workspace.yaml`):
   (`TranslationKey`); ein fehlender Schluessel oder eine fehlende Uebersetzung bricht den Typecheck.
 - **Platzhalter** als zweites Argument: `t('update.body', { version })`, nie `.replace()` oder zusammengesetzte
   Saetze. Einzahl und Mehrzahl sind eigene Schluessel (`...One`/`...Many`). Datum und Uhrzeit mit `locale` formatieren.
+- **Fehler aus dem Main-Process** (`ipc-contracts/src/app-error.ts`): Was beim Nutzer ankommt, traegt einen Code:
+  `new VaultError(withErrorCode('Eintrag nicht gefunden.', 'vault.entryMissing'))`. Der Code steht in der Meldung,
+  weil Electron nur diese uebertraegt. Texte stehen in `i18n/{de,en}/errors.ts` (erschoepfend per `Record`), angezeigt
+  wird nur ueber `errorText(error, t)`. Meldungen von Betriebssystem und SSH-Server bleiben im Original.
 - Schluessel aus dem Settings-Schema sind dort `string`; dass sie existieren, prueft `tests/i18n.test.ts`.
 - Neue UI-Features (Command Runner, Palette, Session-Farben) haben eigene Woerterbuecher
   `i18n/de/commands.ts` + `i18n/en/commands.ts` (in `de.ts`/`en.ts` gemerged).

@@ -88,6 +88,12 @@ export interface PluginDialogOption {
   label: string;
 }
 
+/** Beschriftung des nativen Datei-Dialogs in der App-Sprache. */
+export interface PluginInstallDialogLabels {
+  title: string;
+  fileType: string;
+}
+
 export interface PluginDialogRequest {
   plugin: string;
   kind: PluginDialogKind;
@@ -98,6 +104,8 @@ export interface PluginDialogRequest {
   okLabel?: string;
   cancelLabel?: string;
   options?: PluginDialogOption[];
+  /** Gesetzt bei der Frage nach einer Berechtigung; der Renderer formuliert sie in der App-Sprache. */
+  permission?: PluginPermission;
 }
 
 // ------------------------------------------------------------ Secrets / Persistenz

@@ -3,6 +3,7 @@ import { IpcChannels } from '@ssh-central/ipc-contracts';
 import type { VaultEvent, VaultInfo, VaultMeta, VaultStatus } from '@ssh-central/ipc-contracts';
 import { useHostsStore } from './hosts-store.js';
 import { useSettingsStore } from './settings-store.js';
+import { errorText } from '../i18n/error-text.js';
 
 interface VaultState {
   info: VaultInfo | null;
@@ -42,7 +43,7 @@ export const useVaultStore = create<VaultState>((set) => ({
       useHostsStore.getState().reset();
       set({ info, status: info.status });
     } catch (err) {
-      set({ error: (err as Error).message });
+      set({ error: errorText(err, useSettingsStore.getState().t) });
     } finally {
       set({ loading: false });
     }
@@ -55,7 +56,7 @@ export const useVaultStore = create<VaultState>((set) => ({
       await useHostsStore.getState().load();
       set({ status: 'unlocked' });
     } catch (err) {
-      set({ error: (err as Error).message });
+      set({ error: errorText(err, useSettingsStore.getState().t) });
     } finally {
       set({ loading: false });
     }
@@ -69,7 +70,7 @@ export const useVaultStore = create<VaultState>((set) => ({
       await useHostsStore.getState().load();
       set({ status: 'unlocked' });
     } catch (err) {
-      set({ error: (err as Error).message });
+      set({ error: errorText(err, useSettingsStore.getState().t) });
     } finally {
       set({ loading: false });
     }
@@ -87,7 +88,7 @@ export const useVaultStore = create<VaultState>((set) => ({
       await window.api.vault.changeMasterPassword({ currentPassword, newPassword });
       return true;
     } catch (err) {
-      set({ error: (err as Error).message });
+      set({ error: errorText(err, useSettingsStore.getState().t) });
       return false;
     } finally {
       set({ loading: false });
